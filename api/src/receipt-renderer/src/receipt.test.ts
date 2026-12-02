@@ -24,13 +24,25 @@ const at = (time: string) => new Date(`2012-05-25T${time}+02:00`);
 
 type ItemSpec = { name: string } & TaxLineInput;
 
-function input(label: ReceiptLabel, items: ItemSpec[], overrides: Partial<ReceiptInput> = {}): ReceiptInput {
+function input(
+  label: ReceiptLabel,
+  items: ItemSpec[],
+  overrides: Partial<ReceiptInput> = {},
+): ReceiptInput {
   const results = items.map((item) => computeLine(item, RATES));
   const totals = computeTotals(results, RATES);
   return {
     label,
-    company: { tradeName: 'Trade Name', legalName: 'TAXPAYER NAME LTD', address: ['Address, City', '', ''], tin: '000000000' },
-    branch: { topMessage: 'Welcome to our shop', bottomMessage: 'THANK YOU\nCOME BACK AGAIN\nYOUR BEST STORE IN TOWN' },
+    company: {
+      tradeName: 'Trade Name',
+      legalName: 'TAXPAYER NAME LTD',
+      address: ['Address, City', '', ''],
+      tin: '000000000',
+    },
+    branch: {
+      topMessage: 'Welcome to our shop',
+      bottomMessage: 'THANK YOU\nCOME BACK AGAIN\nYOUR BEST STORE IN TOWN',
+    },
     client: { tin: '000000000' },
     lines: items.map((item, index) => ({
       name: item.name,
@@ -60,9 +72,21 @@ function input(label: ReceiptLabel, items: ItemSpec[], overrides: Partial<Receip
 }
 
 const BREAD: ItemSpec = { name: 'Plain Bread', qty: '1', unitPrice: '1000', taxTyCd: 'A' };
-const CHEESE: ItemSpec = { name: 'Gouda cheese', qty: '0.200', unitPrice: '33600', discountRate: '25', taxTyCd: 'B' };
+const CHEESE: ItemSpec = {
+  name: 'Gouda cheese',
+  qty: '0.200',
+  unitPrice: '33600',
+  discountRate: '25',
+  taxTyCd: 'B',
+};
 const GUM: ItemSpec = { name: 'Wriggly gum', qty: '5', unitPrice: '60', taxTyCd: 'B' };
-const GRAVEL: ItemSpec = { name: 'Gravel /t', qty: '5.354', unitPrice: '9000', discountRate: '25', taxTyCd: 'B' };
+const GRAVEL: ItemSpec = {
+  name: 'Gravel /t',
+  qty: '5.354',
+  unitPrice: '9000',
+  discountRate: '25',
+  taxTyCd: 'B',
+};
 
 const refundSdc = {
   date: at('11:48:27'),
@@ -85,7 +109,14 @@ const CASES: Record<string, ReceiptInput> = {
   cr: input('CR', [GRAVEL], {
     refOriginalSdcReceiptNo: '168/258 NS',
     branch: { topMessage: null, bottomMessage: 'THANK YOU\nWE APPRECIATE YOUR BUSINESS' },
-    sdc: { ...refundSdc, date: at('11:49:47'), rcptNo: 24, totRcptNo: 260, signature: 'REE4EGMKDSA2PKMM', qr: 'qr-cr' },
+    sdc: {
+      ...refundSdc,
+      date: at('11:49:47'),
+      rcptNo: 24,
+      totRcptNo: 260,
+      signature: 'REE4EGMKDSA2PKMM',
+      qr: 'qr-cr',
+    },
     cis: { receiptNo: 154, date: at('11:51:44'), mrc: 'AAACC123456', version: 'ERP-CMSR 1.0.0' },
   }),
   ts: input('TS', [BREAD, GUM], {
@@ -99,7 +130,10 @@ const CASES: Record<string, ReceiptInput> = {
       { name: 'Clay local made brick', qty: '5500', unitPrice: '30', taxTyCd: 'B' },
     ],
     {
-      branch: { topMessage: 'Welcome to our shop', bottomMessage: 'THANK YOU\nWE LOOK FORWARD TO EARNING\nYOUR BUSINESS' },
+      branch: {
+        topMessage: 'Welcome to our shop',
+        bottomMessage: 'THANK YOU\nWE LOOK FORWARD TO EARNING\nYOUR BUSINESS',
+      },
       payments: [],
       sdc: { date: at('12:17:41'), sdcId: 'SDC001000001', rcptNo: 25, totRcptNo: 262 },
       cis: { receiptNo: 156, date: at('12:19:38'), mrc: 'AAACC123456', version: 'ERP-CMSR 1.0.0' },
@@ -119,7 +153,8 @@ function golden(name: string, text: string) {
 describe('golden files (CIS spec examples, pages 6–10)', () => {
   for (const [name, receipt] of Object.entries(CASES)) {
     it(`${name.toUpperCase()} at 40 characters`, () => golden(`${name}-40`, renderText(receipt)));
-    it(`${name.toUpperCase()} at 48 characters`, () => golden(`${name}-48`, renderText({ ...receipt, width: 48 })));
+    it(`${name.toUpperCase()} at 48 characters`, () =>
+      golden(`${name}-48`, renderText({ ...receipt, width: 48 })));
   }
 });
 
@@ -163,6 +198,7 @@ describe('content rules', () => {
     expect(cr.match(/^ +COPY$/gm)).toHaveLength(2);
     expect(cr).toContain(NOT_OFFICIAL_TEXT);
     expect(cr).toContain('REE4-EGMK-DSA2-PKMM');
+    expect(cr).toContain('SDC INFORMATION');
     for (const [receipt, title] of [
       [CASES.ts!, 'TRAINING MODE'],
       [CASES.ps!, 'PROFORMA'],
@@ -190,7 +226,11 @@ describe('content rules', () => {
   });
 
   it('prints the client TIN, name and mobile (RRA #37)', () => {
-    const out = text(input('NS', [GUM], { client: { tin: '100600570', name: 'SAMPLE TAXPAYER LTD', mobile: '0788123456' } }));
+    const out = text(
+      input('NS', [GUM], {
+        client: { tin: '100600570', name: 'SAMPLE TAXPAYER LTD', mobile: '0788123456' },
+      }),
+    );
     expect(out).toContain('Client ID: 100600570');
     expect(out).toContain('Client: SAMPLE TAXPAYER LTD');
     expect(out).toContain('Mobile: 0788123456');
@@ -204,18 +244,24 @@ describe('content rules', () => {
   });
 
   it('wraps long names and messages inside the width', () => {
-    const out = text(input('NS', [{ ...GUM, name: 'A very long item name that cannot fit on one roll line at all' }], { width: 40 }));
+    const out = text(
+      input(
+        'NS',
+        [{ ...GUM, name: 'A very long item name that cannot fit on one roll line at all' }],
+        { width: 40 },
+      ),
+    );
     expect(out.split('\n').every((line) => line.length <= 40)).toBe(true);
     expect(out).toContain('A very long item name that cannot fit');
   });
 
   it('marks titles and the warning for double size in the layout (PDF ≥ 2×)', () => {
     const blocks = renderLayout(CASES.ts!);
-    expect(blocks.filter((block) => block.type === 'center' && block.emphasis === 'double').map((block) => (block.type === 'center' ? block.text : ''))).toEqual([
-      'TRAINING MODE',
-      NOT_OFFICIAL_TEXT,
-      'TRAINING MODE',
-    ]);
+    expect(
+      blocks
+        .filter((block) => block.type === 'center' && block.emphasis === 'double')
+        .map((block) => (block.type === 'center' ? block.text : '')),
+    ).toEqual(['TRAINING MODE', NOT_OFFICIAL_TEXT, 'TRAINING MODE']);
     expect(blocks[0]).toEqual({ type: 'logo' });
   });
 });
@@ -226,7 +272,11 @@ describe('missing mandatory fields', () => {
   it('lists every missing field and never renders', () => {
     const broken = {
       ...CASES.ns!,
-      company: { ...CASES.ns!.company, tin: '12', address: ['', '', ''] as [string, string, string] },
+      company: {
+        ...CASES.ns!.company,
+        tin: '12',
+        address: ['', '', ''] as [string, string, string],
+      },
       sdc: { ...CASES.ns!.sdc!, signature: '', qr: null },
       cis: { ...CASES.ns!.cis, mrc: '' },
     };
@@ -235,12 +285,20 @@ describe('missing mandatory fields', () => {
       expect.unreachable();
     } catch (error) {
       expect(error).toBeInstanceOf(RendererError);
-      expect((error as RendererError).missing).toEqual(['company.tin', 'company.address', 'sdc.signature', 'sdc.qr', 'cis.mrc']);
+      expect((error as RendererError).missing).toEqual([
+        'company.tin',
+        'company.address',
+        'sdc.signature',
+        'sdc.qr',
+        'cis.mrc',
+      ]);
     }
   });
 
   it('requires the original receipt number on refunds and payments except on proforma', () => {
-    expect(() => renderText({ ...CASES.nr!, refOriginalSdcReceiptNo: null })).toThrow(/refOriginalSdcReceiptNo/);
+    expect(() => renderText({ ...CASES.nr!, refOriginalSdcReceiptNo: null })).toThrow(
+      /refOriginalSdcReceiptNo/,
+    );
     expect(() => renderText({ ...CASES.ns!, payments: [] })).toThrow(/payments/);
     expect(() => renderText({ ...CASES.ns!, sdc: undefined })).toThrow(/sdc/);
     expect(() => renderText({ ...CASES.ns!, width: 32 as 40 })).toThrow(/width/);
@@ -250,8 +308,12 @@ describe('missing mandatory fields', () => {
 
 describe('separators', () => {
   it('never prints two separator lines in a row (walk-in sale without top message)', () => {
-    const plain = renderText(input('NS', [GUM], { client: {}, branch: { topMessage: null, bottomMessage: 'THANK YOU' } }));
+    const plain = renderText(
+      input('NS', [GUM], { client: {}, branch: { topMessage: null, bottomMessage: 'THANK YOU' } }),
+    );
     const lines = plain.split('\n');
-    expect(lines.some((line, index) => /^-+$/.test(line) && /^-+$/.test(lines[index - 1] ?? ''))).toBe(false);
+    expect(
+      lines.some((line, index) => /^-+$/.test(line) && /^-+$/.test(lines[index - 1] ?? '')),
+    ).toBe(false);
   });
 });

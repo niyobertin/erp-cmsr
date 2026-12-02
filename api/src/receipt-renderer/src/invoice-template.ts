@@ -150,7 +150,8 @@ export async function renderInvoiceHtml(
   const style = `
     *{box-sizing:border-box}
     body{margin:0;background:#e5e7eb;color:#000;font-family:"Courier New",Courier,monospace}
-    .sheet{background:#fff;margin:0 auto;color:#000}
+    .sheet{position:relative;background:#fff;margin:0 auto;color:#000}
+    .copy-watermark{position:absolute;top:50%;left:0;width:100%;transform:translateY(-50%) rotate(-32deg);text-align:center;font-weight:bold;letter-spacing:2mm;color:rgba(0,0,0,.12);pointer-events:none;z-index:2}
     .dash{border:0;border-top:1px dashed #000;margin:0}
     .center{text-align:center}
     .muted{color:#000}
@@ -212,6 +213,7 @@ type BodyParts = {
 const A4_CSS = `
   @page{size:A4;margin:0}
   .sheet{width:210mm;min-height:297mm;padding:6mm 8.8mm 5mm;display:flex;flex-direction:column;font-size:6.2pt}
+  .copy-watermark{font-size:52pt}
   .top{display:grid;grid-template-columns:18mm 1fr 18mm;align-items:start;gap:2mm}
   .logo{width:22.5mm;height:22.5mm;object-fit:contain}
   .rra{width:21.8mm;height:21.8mm;object-fit:contain}
@@ -247,6 +249,7 @@ const MM80_CSS = `
   @page{size:80mm auto;margin:0}
   body{background:#fff}
   .sheet{width:80mm;padding:3mm;font-size:7pt;line-height:1.3}
+  .copy-watermark{font-size:20pt;letter-spacing:1mm}
   .top{display:grid;grid-template-columns:10mm 1fr 10mm;align-items:start}
   .logo{width:9.9mm;height:9.9mm;object-fit:contain}
   .rra{width:9.9mm;height:9.9mm;object-fit:contain}
@@ -309,6 +312,7 @@ async function a4Body(input: ReceiptInput, parts: BodyParts): Promise<string> {
     .map((text) => `<div class="title">${escapeHtml(String(text))}</div>`)
     .join('');
   return `<div class="sheet">
+    ${input.label === 'CS' || input.label === 'CR' ? '<div class="copy-watermark" data-watermark="COPY" aria-hidden="true">COPY</div>' : ''}
     <div class="top">
       ${parts.companyLogo ? `<img class="logo" src="${escapeHtml(parts.companyLogo)}" alt="Company logo">` : '<span></span>'}
       <div class="company"><b>${escapeHtml(input.company.tradeName)}</b>${address}</div>
@@ -316,6 +320,7 @@ async function a4Body(input: ReceiptInput, parts: BodyParts): Promise<string> {
     </div>
     <hr class="dash" style="margin-top:4mm">
     <div class="center" style="margin-top:1.5mm">${titleBlock}</div>
+    ${parts.title ? `<div class="official">${NOT_OFFICIAL}</div>` : ''}
     <div class="parties">
       <div class="box to">
         <div class="title">INVOICE TO</div>
@@ -395,6 +400,7 @@ async function mm80Body(input: ReceiptInput, parts: BodyParts): Promise<string> 
     .filter(Boolean)
     .map((text) => escapeHtml(String(text)));
   return `<div class="sheet">
+    ${input.label === 'CS' || input.label === 'CR' ? '<div class="copy-watermark" data-watermark="COPY" aria-hidden="true">COPY</div>' : ''}
     <div class="top">
       ${parts.companyLogo ? `<img class="logo" src="${escapeHtml(parts.companyLogo)}" alt="Company logo">` : '<span></span>'}
       <div class="company"><b>${escapeHtml(input.company.tradeName)}</b>${address}</div>
@@ -413,7 +419,7 @@ async function mm80Body(input: ReceiptInput, parts: BodyParts): Promise<string> 
     <hr class="dash">
     ${items}
     <hr class="dash">
-    ${String(input.label).startsWith('T') || input.label === 'PS' ? `<div class="official">${NOT_OFFICIAL}</div><hr class="dash">` : ''}
+    ${parts.title ? `<div class="official">${NOT_OFFICIAL}</div><hr class="dash">` : ''}
     ${totals}
     ${input.payments.length ? '<hr class="dash">' + payments : ''}
     <div class="total-row"><span>ITEMS NUMBER</span><span>${input.lines.length}</span></div>
