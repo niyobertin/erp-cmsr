@@ -14,8 +14,8 @@ export const PRINTER_READ_PERMISSIONS = [
   PERMISSIONS.AUDIT_VIEW,
 ] as const;
 export const PRINTER_MANAGE_PERMISSIONS = [PERMISSIONS.SETTINGS_MANAGE] as const;
-/** The seller prints the receipt of the sale they just made; copies need sales.copy (step 37). */
-export const PRINT_PERMISSIONS = [PERMISSIONS.SALES_CREATE] as const;
+/** Sellers print the original; sales.copy operators print VSDC-signed copies (step 37). */
+export const PRINT_PERMISSIONS = [PERMISSIONS.SALES_CREATE, PERMISSIONS.SALES_COPY] as const;
 
 export const printerWidthSchema = z.union([z.literal(58), z.literal(80)]);
 export type PrinterWidth = z.output<typeof printerWidthSchema>;

@@ -951,6 +951,7 @@ model SalesInvoice {
   remark             String?            @db.VarChar(400)
   rraResultCd        String?            @db.VarChar(3) // VSDC result of a FAILED signing
   rraResultMsg       String?            @db.VarChar(500)
+  vsdcRequest        Json? // exact saveSales request, retained so copies reproduce the source data
   vsdcResponse       Json? // the 000 answer, saved as soon as it arrives: a failed Tx B is finished later, never re-signed
   issuedById         String             @db.Uuid // regrId / regrNm
   idempotencyKey     String?            @unique @db.VarChar(100)

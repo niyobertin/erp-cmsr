@@ -1,8 +1,11 @@
 import { Router } from 'express';
 import {
   INVOICE_READ_PERMISSIONS,
+  COPY_READ_PERMISSIONS,
   PRINT_PERMISSIONS,
+  PERMISSIONS,
   SALE_PERMISSIONS,
+  createInvoiceCopySchema,
   createSaleSchema,
   invoicePdfQuerySchema,
   listInvoicesQuerySchema,
@@ -64,6 +67,27 @@ salesRouter.get(
   branchScope,
   validate({ params: z.object({ id: z.string().uuid() }) }),
   controller.get,
+);
+salesRouter.post(
+  '/invoices/:id/copy',
+  requirePermission(PERMISSIONS.SALES_COPY),
+  branchScope,
+  requireInitializedDevice,
+  requireVsdcAvailable,
+  validate({
+    params: z.object({ id: z.string().uuid() }),
+    body: createInvoiceCopySchema,
+  }),
+  idempotency(),
+  audit('CREATE', 'SalesInvoice'),
+  controller.createCopy,
+);
+salesRouter.get(
+  '/invoices/:id/copies',
+  requirePermission(...COPY_READ_PERMISSIONS),
+  branchScope,
+  validate({ params: z.object({ id: z.string().uuid() }) }),
+  controller.listCopies,
 );
 salesRouter.get(
   '/invoices/:id/receipt.pdf',

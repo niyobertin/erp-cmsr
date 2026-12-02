@@ -113,6 +113,14 @@ describe('A4 / 80 mm invoice templates (CMSR-61)', () => {
     }
   });
 
+  it('renders copy watermark and not-official text while retaining the VSDC signature', async () => {
+    const html = await renderInvoiceHtml(input('CS'), { format: 'A4', rraLogo: RRA });
+    expect(html).toContain('class="copy-watermark" data-watermark="COPY"');
+    expect(html).toContain('COPY');
+    expect(html).toContain('THIS IS NOT AN OFFICIAL RECEIPT');
+    expect(html).toContain('Receipt Signature:');
+  });
+
   it('uses the company logo when the company has one, otherwise the bundled template logo', async () => {
     const own = await renderInvoiceHtml(
       input('NS', { company: { ...input('NS').company, logoUrl: 'data:image/png;base64,OWN' } }),

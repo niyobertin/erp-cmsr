@@ -1,16 +1,13 @@
 import clsx from 'clsx';
-import {
-  ChevronLeft,
-  ChevronRight,
-  Copy,
-  Download,
-  Eye,
-  FileText,
-  Printer,
-  Undo2,
-} from 'lucide-react';
+import { ChevronLeft, ChevronRight, Copy, Download, Eye, FileText, Printer } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
-import { INVOICE_READ_PERMISSIONS, INVOICE_STATUSES, type InvoiceStatus } from '@cmsr/shared';
+import {
+  INVOICE_READ_PERMISSIONS,
+  INVOICE_STATUSES,
+  PERMISSIONS,
+  type InvoiceStatus,
+} from '@cmsr/shared';
 import { Can, ReceiptPreview } from '@cmsr/shared/react';
 import { Button } from '../../components/ui/Button.js';
 import {
@@ -28,7 +25,7 @@ import { en } from '../../i18n/en.js';
 import { downloadInvoicePdf } from '../../lib/download.js';
 import { isAlreadyPrinted, printInvoiceInFormat } from '../../lib/printing.js';
 import { useDebouncedValue } from '../../lib/useDebouncedValue.js';
-import { useInvoice, useInvoices } from './api.js';
+import { createInvoiceCopy, useInvoice, useInvoiceCopies, useInvoices } from './api.js';
 
 const t = en.sales;
 const PAGE_SIZE = 25;
@@ -190,7 +187,9 @@ export function InvoicesPage() {
 
 /** Read-only: approved invoices are corrected only by refunds (step 36) and reprinted as copies (step 37). */
 function InvoiceDrawer({ id, onClose }: { id: string | null; onClose: () => void }) {
+  const queryClient = useQueryClient();
   const invoice = useInvoice(id);
+  const copies = useInvoiceCopies(id);
   const row = invoice.data;
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
@@ -198,10 +197,22 @@ function InvoiceDrawer({ id, onClose }: { id: string | null; onClose: () => void
   const [printing, setPrinting] = useState(false);
   const [printError, setPrintError] = useState<string | null>(null);
   const [printMessage, setPrintMessage] = useState<string | null>(null);
+  const [copying, setCopying] = useState(false);
+  const [copyError, setCopyError] = useState<string | null>(null);
+  const [copyReceipt, setCopyReceipt] = useState<{
+    id: string;
+    label: string;
+    invcNo: number;
+    text: string;
+  } | null>(null);
+  const [tab, setTab] = useState<'details' | 'copies'>('details');
   useEffect(() => {
     setDownloadError(null);
     setPrintError(null);
     setPrintMessage(null);
+    setCopyError(null);
+    setCopyReceipt(null);
+    setTab('details');
   }, [id]);
   const downloadPdf = async () => {
     if (!row) return;
@@ -235,6 +246,34 @@ function InvoiceDrawer({ id, onClose }: { id: string | null; onClose: () => void
       setPrinting(false);
     }
   };
+  const printCopy = async () => {
+    if (!row) return;
+    setCopying(true);
+    setCopyError(null);
+    setPrintError(null);
+    setPrintMessage(null);
+    try {
+      const copy = await createInvoiceCopy(row.id, crypto.randomUUID());
+      setCopyReceipt({
+        id: copy.invoice.id,
+        label: copy.invoice.label,
+        invcNo: copy.invoice.invcNo,
+        text: copy.receiptText,
+      });
+      setTab('details');
+      await queryClient.invalidateQueries({ queryKey: ['invoices', 'copies', id] });
+      const result = await printInvoiceInFormat(copy.invoice.id, format);
+      setPrintMessage(
+        result.transport === 'NETWORK'
+          ? `${copy.invoice.label} ${copy.invoice.invcNo} · ${t.printedOn(result.printer)}`
+          : `${copy.invoice.label} ${copy.invoice.invcNo} · ${t.printBrowserHint}`,
+      );
+    } catch (caught) {
+      setCopyError(t.printError(caught instanceof Error ? caught.message : en.common.error));
+    } finally {
+      setCopying(false);
+    }
+  };
   return (
     <Drawer
       open={Boolean(id)}
@@ -247,117 +286,197 @@ function InvoiceDrawer({ id, onClose }: { id: string | null; onClose: () => void
         {invoice.isError && <ErrorState message={invoice.error.message} />}
         {row && (
           <>
-            <div className="flex flex-wrap items-center gap-2">
-              <div
-                role="group"
-                aria-label={t.paper}
-                className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs font-semibold"
+            <div
+              role="tablist"
+              aria-label="Invoice sections"
+              className="flex gap-2 border-b border-slate-200"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'details'}
+                onClick={() => setTab('details')}
+                className={clsx(
+                  'border-b-2 px-3 py-2 text-sm font-semibold',
+                  tab === 'details'
+                    ? 'border-brand-600 text-brand-700'
+                    : 'border-transparent text-slate-500',
+                )}
               >
-                {(['A4', 'MM80'] as const).map((option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    aria-pressed={format === option}
-                    onClick={() => setFormat(option)}
-                    className={clsx(
-                      'rounded-md px-2.5 py-1 transition',
-                      format === option
-                        ? 'bg-white text-brand-700 shadow-sm ring-1 ring-slate-200'
-                        : 'text-slate-500 hover:text-slate-700',
-                    )}
-                  >
-                    {option === 'A4' ? t.paperA4 : t.paper80}
-                  </button>
-                ))}
-              </div>
-              {row.receiptText && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  icon={<Download className="h-4 w-4" />}
-                  disabled={downloading}
-                  onClick={() => void downloadPdf()}
-                >
-                  {downloading ? t.downloadingPdf : t.downloadPdf}
-                </Button>
-              )}
-              {row.receiptText && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  icon={<Printer className="h-4 w-4" />}
-                  disabled={printing || Boolean(row.printedAt)}
-                  title={row.printedAt ? t.printedHint : t.printOriginal}
-                  onClick={() => void print()}
-                >
-                  {printing ? t.printing : t.printOriginal}
-                </Button>
-              )}
-              <Button
-                variant="secondary"
-                size="sm"
-                icon={<Undo2 className="h-4 w-4" />}
-                disabled
-                title={t.soonRefund}
+                {t.detailsTab}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'copies'}
+                onClick={() => setTab('copies')}
+                className={clsx(
+                  'border-b-2 px-3 py-2 text-sm font-semibold',
+                  tab === 'copies'
+                    ? 'border-brand-600 text-brand-700'
+                    : 'border-transparent text-slate-500',
+                )}
               >
-                {t.refund}
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                icon={<Copy className="h-4 w-4" />}
-                disabled
-                title={t.soonCopy}
-              >
-                {t.copy}
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                icon={<Printer className="h-4 w-4" />}
-                disabled
-                title={t.soonCopy}
-              >
-                {t.printCopy}
-              </Button>
+                {t.copiesTab} ({copies.data?.length ?? 0})
+              </button>
             </div>
-            {printMessage && (
-              <p role="status" className="text-xs font-medium text-emerald-800">
-                {printMessage}
-              </p>
+            {tab === 'details' && (
+              <>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div
+                    role="group"
+                    aria-label={t.paper}
+                    className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs font-semibold"
+                  >
+                    {(['A4', 'MM80'] as const).map((option) => (
+                      <button
+                        key={option}
+                        type="button"
+                        aria-pressed={format === option}
+                        onClick={() => setFormat(option)}
+                        className={clsx(
+                          'rounded-md px-2.5 py-1 transition',
+                          format === option
+                            ? 'bg-white text-brand-700 shadow-sm ring-1 ring-slate-200'
+                            : 'text-slate-500 hover:text-slate-700',
+                        )}
+                      >
+                        {option === 'A4' ? t.paperA4 : t.paper80}
+                      </button>
+                    ))}
+                  </div>
+                  {row.receiptText && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon={<Download className="h-4 w-4" />}
+                      disabled={downloading}
+                      onClick={() => void downloadPdf()}
+                    >
+                      {downloading ? t.downloadingPdf : t.downloadPdf}
+                    </Button>
+                  )}
+                  {row.receiptText && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon={<Printer className="h-4 w-4" />}
+                      disabled={printing || Boolean(row.printedAt)}
+                      title={row.printedAt ? t.printedHint : t.printOriginal}
+                      onClick={() => void print()}
+                    >
+                      {printing ? t.printing : t.printOriginal}
+                    </Button>
+                  )}
+                  <Can permission={PERMISSIONS.SALES_COPY}>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon={<Copy className="h-4 w-4" />}
+                      disabled={
+                        copying ||
+                        row.status !== 'APPROVED' ||
+                        row.salesType !== 'NORMAL' ||
+                        (row.label !== 'NS' && row.label !== 'NR')
+                      }
+                      title={t.printCopy}
+                      onClick={() => void printCopy()}
+                    >
+                      {copying ? t.creatingCopy : t.printCopy}
+                    </Button>
+                  </Can>
+                </div>
+                {printMessage && (
+                  <p role="status" className="text-xs font-medium text-emerald-800">
+                    {printMessage}
+                  </p>
+                )}
+                {printError && <ErrorState message={printError} />}
+                {copyError && <ErrorState message={copyError} />}
+                {downloadError && <ErrorState message={downloadError} />}
+                {copyReceipt && (
+                  <section aria-label={t.copyPreview} className="space-y-2">
+                    <h3 className="text-sm font-semibold text-slate-800">
+                      {t.copyPreview}: {copyReceipt.label} {copyReceipt.invcNo}
+                    </h3>
+                    <div className="flex justify-center rounded-xl bg-slate-100 p-4">
+                      <ReceiptPreview
+                        text={copyReceipt.text}
+                        width={
+                          copyReceipt.text.split('\n').some((line) => line.length > 40) ? 48 : 40
+                        }
+                        className="shadow-sm"
+                      />
+                    </div>
+                  </section>
+                )}
+                <dl className="grid grid-cols-2 gap-4">
+                  <Detail
+                    label={t.columns.status}
+                    value={<Badge tone={TONES[row.status]}>{t.statuses[row.status]}</Badge>}
+                  />
+                  <Detail label={t.columns.date} value={when(row.confirmedAt)} />
+                  <Detail label={t.columns.customer} value={row.custName ?? t.walkIn} />
+                  <Detail label="TIN" value={row.custTin} mono />
+                  <Detail label={t.issuedBy} value={row.issuedBy} />
+                  <Detail label={t.columns.total} value={money(row.totals.totAmt)} mono />
+                  {row.signature && (
+                    <Detail
+                      label={t.sdcReceipt}
+                      value={`${row.signature.rcptNo}/${row.signature.totRcptNo} ${row.signature.label}`}
+                      mono
+                    />
+                  )}
+                  {row.signature && <Detail label="SDC ID" value={row.signature.sdcId} mono />}
+                </dl>
+                {row.status === 'FAILED' && (
+                  <ErrorState message={t.failed(row.rraResultCd, row.rraResultMsg)} />
+                )}
+                {row.receiptText && (
+                  <div className="flex justify-center rounded-xl bg-slate-100 p-4">
+                    <ReceiptPreview
+                      text={row.receiptText}
+                      width={row.receiptText.split('\n').some((line) => line.length > 40) ? 48 : 40}
+                      className="shadow-sm"
+                    />
+                  </div>
+                )}
+              </>
             )}
-            {printError && <ErrorState message={printError} />}
-            {downloadError && <ErrorState message={downloadError} />}
-            <dl className="grid grid-cols-2 gap-4">
-              <Detail
-                label={t.columns.status}
-                value={<Badge tone={TONES[row.status]}>{t.statuses[row.status]}</Badge>}
-              />
-              <Detail label={t.columns.date} value={when(row.confirmedAt)} />
-              <Detail label={t.columns.customer} value={row.custName ?? t.walkIn} />
-              <Detail label="TIN" value={row.custTin} mono />
-              <Detail label={t.issuedBy} value={row.issuedBy} />
-              <Detail label={t.columns.total} value={money(row.totals.totAmt)} mono />
-              {row.signature && (
-                <Detail
-                  label={t.sdcReceipt}
-                  value={`${row.signature.rcptNo}/${row.signature.totRcptNo} ${row.signature.label}`}
-                  mono
-                />
-              )}
-              {row.signature && <Detail label="SDC ID" value={row.signature.sdcId} mono />}
-            </dl>
-            {row.status === 'FAILED' && (
-              <ErrorState message={t.failed(row.rraResultCd, row.rraResultMsg)} />
-            )}
-            {row.receiptText && (
-              <div className="flex justify-center rounded-xl bg-slate-100 p-4">
-                <ReceiptPreview
-                  text={row.receiptText}
-                  width={row.receiptText.split('\n').some((line) => line.length > 40) ? 48 : 40}
-                  className="shadow-sm"
-                />
-              </div>
+            {tab === 'copies' && (
+              <section role="tabpanel" aria-label={t.copiesTab} className="space-y-3">
+                {copies.isLoading && <LoadingState />}
+                {copies.isError && (
+                  <ErrorState
+                    message={copies.error.message}
+                    onRetry={() => void copies.refetch()}
+                  />
+                )}
+                {copies.data?.length === 0 && <EmptyState message={t.noCopies} />}
+                {copies.data?.map((copy) => (
+                  <div
+                    key={copy.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 p-3 text-sm"
+                  >
+                    <div>
+                      <p className="font-mono font-semibold text-brand-700">
+                        {copy.label} {copy.invcNo}
+                      </p>
+                      <p className="text-xs text-slate-600">
+                        {t.copyIssuedBy(copy.issuedBy)} · {when(copy.createdAt)}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-mono text-xs text-slate-700">
+                        {copy.signature
+                          ? `${t.sdcReceipt}: ${copy.signature.rcptNo}/${copy.signature.totRcptNo} ${copy.signature.label}`
+                          : t.noCopySignature}
+                      </p>
+                      <Badge tone={TONES[copy.status]}>{t.statuses[copy.status]}</Badge>
+                    </div>
+                  </div>
+                ))}
+              </section>
             )}
           </>
         )}

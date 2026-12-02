@@ -1,9 +1,11 @@
 import {
   INVOICE_READ_PERMISSIONS,
+  COPY_READ_PERMISSIONS,
   PERMISSIONS,
   PRINT_PERMISSIONS,
   SALE_PERMISSIONS,
   createSaleSchema,
+  createInvoiceCopySchema,
   invoicePdfQuerySchema,
   listInvoicesQuerySchema,
   printInvoiceSchema,
@@ -228,7 +230,8 @@ documentRoute({
   path: '/api/v1/sales/invoices/:id/refund',
   tag,
   summary: 'Issue a normal refund (NR)',
-  description: 'Creates and signs a Normal Refund against an approved invoice. The original invoice is never edited directly.',
+  description:
+    'Creates and signs a Normal Refund against an approved invoice. The original invoice is never edited directly.',
   access: [PERMISSIONS.SALES_CREATE, PERMISSIONS.SALES_REFUND],
   branchScoped: true,
   params: z.object({ id: z.string().uuid() }),
@@ -310,5 +313,74 @@ documentRoute({
       description:
         'PRINTER_UNREACHABLE (nothing printed) or PRINTER_UNCONFIRMED (may have printed; never reprinted)',
     },
+  },
+});
+
+documentRoute({
+  method: 'post',
+  path: '/api/v1/sales/invoices/:id/copy',
+  tag,
+  summary: 'Create a signed copy receipt (CS/CR)',
+  description:
+    'Copies an approved NS or NR without repricing or posting stock/accounting changes. The copy is linked to the source invoice and signed through saveSales with salesTyCd C. Requires Idempotency-Key.',
+  access: [PERMISSIONS.SALES_COPY],
+  branchScoped: true,
+  params: z.object({ id: z.string().uuid() }),
+  body: registry.register('CreateInvoiceCopyRequest', createInvoiceCopySchema),
+  responses: {
+    201: {
+      description: 'Signed, journaled and printable copy invoice',
+      schema: z.object({
+        invoice: detailSchema,
+        receiptText: z.string(),
+        receiptHtml: z.string(),
+        change: z.string(),
+      }),
+    },
+    400: { description: 'IDEMPOTENCY_KEY_REQUIRED' },
+    404: { description: 'INVOICE_NOT_FOUND' },
+    409: { description: 'COPY_SOURCE_INVALID' },
+    503: { description: 'VSDC_UNAVAILABLE: no unsigned copy is printed' },
+  },
+});
+
+documentRoute({
+  method: 'get',
+  path: '/api/v1/sales/invoices/:id/copies',
+  tag,
+  summary: 'List signed copies of an invoice',
+  access: COPY_READ_PERMISSIONS,
+  branchScoped: true,
+  params: z.object({ id: z.string().uuid() }),
+  responses: {
+    200: {
+      description: 'Copy history, newest first',
+      schema: z.array(
+        z.object({
+          id: z.string().uuid(),
+          invcNo: z.number().int(),
+          label: z.enum(['CS', 'CR']),
+          status: z.enum([
+            'DRAFT',
+            'PENDING_SIGNATURE',
+            'APPROVED',
+            'FAILED',
+            'CANCELLED',
+            'REFUNDED',
+          ]),
+          createdAt: z.string(),
+          issuedBy: z.string(),
+          signature: z
+            .object({
+              rcptNo: z.number(),
+              totRcptNo: z.number(),
+              label: z.string(),
+              sdcId: z.string(),
+            })
+            .nullable(),
+        }),
+      ),
+    },
+    404: { description: 'INVOICE_NOT_FOUND' },
   },
 });

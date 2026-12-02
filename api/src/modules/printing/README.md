@@ -4,15 +4,16 @@ Receipts and invoice documents.
 
 ## Endpoints
 
-| Method | Path | Permission | Purpose |
-|---|---|---|---|
-| `GET` | `/api/v1/settings/printers` | `settings.manage`, `audit.view` | Printers of the active branch (`includeInactive=true` to show deactivated ones). |
-| `POST` | `/api/v1/settings/printers` | `settings.manage` | Add a raw network printer. |
-| `PUT` | `/api/v1/settings/printers/:id` | `settings.manage` | Change name, address, port, paper or the default flag. |
-| `PATCH` | `/api/v1/settings/printers/:id/active` | `settings.manage` | Activate or deactivate (printers are never deleted). |
-| `POST` | `/api/v1/settings/printers/:id/test` | `settings.manage` | Send a test slip. |
-| `POST` | `/api/v1/sales/invoices/:id/print` | `sales.create` | First print of the original receipt. |
-| `GET` | `/api/v1/sales/invoices/:id/receipt.pdf?format=A4\|MM80` | `invoices.read`, `audit.view` | Invoice document as a PDF. |
+| Method  | Path                                                     | Permission                      | Purpose                                                                          |
+| ------- | -------------------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------------- |
+| `GET`   | `/api/v1/settings/printers`                              | `settings.manage`, `audit.view` | Printers of the active branch (`includeInactive=true` to show deactivated ones). |
+| `POST`  | `/api/v1/settings/printers`                              | `settings.manage`               | Add a raw network printer.                                                       |
+| `PUT`   | `/api/v1/settings/printers/:id`                          | `settings.manage`               | Change name, address, port, paper or the default flag.                           |
+| `PATCH` | `/api/v1/settings/printers/:id/active`                   | `settings.manage`               | Activate or deactivate (printers are never deleted).                             |
+| `POST`  | `/api/v1/settings/printers/:id/test`                     | `settings.manage`               | Send a test slip.                                                                |
+| `POST`  | `/api/v1/sales/invoices/:id/copy`                        | `sales.copy`                    | Create and sign a CS/CR copy linked to an approved NS/NR invoice.                |
+| `POST`  | `/api/v1/sales/invoices/:id/print`                       | `sales.create`, `sales.copy`    | First print of an invoice or its signed copy.                                    |
+| `GET`   | `/api/v1/sales/invoices/:id/receipt.pdf?format=A4\|MM80` | `invoices.read`, `audit.view`   | Invoice document as a PDF.                                                       |
 
 Every printer route is branch-scoped (`x-branch-id`) and audited. A printer is deactivated, never
 deleted, so past receipts keep the printer that printed them.
@@ -31,6 +32,17 @@ ESC/POS (`@cmsr/receipt-renderer`). The first print is recorded on the invoice (
 
 A 60-second `printClaimedAt` lease stops two tills printing the same original at once. An expired lease
 counts as printed. The network write runs with no database transaction open.
+
+## Copy receipts (CMSR-52)
+
+`POST /sales/invoices/:id/copy` creates a new CS (sale) or CR (refund) invoice from the original's
+stored lines, payments and exact saveSales request. It is signed by the VSDC before printing and
+appended to the electronic journal. The copy has a COPY watermark and title, the non-official notice,
+and a reference to its source invoice. It does not post stock or accounting changes. The invoice
+detail's Copies tab shows the issuer, time and copy SDC receipt number.
+
+The print endpoint prints the copy's journaled text. Printing a copy does not change the original's
+print marker; trying to print the original again still answers `409 ALREADY_PRINTED`.
 
 ## Paper and formats
 

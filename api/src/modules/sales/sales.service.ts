@@ -105,10 +105,7 @@ type PricedCart = {
 };
 
 /** Quote a sale without saving, printing or calling the VSDC. */
-export async function quote(
-  input: CreateSale,
-  ctx: SaleContext,
-): Promise<SaleQuoteDto> {
+export async function quote(input: CreateSale, ctx: SaleContext): Promise<SaleQuoteDto> {
   return prisma.$transaction(async (tx) => {
     const cart = await priceCart(tx, input, ctx, { lock: false, requirePayment: true });
     return {
@@ -168,7 +165,9 @@ async function priceCart(
   options: { lock: boolean; requirePayment: boolean },
 ): Promise<PricedCart> {
   if (options.requirePayment && input.payments.length === 0) {
-    throw new AppError(422, 'PAYMENT_REQUIRED', 'At least one payment is required', { field: 'payments' });
+    throw new AppError(422, 'PAYMENT_REQUIRED', 'At least one payment is required', {
+      field: 'payments',
+    });
   }
   const client = await resolveSaleClient(tx, input, { companyId: ctx.companyId });
   const warehouseId = await saleWarehouseId(tx, {
@@ -299,7 +298,7 @@ async function priceCart(
 
 /* ---------- saveSales payload ---------- */
 
-type InvoiceWithLines = Prisma.SalesInvoiceGetPayload<{
+export type InvoiceWithLines = Prisma.SalesInvoiceGetPayload<{
   include: { lines: true; payments: true };
 }>;
 
@@ -489,9 +488,9 @@ export function toSaveSalesBodyNR(
 
 /* ---------- Receipt ---------- */
 
-type ReceiptContext = Awaited<ReturnType<typeof loadReceiptContext>>;
+export type ReceiptContext = Awaited<ReturnType<typeof loadReceiptContext>>;
 
-async function loadReceiptContext(
+export async function loadReceiptContext(
   db: Prisma.TransactionClient,
   invoice: { companyId: string; branchId: string; deviceId: string },
 ) {
@@ -603,7 +602,10 @@ export function buildReceiptInput(
 
 /* ---------- Create (two transactions) ---------- */
 
-async function nextSaleInvcNo(tx: Prisma.TransactionClient, deviceId: string): Promise<number> {
+export async function nextSaleInvcNo(
+  tx: Prisma.TransactionClient,
+  deviceId: string,
+): Promise<number> {
   const [row] = await tx.$queryRaw<{ lastSaleInvcNo: number }[]>`
     UPDATE "Device" SET "lastSaleInvcNo" = "lastSaleInvcNo" + 1 WHERE "id" = ${deviceId}::uuid RETURNING "lastSaleInvcNo"`;
   if (!row) throw new AppError(404, 'DEVICE_NOT_FOUND', 'Device not found');
@@ -623,7 +625,7 @@ async function markFailed(invoiceId: string, resultCd: string | null, resultMsg:
   });
 }
 
-function publishApproved(event: InvoiceApprovedEvent) {
+export function publishApproved(event: InvoiceApprovedEvent) {
   try {
     void getRedis()
       .publish(INVOICES.channel, JSON.stringify(event))
@@ -787,6 +789,10 @@ export async function createSale(
     }),
   ]);
   const body = toSaveSalesBody(draft.invoice, { company, branch, user });
+  await prisma.salesInvoice.update({
+    where: { id: draft.invoice.id },
+    data: { vsdcRequest: body as unknown as Prisma.InputJsonValue },
+  });
   let response: VsdcResponse<SaveSalesResponse>;
   try {
     response = await clientFor({
@@ -830,7 +836,9 @@ export async function createSale(
 }
 
 export function toDetailDto(
-  invoice: Prisma.SalesInvoiceGetPayload<{ include: { lines: true; payments: true; signature: true } }>,
+  invoice: Prisma.SalesInvoiceGetPayload<{
+    include: { lines: true; payments: true; signature: true };
+  }>,
   signature: Prisma.InvoiceSignatureGetPayload<object> | null,
   journalEntryId: string | null,
   receiptText: string | null,
@@ -1075,9 +1083,14 @@ export async function refundSale(
 
     // Validate original is APPROVED NS (not training, not copy, not proforma)
     if (original.salesType !== 'NORMAL' || original.receiptType !== 'SALE') {
-      throw new AppError(422, 'INVALID_ORIGINAL', 'Refund can only be issued for an approved Normal Sale invoice', {
-        field: 'invoiceId',
-      });
+      throw new AppError(
+        422,
+        'INVALID_ORIGINAL',
+        'Refund can only be issued for an approved Normal Sale invoice',
+        {
+          field: 'invoiceId',
+        },
+      );
     }
     if (original.status !== 'APPROVED') {
       throw new AppError(422, 'INVALID_ORIGINAL_STATUS', 'Only approved invoices can be refunded', {
@@ -1090,23 +1103,38 @@ export async function refundSale(
 
     // Validate justification and recipientName are provided
     if (!justification?.trim()) {
-      throw new AppError(422, 'JUSTIFICATION_REQUIRED', 'Justification is required for the refund', {
-        field: 'justification',
-      });
+      throw new AppError(
+        422,
+        'JUSTIFICATION_REQUIRED',
+        'Justification is required for the refund',
+        {
+          field: 'justification',
+        },
+      );
     }
     if (!recipientName?.trim()) {
-      throw new AppError(422, 'RECIPIENT_NAME_REQUIRED', 'Recipient name is required for the refund', {
-        field: 'recipientName',
-      });
+      throw new AppError(
+        422,
+        'RECIPIENT_NAME_REQUIRED',
+        'Recipient name is required for the refund',
+        {
+          field: 'recipientName',
+        },
+      );
     }
 
     // Validate each line qty ≤ sold − refundedQty
     for (const line of lines) {
       const originalLine = original.lines.find((l) => l.itemId === line.lineId);
       if (!originalLine) {
-        throw new AppError(422, 'LINE_NOT_FOUND', `Line item ${line.lineId} not found on original invoice`, {
-          field: `lines.${line.lineId}.lineId`,
-        });
+        throw new AppError(
+          422,
+          'LINE_NOT_FOUND',
+          `Line item ${line.lineId} not found on original invoice`,
+          {
+            field: `lines.${line.lineId}.lineId`,
+          },
+        );
       }
       const sold = new Decimal(originalLine.qty);
       const alreadyRefunded = new Decimal(originalLine.refundedQty ?? '0');
@@ -1123,7 +1151,10 @@ export async function refundSale(
 
     // Validate payments Σ = refund total
     const refundTotal = new Decimal(original.totAmt); // total is VAT-inclusive
-      const paymentsSum = payments.reduce((sum, payment) => sum.plus(new Decimal(payment.amount)), new Decimal(0));
+    const paymentsSum = payments.reduce(
+      (sum, payment) => sum.plus(new Decimal(payment.amount)),
+      new Decimal(0),
+    );
     if (paymentsSum.lessThan(refundTotal)) {
       throw new AppError(
         422,
@@ -1135,16 +1166,13 @@ export async function refundSale(
     if (paymentsSum.greaterThan(refundTotal)) {
       // Only cash may exceed; for refunds we typically require exact match
       const cashPayments = payments.filter((p) => p.methodCd === '01');
-      const nonCashExcess = paymentsSum.minus(refundTotal).minus(
-        cashPayments.reduce((sum, a) => sum.plus(a.amount), new Decimal(0)),
-      );
+      const nonCashExcess = paymentsSum
+        .minus(refundTotal)
+        .minus(cashPayments.reduce((sum, a) => sum.plus(a.amount), new Decimal(0)));
       if (nonCashExcess.greaterThan(0)) {
-        throw new AppError(
-          422,
-          'PAYMENT_TOO_HIGH',
-          'Only cash can exceed the refund total',
-          { field: 'payments' },
-        );
+        throw new AppError(422, 'PAYMENT_TOO_HIGH', 'Only cash can exceed the refund total', {
+          field: 'payments',
+        });
       }
     }
 
@@ -1264,7 +1292,17 @@ export async function refundSale(
     }),
   ]);
 
-  const body = toSaveSalesBodyNR(draft.invoice, { company, branch, user, originalInvcNo: draft.original.invcNo, originalRfdRsnCd: draft.original.refundReasonCd ?? null });
+  const body = toSaveSalesBodyNR(draft.invoice, {
+    company,
+    branch,
+    user,
+    originalInvcNo: draft.original.invcNo,
+    originalRfdRsnCd: draft.original.refundReasonCd ?? null,
+  });
+  await prisma.salesInvoice.update({
+    where: { id: draft.invoice.id },
+    data: { vsdcRequest: body as unknown as Prisma.InputJsonValue },
+  });
   let response: VsdcResponse<SaveSalesResponse>;
   try {
     response = await clientFor({
@@ -1350,7 +1388,30 @@ async function completeSignedInvoiceNR(
 
       // Build receipt context and render text (amounts printed negative for refunds)
       const receiptContext = await loadReceiptContext(tx, invoice);
-      const text = renderText(buildReceiptInputNR(invoice, signature, receiptContext));
+      const original = invoice.originalInvoiceId
+        ? await tx.salesInvoice.findFirst({
+            where: {
+              id: invoice.originalInvoiceId,
+              companyId: invoice.companyId,
+              branchId: invoice.branchId,
+            },
+            include: { signature: true },
+          })
+        : null;
+      if (!original?.signature)
+        throw new AppError(
+          409,
+          'REFUND_SOURCE_INVALID',
+          'The original signed receipt is unavailable',
+        );
+      const text = renderText(
+        buildReceiptInputNR(
+          invoice,
+          signature,
+          receiptContext,
+          `${original.signature.rcptNo}/${original.signature.totRcptNo} ${original.signature.label}`,
+        ),
+      );
 
       // Append to electronic journal
       const entry = await journal.append(tx, {
@@ -1447,6 +1508,7 @@ function buildReceiptInputNR(
   invoice: InvoiceWithLines,
   signature: Prisma.InvoiceSignatureGetPayload<object>,
   context: ReceiptContext,
+  refOriginalSdcReceiptNo: string,
 ): ReceiptInput {
   const label = receiptLabel(invoice.salesType, invoice.receiptType);
   const rateByCode = new Map(context.rates.map((rate) => [rate.code, rate]));
@@ -1477,6 +1539,7 @@ function buildReceiptInputNR(
     },
     branch: { topMessage: context.branch.topMessage, bottomMessage: context.branch.bottomMessage },
     client: { tin: invoice.custTin, name: invoice.custName, mobile: invoice.custMobile },
+    refOriginalSdcReceiptNo,
     lines: [...invoice.lines]
       .sort((a, b) => a.itemSeq - b.itemSeq)
       .map((line: any) => ({
@@ -1506,8 +1569,10 @@ function buildReceiptInputNR(
       totTaxAmt: new Decimal(d(invoice.totTaxAmt)),
       totAmt: new Decimal(d(invoice.totAmt)),
     },
-    activeRates: (context.rates || []).filter((rate: any) => rate.active).map((rate: any) => ({ code: rate.code, name: rateShortName(rate), rate: d(rate.rate) })),
-    payments: invoice.payments.map((payment: any) => ({ 
+    activeRates: (context.rates || [])
+      .filter((rate: any) => rate.active)
+      .map((rate: any) => ({ code: rate.code, name: rateShortName(rate), rate: d(rate.rate) })),
+    payments: invoice.payments.map((payment: any) => ({
       label: paymentName(payment.methodCd),
       amount: d(payment.amount),
     })),
@@ -1568,12 +1633,26 @@ export async function invoiceTemplate(
   });
 
   const input = buildReceiptInput(invoice, invoice.signature, receiptContext);
+  if (invoice.salesType === 'COPY') {
+    const original = invoice.originalInvoiceId
+      ? await prisma.salesInvoice.findFirst({
+          where: {
+            id: invoice.originalInvoiceId,
+            companyId: invoice.companyId,
+            branchId: invoice.branchId,
+          },
+          select: { signature: true },
+        })
+      : null;
+    if (!original?.signature)
+      throw new AppError(409, 'COPY_SOURCE_INVALID', 'The original signed receipt is unavailable');
+    input.refOriginalSdcReceiptNo = `${original.signature.rcptNo}/${original.signature.totRcptNo} ${original.signature.label}`;
+  }
   return { input };
 }
 
 /* ---------- Router ---------- */
 
 /* ---------- Exported types ---------- */
-
 
 /* ---------- Exported constants ---------- */

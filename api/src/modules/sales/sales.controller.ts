@@ -16,6 +16,7 @@ import { checkStock } from './stockCheck.service.js';
 import * as sales from './sales.service.js';
 import { saleWarehouseId } from './warehouse.js';
 import { renderInvoicePdf } from './invoicePdf.js';
+import * as copies from './copy.service.js';
 
 /** GET /sales/stock-check: POS pre-validation of the cart against the branch stock (no locks). */
 export async function stockCheck(req: Request, res: Response) {
@@ -91,7 +92,7 @@ export async function refund(req: Request, res: Response) {
 /** GET /api/v1/invoices: list invoices with pagination (CMSR-50). */
 export async function list(req: Request, res: Response) {
   const query = req.query as unknown as ListInvoicesQuery;
-  const page = Math.max(1, (query.page ?? 1)) | 0;
+  const page = Math.max(1, query.page ?? 1) | 0;
   const pageSize = Math.max(1, Math.min(query.pageSize ?? 50, 200)) | 0;
   const companyId = requireCompany(tenantContext(req));
   const where: Prisma.SalesInvoiceWhereInput = {
@@ -100,11 +101,13 @@ export async function list(req: Request, res: Response) {
     ...(query.status ? { status: query.status } : {}),
     ...(query.label
       ? {
-          salesType:
-            query.label.startsWith('N') ? 'NORMAL'
-            : query.label.startsWith('C') ? 'COPY'
-            : query.label.startsWith('T') ? 'TRAINING'
-            : 'PROFORMA',
+          salesType: query.label.startsWith('N')
+            ? 'NORMAL'
+            : query.label.startsWith('C')
+              ? 'COPY'
+              : query.label.startsWith('T')
+                ? 'TRAINING'
+                : 'PROFORMA',
           receiptType: query.label.endsWith('R') ? 'REFUND' : 'SALE',
         }
       : {}),
@@ -160,7 +163,10 @@ export async function pdf(req: Request, res: Response) {
   const pdf = await renderInvoicePdf(template.input, format);
   res.setHeader('Content-Type', 'application/pdf');
   const suffix = format === 'MM80' ? '80mm' : 'A4';
-  res.setHeader('Content-Disposition', `attachment; filename="invoice-${label}-${invoice.invcNo}-${suffix}.pdf"`);
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename="invoice-${label}-${invoice.invcNo}-${suffix}.pdf"`,
+  );
   res.setHeader('Cache-Control', 'private, no-store');
   res.send(pdf);
 }
@@ -175,4 +181,32 @@ export async function printReceipt(req: Request, res: Response) {
     ip: ctx.ip,
   });
   res.json(result);
+}
+
+/** POST /sales/invoices/:id/copy: create and sign a CS/CR receipt for an approved NS/NR. */
+export async function createCopy(req: Request, res: Response) {
+  const ctx = tenantContext(req);
+  const result = await copies.createInvoiceCopy(
+    req.params.id as string,
+    {
+      userId: ctx.userId,
+      companyId: requireCompany(ctx),
+      branchId: req.branchId!,
+      deviceId: req.deviceId!,
+      ip: ctx.ip,
+    },
+    req.header('idempotency-key')!.trim(),
+  );
+  res.status(201).json(result);
+}
+
+/** GET /sales/invoices/:id/copies: copy history with operator and VSDC counters. */
+export async function listCopies(req: Request, res: Response) {
+  const ctx = tenantContext(req);
+  res.json(
+    await copies.listInvoiceCopies(req.params.id as string, {
+      companyId: requireCompany(ctx),
+      branchId: req.branchId!,
+    }),
+  );
 }

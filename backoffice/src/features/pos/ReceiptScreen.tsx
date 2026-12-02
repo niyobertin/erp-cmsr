@@ -1,11 +1,12 @@
 import { Check, ChevronDown, Download, Plus, Printer, ShieldCheck } from 'lucide-react';
 import clsx from 'clsx';
 import { useEffect, useState } from 'react';
-import { ApiClientError, Decimal, type CreatedSaleDto } from '@cmsr/shared';
-import { ReceiptPreview } from '@cmsr/shared/react';
+import { ApiClientError, Decimal, PERMISSIONS, type CreatedSaleDto } from '@cmsr/shared';
+import { Can, ReceiptPreview } from '@cmsr/shared/react';
 import { downloadInvoicePdf } from '../../lib/download.js';
 import { isAlreadyPrinted, printInvoiceInFormat } from '../../lib/printing.js';
 import { en } from '../../i18n/en.js';
+import { createInvoiceCopy } from '../sales/api.js';
 import { formatAmount } from './format.js';
 import type { PaymentRow } from './PaymentScreen.js';
 
@@ -38,6 +39,13 @@ export function ReceiptScreen({
   const [printing, setPrinting] = useState(false);
   const [printMessage, setPrintMessage] = useState<string | null>(null);
   const [printError, setPrintError] = useState<string | null>(null);
+  const [copying, setCopying] = useState(false);
+  const [copyError, setCopyError] = useState<string | null>(null);
+  const [copyReceipt, setCopyReceipt] = useState<{
+    label: string;
+    invcNo: number;
+    text: string;
+  } | null>(null);
   /** Paper of the printable invoice: A4 sheet or 80 mm narrow roll (the templates in the API). */
   const [format, setFormat] = useState<'A4' | 'MM80'>('MM80');
   const downloadPdf = async () => {
@@ -80,6 +88,31 @@ export function ReceiptScreen({
       setPrintError(isAlreadyPrinted(caught) ? t.printedHint : t.printError(errorMessage(caught)));
     } finally {
       setPrinting(false);
+    }
+  };
+
+  const printCopy = async () => {
+    setCopying(true);
+    setCopyError(null);
+    setPrintError(null);
+    setPrintMessage(null);
+    try {
+      const copy = await createInvoiceCopy(sale.invoice.id, crypto.randomUUID());
+      setCopyReceipt({
+        label: copy.invoice.label,
+        invcNo: copy.invoice.invcNo,
+        text: copy.receiptText,
+      });
+      const result = await printInvoiceInFormat(copy.invoice.id, format);
+      setPrintMessage(
+        result.transport === 'NETWORK'
+          ? `${copy.invoice.label} ${copy.invoice.invcNo} · ${t.printedOn(result.printer)}`
+          : `${copy.invoice.label} ${copy.invoice.invcNo} · ${t.printBrowserHint}`,
+      );
+    } catch (caught) {
+      setCopyError(t.printError(errorMessage(caught)));
+    } finally {
+      setCopying(false);
     }
   };
 
@@ -194,6 +227,19 @@ export function ReceiptScreen({
             />
           </div>
         )}
+        {copyReceipt && (
+          <section aria-label={t.copyPreview} className="space-y-2">
+            <p className="text-xs font-semibold text-slate-700">
+              {t.copyPreview}: {copyReceipt.label} {copyReceipt.invcNo}
+            </p>
+            <div className="flex max-h-[300px] justify-center overflow-y-auto rounded-xl bg-slate-100 p-3">
+              <ReceiptPreview
+                text={copyReceipt.text}
+                width={copyReceipt.text.split('\n').some((line) => line.length > 40) ? 48 : 40}
+              />
+            </div>
+          </section>
+        )}
 
         <div className="flex items-center justify-center gap-2 text-[11px] font-semibold text-slate-600">
           <span>Paper</span>
@@ -243,6 +289,17 @@ export function ReceiptScreen({
             </span>
           </button>
         </div>
+        <Can permission={PERMISSIONS.SALES_COPY}>
+          <button
+            type="button"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-orange-400 bg-orange-50 text-sm font-semibold text-orange-900 hover:bg-orange-100 disabled:opacity-60"
+            disabled={copying}
+            onClick={() => void printCopy()}
+          >
+            <Printer className="h-4 w-4" aria-hidden />
+            {copying ? t.creatingCopy : 'Reprint last receipt'}
+          </button>
+        </Can>
         {printMessage && (
           <p role="status" className="-mt-1 text-xs font-medium text-emerald-800">
             {printMessage}
@@ -251,6 +308,11 @@ export function ReceiptScreen({
         {printError && (
           <p role="alert" className="-mt-1 text-xs font-medium text-rose-700">
             {printError}
+          </p>
+        )}
+        {copyError && (
+          <p role="alert" className="-mt-1 text-xs text-rose-700">
+            {copyError}
           </p>
         )}
         {downloadError && (

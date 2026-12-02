@@ -1,17 +1,53 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import type { SalesInvoiceDetailDto, SalesInvoiceListDto } from '@cmsr/shared';
+import type {
+  CreatedSaleDto,
+  InvoiceCopyDto,
+  SalesInvoiceDetailDto,
+  SalesInvoiceListDto,
+} from '@cmsr/shared';
 import { api } from '../../lib/api.js';
 
-export type InvoicesFilter = { q?: string; status?: string; label?: string; from?: string; to?: string; page?: number; pageSize?: number };
+export type InvoicesFilter = {
+  q?: string;
+  status?: string;
+  label?: string;
+  from?: string;
+  to?: string;
+  page?: number;
+  pageSize?: number;
+};
 
 const qs = (query: Record<string, unknown>) => {
   const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(query)) if (value !== undefined && value !== '') params.set(key, String(value));
+  for (const [key, value] of Object.entries(query))
+    if (value !== undefined && value !== '') params.set(key, String(value));
   return params.toString();
 };
 
 export const useInvoices = (filter: InvoicesFilter) =>
-  useQuery({ queryKey: ['invoices', filter], queryFn: () => api.get<SalesInvoiceListDto>(`/api/v1/sales/invoices?${qs(filter)}`), placeholderData: keepPreviousData });
+  useQuery({
+    queryKey: ['invoices', filter],
+    queryFn: () => api.get<SalesInvoiceListDto>(`/api/v1/sales/invoices?${qs(filter)}`),
+    placeholderData: keepPreviousData,
+  });
 
 export const useInvoice = (id: string | null) =>
-  useQuery({ queryKey: ['invoices', 'detail', id], queryFn: () => api.get<SalesInvoiceDetailDto>(`/api/v1/sales/invoices/${id}`), enabled: Boolean(id) });
+  useQuery({
+    queryKey: ['invoices', 'detail', id],
+    queryFn: () => api.get<SalesInvoiceDetailDto>(`/api/v1/sales/invoices/${id}`),
+    enabled: Boolean(id),
+  });
+
+export const useInvoiceCopies = (id: string | null) =>
+  useQuery({
+    queryKey: ['invoices', 'copies', id],
+    queryFn: () => api.get<InvoiceCopyDto[]>(`/api/v1/sales/invoices/${id}/copies`),
+    enabled: Boolean(id),
+  });
+
+export const createInvoiceCopy = (id: string, idempotencyKey: string) =>
+  api.postWithHeaders<CreatedSaleDto>(
+    `/api/v1/sales/invoices/${id}/copy`,
+    {},
+    { 'Idempotency-Key': idempotencyKey },
+  );
