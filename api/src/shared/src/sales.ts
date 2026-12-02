@@ -418,6 +418,10 @@ export const listInvoicesQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 export type ListInvoicesQuery = z.output<typeof listInvoicesQuerySchema>;
+export const listTrainingInvoicesQuerySchema = listInvoicesQuerySchema.extend({
+  label: z.preprocess(blankToUndefined, z.enum(['TS', 'TR']).optional()),
+});
+export type ListTrainingInvoicesQuery = z.output<typeof listTrainingInvoicesQuerySchema>;
 export type SalesInvoiceListDto = {
   data: SalesInvoiceDto[];
   page: number;
@@ -425,14 +429,21 @@ export type SalesInvoiceListDto = {
   total: number;
 };
 
-/** Input for POST /sales/invoices/:id/refund (CMSR-51). */
-export type RefundSaleInput = {
-  lines: { lineId: string; qty: number }[];
-  refundReasonCd: string;
-  justification: string;
-  recipientName: string;
-  payments: { methodCd: string; amount: number }[];
-};
+/** Input for POST /sales/invoices/:id/refund and /training/sales/invoices/:id/refund. */
+export const refundSaleSchema = z
+  .object({
+    lines: z
+      .array(z.object({ lineId: z.string().uuid(), qty: z.number().positive() }).strict())
+      .min(1),
+    refundReasonCd: z.string().trim().min(1),
+    justification: z.string().trim().min(1),
+    recipientName: z.string().trim().min(1),
+    payments: z
+      .array(z.object({ methodCd: z.string().regex(/^\d{2}$/), amount: z.number().positive() }).strict())
+      .min(1),
+  })
+  .strict();
+export type RefundSaleInput = z.output<typeof refundSaleSchema>;
 
 /** Receipt label of a sales / receipt type pair (AGENTS §5.2). */
 export function receiptLabel(

@@ -35,7 +35,7 @@ export const QTY_PATTERN = /^\d{0,10}(\.\d{0,3})?$/;
 
 const toQty = (value: Decimal) => value.toDecimalPlaces(3).toFixed(3).replace(/\.?0+$/, '') || '0';
 
-export const useCart = create<CartState>((set) => ({
+const createCartStore = () => create<CartState>((set) => ({
   key: newCartKey(),
   lines: [],
   client: EMPTY_CLIENT,
@@ -68,6 +68,9 @@ export const useCart = create<CartState>((set) => ({
   load: ({ lines, client, priceGroup }) => set({ lines, client, priceGroup: priceGroup ?? groupOf(client.customer), key: newCartKey() }),
   clear: () => set({ lines: [], client: EMPTY_CLIENT, priceGroup: null, key: newCartKey() }),
 }));
+
+export const useCart = createCartStore();
+export const useTrainingCart = createCartStore();
 
 export type PricedLine = CartLine & {
   unitPrice: Decimal;

@@ -26,12 +26,14 @@ export function ReceiptScreen({
   methods,
   cashier,
   onNewSale,
+  trainingMode = false,
 }: {
   sale: CreatedSaleDto;
   payments: PaymentRow[];
   methods: { cd: string; name: string }[];
   cashier?: string | null;
   onNewSale: () => void;
+  trainingMode?: boolean;
 }) {
   const [showReceipt, setShowReceipt] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -124,9 +126,10 @@ export function ReceiptScreen({
     .filter((row) => row.methodCd === '01')
     .reduce((sum, row) => sum.plus(row.amount), new Decimal(0));
   const signature = sale.invoice.signature;
+  const label = sale.invoice.label;
   const receiptNo = signature
-    ? `${signature.rcptNo}/${signature.totRcptNo} NS`
-    : `NS ${sale.invoice.invcNo}`;
+    ? `${signature.rcptNo}/${signature.totRcptNo} ${label}`
+    : `${label} ${sale.invoice.invcNo}`;
   const change = new Decimal(sale.change || '0');
   const when = sale.invoice.confirmedAt
     ? new Intl.DateTimeFormat('en-GB', {
@@ -144,7 +147,7 @@ export function ReceiptScreen({
       `RWF ${formatAmount(cashTendered.greaterThan(0) ? cashTendered : tendered)}`,
     ],
     ['Receipt number', receiptNo, 'mono'],
-    ['Invoice', `NS ${sale.invoice.invcNo}`, 'mono'],
+    ['Invoice', `${label} ${sale.invoice.invcNo}`, 'mono'],
     ...(when || cashier
       ? ([[cashier ? 'Date · cashier' : 'Date', [when, cashier].filter(Boolean).join(' · ')]] as [
           string,
@@ -170,9 +173,13 @@ export function ReceiptScreen({
           </span>
         </span>
         <div>
-          <h2 className="text-xl font-bold tracking-tight text-slate-900">Payment successful!</h2>
+          <h2 className="text-xl font-bold tracking-tight text-slate-900">
+            {trainingMode ? 'Training sale signed' : 'Payment successful!'}
+          </h2>
           <p className="mt-1 text-xs text-slate-600">
-            The VSDC signed the sale. Give the customer their change and receipt.
+            {trainingMode
+              ? 'The VSDC signed this training receipt. It is not an official receipt.'
+              : 'The VSDC signed the sale. Give the customer their change and receipt.'}
           </p>
         </div>
 
@@ -227,7 +234,7 @@ export function ReceiptScreen({
             />
           </div>
         )}
-        {copyReceipt && (
+        {!trainingMode && copyReceipt && (
           <section aria-label={t.copyPreview} className="space-y-2">
             <p className="text-xs font-semibold text-slate-700">
               {t.copyPreview}: {copyReceipt.label} {copyReceipt.invcNo}
@@ -289,7 +296,7 @@ export function ReceiptScreen({
             </span>
           </button>
         </div>
-        <Can permission={PERMISSIONS.SALES_COPY}>
+        {!trainingMode && <Can permission={PERMISSIONS.SALES_COPY}>
           <button
             type="button"
             className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-orange-400 bg-orange-50 text-sm font-semibold text-orange-900 hover:bg-orange-100 disabled:opacity-60"
@@ -299,7 +306,7 @@ export function ReceiptScreen({
             <Printer className="h-4 w-4" aria-hidden />
             {copying ? t.creatingCopy : 'Reprint last receipt'}
           </button>
-        </Can>
+        </Can>}
         {printMessage && (
           <p role="status" className="-mt-1 text-xs font-medium text-emerald-800">
             {printMessage}

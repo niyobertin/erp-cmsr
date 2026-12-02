@@ -26,6 +26,8 @@ export declare const en: {
         suppliers: string;
         journal: string;
         pos: string;
+        training: string;
+        trainingDocuments: string;
         invoices: string;
         printers: string;
         soon: string;
@@ -1209,9 +1211,16 @@ export declare const en: {
         next: string;
         issuedBy: string;
         sdcReceipt: string;
+        detailsTab: string;
+        copiesTab: string;
+        noCopies: string;
+        copyIssuedBy: (name: string) => string;
+        noCopySignature: string;
+        copyPreview: string;
         refund: string;
         copy: string;
         printCopy: string;
+        creatingCopy: string;
         printOriginal: string;
         paper: string;
         paperA4: string;
@@ -1219,7 +1228,6 @@ export declare const en: {
         downloadPdf: string;
         downloadingPdf: string;
         soonRefund: string;
-        soonCopy: string;
         print: string;
         printing: string;
         printedAt: (when: string) => string;
@@ -1231,6 +1239,17 @@ export declare const en: {
         unconfirmed: string;
         printError: (message: string) => string;
         failed: (code: string | null, message: string | null) => string;
+        training: {
+            title: string;
+            banner: string;
+            notOfficial: string;
+            exit: string;
+            exitConfirm: string;
+            documentsTitle: string;
+            documentsIntro: string;
+            empty: string;
+            openTill: string;
+        };
     };
     printers: {
         title: string;

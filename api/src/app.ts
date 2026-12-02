@@ -32,6 +32,7 @@ import { suppliersRouter } from './modules/suppliers/suppliers.routes.js';
 import { receiptsRouter } from './modules/receipts/receipts.routes.js';
 import { journalRouter } from './modules/journal/journal.routes.js';
 import { salesRouter } from './modules/sales/sales.routes.js';
+import { trainingSalesRouter } from './modules/sales/training.routes.js';
 import { posRouter } from './modules/pos/pos.routes.js';
 import { printersRouter } from './modules/printing/printers.routes.js';
 import './types/express.js';
@@ -95,6 +96,7 @@ export function createApp(): Express {
   app.use('/api/v1/receipts', receiptsRouter);
   app.use('/api/v1/audit/journal', journalRouter);
   app.use('/api/v1/sales', salesRouter);
+  app.use('/api/v1/training/sales', trainingSalesRouter);
   app.use('/api/v1/printers', printersRouter);
   app.use('/api/v1/pos', posRouter);
 

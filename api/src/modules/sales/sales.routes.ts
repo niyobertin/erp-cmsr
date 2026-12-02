@@ -10,6 +10,7 @@ import {
   invoicePdfQuerySchema,
   listInvoicesQuerySchema,
   printInvoiceSchema,
+  refundSaleSchema,
   stockCheckQuerySchema,
 } from '@cmsr/shared';
 import { z } from 'zod';
@@ -112,13 +113,7 @@ salesRouter.post(
   requireVsdcAvailable,
   validate({
     params: z.object({ id: z.string().uuid() }),
-    body: z.object({
-      lines: z.array(z.object({ lineId: z.string(), qty: z.number() })),
-      refundReasonCd: z.string(),
-      justification: z.string(),
-      recipientName: z.string(),
-      payments: z.array(z.object({ methodCd: z.string(), amount: z.number() })),
-    }),
+    body: refundSaleSchema,
   }),
   idempotency(),
   audit('CREATE', 'SalesInvoice'),

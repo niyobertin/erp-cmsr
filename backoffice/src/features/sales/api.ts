@@ -31,6 +31,13 @@ export const useInvoices = (filter: InvoicesFilter) =>
     placeholderData: keepPreviousData,
   });
 
+export const useTrainingInvoices = (filter: InvoicesFilter) =>
+  useQuery({
+    queryKey: ['training-invoices', filter],
+    queryFn: () => api.get<SalesInvoiceListDto>(`/api/v1/training/sales/invoices?${qs(filter)}`),
+    placeholderData: keepPreviousData,
+  });
+
 export const useInvoice = (id: string | null) =>
   useQuery({
     queryKey: ['invoices', 'detail', id],

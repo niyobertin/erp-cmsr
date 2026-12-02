@@ -20,6 +20,7 @@ export async function seedSaleCodeLists(): Promise<void> {
     [CODE_CLASSES.PACKAGING_UNIT, 'Packing Unit'],
     [CODE_CLASSES.STOCK_IO_TYPE, 'Stock I/O Type'],
     [CODE_CLASSES.PAYMENT_METHOD, 'Payment Type'],
+    [CODE_CLASSES.REFUND_REASON, 'Refund Reason'],
   ];
   for (const [cls, name] of classes) await prisma.codeClass.upsert({ where: { cls }, create: { cls, name }, update: {} });
   const codes: [string, string, string][] = [
@@ -37,6 +38,7 @@ export async function seedSaleCodeLists(): Promise<void> {
     [CODE_CLASSES.PAYMENT_METHOD, '05', 'DEBIT&CREDIT CARD'],
     [CODE_CLASSES.PAYMENT_METHOD, '06', 'MOBILE MONEY'],
     [CODE_CLASSES.PAYMENT_METHOD, '07', 'OTHER'],
+    [CODE_CLASSES.REFUND_REASON, '01', 'Return'],
     ...['01', '02', '03', '04', '05', '06', '11', '12', '13', '14', '15', '16'].map((cd) => [CODE_CLASSES.STOCK_IO_TYPE, cd, cd] as [string, string, string]),
   ];
   for (const [cls, cd, name] of codes) {

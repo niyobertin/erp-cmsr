@@ -33,7 +33,7 @@ export async function stockCheck(req: Request, res: Response) {
   res.json(result);
 }
 
-async function saleContext(req: Request): Promise<sales.SaleContext> {
+export async function saleContext(req: Request): Promise<sales.SaleContext> {
   const ctx = tenantContext(req);
   const held = req.user!.roleId ? await getRolePermissions(req.user!.roleId) : new Set<string>();
   return {
