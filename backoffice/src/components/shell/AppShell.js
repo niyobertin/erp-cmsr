@@ -10,7 +10,7 @@ export function AppShell() {
     const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSE_KEY) === '1');
     const [mobileOpen, setMobileOpen] = useState(false);
     const { pathname } = useLocation();
-    const flush = pathname === '/sales/pos';
+    const flush = pathname === '/sales/pos' || pathname === '/sales/training';
     useEffect(() => localStorage.setItem(COLLAPSE_KEY, collapsed ? '1' : '0'), [collapsed]);
     useEffect(() => setMobileOpen(false), [pathname]);
     const toggleMenu = () => {

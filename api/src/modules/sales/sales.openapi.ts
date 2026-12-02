@@ -7,8 +7,10 @@ import {
   createSaleSchema,
   createInvoiceCopySchema,
   invoicePdfQuerySchema,
+  listTrainingInvoicesQuerySchema,
   listInvoicesQuerySchema,
   printInvoiceSchema,
+  refundSaleSchema,
   stockCheckQuerySchema,
 } from '@cmsr/shared';
 import { z } from 'zod';
@@ -246,6 +248,72 @@ documentRoute({
     201: { description: 'Refund invoice created', schema: z.unknown() },
     404: { description: 'INVOICE_NOT_FOUND' },
     422: { description: 'Refund validation or RRA result failure' },
+  },
+});
+
+const createdSale = z.object({
+  invoice: detailSchema,
+  receiptText: z.string(),
+  receiptHtml: z.string(),
+  change: z.string(),
+});
+
+documentRoute({
+  method: 'post',
+  path: '/api/v1/training/sales/invoices',
+  tag,
+  summary: 'Training sale (TS): sign without fiscal side effects',
+  description:
+    'Creates a separately permissioned training sale, signed with salesTyCd T. Training receipts are not official and never post stock or accounting. Requires an Idempotency-Key.',
+  access: [PERMISSIONS.SALES_TRAINING],
+  branchScoped: true,
+  body: saleBody,
+  responses: {
+    201: { description: 'Signed training invoice', schema: createdSale },
+    400: { description: 'Invalid training sale or missing Idempotency-Key' },
+    403: { description: 'sales.training permission required' },
+    422: { description: 'Payment or RRA result failure' },
+  },
+});
+
+documentRoute({
+  method: 'post',
+  path: '/api/v1/training/sales/invoices/:id/refund',
+  tag,
+  summary: 'Training refund (TR): sign without fiscal side effects',
+  description:
+    'Creates a training refund only for an approved TS invoice, signed with salesTyCd T and rcptTyCd R. Requires an Idempotency-Key.',
+  access: [PERMISSIONS.SALES_TRAINING],
+  branchScoped: true,
+  params: z.object({ id: z.string().uuid() }),
+  body: refundSaleSchema,
+  responses: {
+    201: { description: 'Signed training refund', schema: createdSale },
+    403: { description: 'sales.training permission required' },
+    404: { description: 'INVOICE_NOT_FOUND' },
+    422: { description: 'Refund validation or RRA result failure' },
+  },
+});
+
+documentRoute({
+  method: 'get',
+  path: '/api/v1/training/sales/invoices',
+  tag,
+  summary: 'List training documents',
+  description: 'Lists TS/TR invoices for the selected branch, newest first.',
+  access: [PERMISSIONS.SALES_TRAINING, PERMISSIONS.AUDIT_VIEW],
+  branchScoped: true,
+  query: listTrainingInvoicesQuerySchema,
+  responses: {
+    200: {
+      description: 'One page of training documents',
+      schema: z.object({
+        data: z.array(invoiceSchema),
+        page: z.number(),
+        pageSize: z.number(),
+        total: z.number(),
+      }),
+    },
   },
 });
 

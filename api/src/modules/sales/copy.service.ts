@@ -90,7 +90,7 @@ async function reconstructSourceRequest(
   return toSaveSalesBodyNR(original as InvoiceWithLines, {
     ...context,
     originalInvcNo: sale.invcNo,
-    originalRfdRsnCd: original.refundReasonCd,
+    refundReasonCd: original.refundReasonCd,
   }) as unknown as Record<string, unknown>;
 }
 

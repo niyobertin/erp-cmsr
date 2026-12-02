@@ -36,6 +36,7 @@ export declare const newCartKey: () => string;
 /** Quantity typed by the cashier: digits with up to 3 decimals. */
 export declare const QTY_PATTERN: RegExp;
 export declare const useCart: import("zustand").UseBoundStore<import("zustand").StoreApi<CartState>>;
+export declare const useTrainingCart: import("zustand").UseBoundStore<import("zustand").StoreApi<CartState>>;
 export type PricedLine = CartLine & {
     unitPrice: Decimal;
     total: Decimal;

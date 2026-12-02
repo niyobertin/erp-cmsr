@@ -19,9 +19,11 @@ import {
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   ApiClientError,
   Decimal,
+  PERMISSIONS,
   POS_PERMISSIONS,
   PRICE_GROUPS,
   saleClientErrorField,
@@ -33,11 +35,12 @@ import {
 } from '@cmsr/shared';
 import { Can, ClientSection, clientSectionToSale, useVsdcStatus } from '@cmsr/shared/react';
 import { Logo } from '../../components/shell/Logo.js';
+import { en } from '../../i18n/en.js';
 import { useAuth } from '../auth/useAuth.js';
 import { api, session } from '../../lib/api.js';
 import { useDebouncedValue } from '../../lib/useDebouncedValue.js';
 import { ApiErrorAlert } from './ApiErrorAlert.js';
-import { priceCart, useCart } from './cart.js';
+import { priceCart, useCart, useTrainingCart } from './cart.js';
 import { FitText } from './FitText.js';
 import { formatAmount, formatQty } from './format.js';
 import { holdCart, listHeldCarts, recallCart, type HeldCart } from './heldCarts.js';
@@ -50,6 +53,7 @@ import { useBarcodeWedge } from './useBarcodeWedge.js';
 const BOOTSTRAP_REFRESH_MS = 15 * 60 * 1000;
 const NO_DEVICE_REASON = 'Payment is disabled: this branch has no initialized VSDC device.';
 const BLOCKED_REASON = 'Payment is disabled: the VSDC is not answering, so no receipt can be issued (RRA).';
+const trainingText = en.sales.training;
 
 const rwf = (value: Decimal.Value | { toString(): string }) => `RWF ${formatAmount(value)}`;
 const initials = (name: string) =>
@@ -66,8 +70,9 @@ const initials = (name: string) =>
  * Shortcuts: F2 search, F4 customer, F8 pay, Esc cancel / close. Selling always needs the API: the VSDC
  * signs before anything prints.
  */
-export function PosPage() {
+export function PosPage({ trainingMode = false }: { trainingMode?: boolean }) {
   const { user, activeBranchId, setActiveBranchId } = useAuth();
+  const navigate = useNavigate();
   const bootstrap = useQuery({
     queryKey: ['pos', 'bootstrap', activeBranchId],
     queryFn: () => api.get<PosBootstrapDto>('/api/v1/pos/bootstrap'),
@@ -75,7 +80,9 @@ export function PosPage() {
     staleTime: BOOTSTRAP_REFRESH_MS,
   });
   const vsdc = useVsdcStatus({ api, getAccessToken: session.getAccessToken, enabled: Boolean(user), branchId: activeBranchId });
-  const cart = useCart();
+  const normalCart = useCart();
+  const trainingCart = useTrainingCart();
+  const cart = trainingMode ? trainingCart : normalCart;
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string>('');
   const [showClient, setShowClient] = useState(false);
@@ -106,7 +113,7 @@ export function PosPage() {
   const inCart = useCallback((itemId: string) => new Decimal(cart.lines.find((line) => line.item.id === itemId)?.qty || '0'), [cart.lines]);
   const addItem = useCallback(
     (item: PosItemDto, wanted: Decimal.Value = 1): boolean => {
-      if (item.availableQty === null) {
+      if (trainingMode || item.availableQty === null) {
         cart.add(item, new Decimal(wanted).toString());
         return true;
       }
@@ -118,10 +125,10 @@ export function PosPage() {
       cart.add(item, Decimal.min(wanted, left).toString());
       return true;
     },
-    [cart, inCart, show],
+    [cart, inCart, show, trainingMode],
   );
   const setQty = (item: PosItemDto, qty: string) => {
-    if (item.availableQty !== null && qty !== '' && new Decimal(qty || '0').greaterThan(item.availableQty)) {
+    if (!trainingMode && item.availableQty !== null && qty !== '' && new Decimal(qty || '0').greaterThan(item.availableQty)) {
       show(`Only ${formatQty(item.availableQty)} ${item.name} in stock`, true);
       cart.setQty(item.id, formatQty(item.availableQty));
       return;
@@ -159,10 +166,14 @@ export function PosPage() {
   const stock = useQuery({
     queryKey: ['pos', 'stock', activeBranchId, stockLines],
     queryFn: () => api.get<StockCheckDto>(`/api/v1/sales/stock-check?lines=${stockLines}`),
-    enabled: stockLines.length > 0,
+    enabled: !trainingMode && stockLines.length > 0,
     retry: false,
   });
-  const short = new Map((stock.data?.lines ?? []).filter((line) => !line.sufficient).map((line) => [line.itemId, line]));
+  const short = new Map(
+    (trainingMode ? [] : stock.data?.lines ?? [])
+      .filter((line) => !line.sufficient)
+      .map((line) => [line.itemId, line]),
+  );
 
   const blockedReason = vsdc.noDevice ? NO_DEVICE_REASON : vsdc.health?.status === 'BLOCKED' ? BLOCKED_REASON : null;
   const canPay = cart.lines.length > 0 && Boolean(priced?.lines.every((line) => line.valid)) && !blockedReason;
@@ -189,12 +200,18 @@ export function PosPage() {
         openPayment();
       } else if (event.key === 'Escape') {
         if (modal) setModal(null);
-        else if (cart.lines.length > 0 && window.confirm('Cancel this sale and empty the cart?')) cart.clear();
+        else if (
+          cart.lines.length > 0 &&
+          window.confirm(
+            trainingMode ? 'Cancel this training sale and empty the cart?' : 'Cancel this sale and empty the cart?',
+          )
+        )
+          cart.clear();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [cart, modal, openPayment, sale]);
+  }, [cart, modal, openPayment, sale, trainingMode]);
 
   const pay = async (rows: PaymentRow[]) => {
     setPaying(true);
@@ -202,7 +219,7 @@ export function PosPage() {
     setClientErrors({});
     try {
       const created = await api.postWithHeaders<CreatedSaleDto>(
-        '/api/v1/sales/invoices',
+        trainingMode ? '/api/v1/training/sales/invoices' : '/api/v1/sales/invoices',
         {
           ...clientSectionToSale(cart.client),
           lines: cart.lines.map((line) => ({ itemId: line.item.id, qty: line.qty, discountRate: line.discountRate || undefined })),
@@ -252,6 +269,11 @@ export function PosPage() {
     if (cartBack) cart.load(cartBack);
     setModal(null);
   };
+  const exitTraining = () => {
+    if (!window.confirm(trainingText.exitConfirm)) return;
+    trainingCart.clear();
+    navigate('/sales/pos');
+  };
 
   const categories = data?.categories.filter((row) => !row.parentId) ?? [];
   const text = query.trim().toLowerCase();
@@ -265,12 +287,16 @@ export function PosPage() {
   const vsdcStatus = vsdc.noDevice ? 'NO_DEVICE' : (vsdc.health?.status ?? null);
   const customer = cart.client.customer;
 
+  // Full screen: the till covers the whole window (sidebar and top bar hidden), like a POS terminal.
   return (
-    <Can permission={POS_PERMISSIONS} fallback={<div className="p-10 text-center text-slate-600">You do not have permission to sell.</div>}>
+    <Can
+      permission={trainingMode ? [PERMISSIONS.SALES_TRAINING] : POS_PERMISSIONS}
+      fallback={<div className="p-10 text-center text-slate-600">You do not have permission to sell.</div>}
+    >
       <div
         className={clsx(
-          'grid grid-rows-[auto_1fr] overflow-hidden bg-canvas text-slate-900',
-          // Full screen: the till covers the whole window (sidebar and top bar hidden), like a POS terminal.
+          'grid overflow-hidden bg-canvas text-slate-900',
+          trainingMode ? 'grid-rows-[auto_auto_1fr]' : 'grid-rows-[auto_1fr]',
           fullScreen ? 'fixed inset-0 z-[45]' : 'h-full',
         )}
         data-fullscreen={fullScreen}
@@ -279,7 +305,7 @@ export function PosPage() {
           <header className="flex items-center gap-4 bg-gradient-to-r from-navy-900 to-navy-800 px-5 py-3 text-white">
             <Logo tone="light" />
             <span className="hidden h-6 w-px bg-white/25 sm:block" aria-hidden />
-            <span className="hidden text-lg font-medium text-white/85 sm:block">Point of sale</span>
+            <span className="hidden text-lg font-medium text-white/85 sm:block">{trainingMode ? trainingText.title : 'Point of sale'}</span>
             <div className="ml-auto flex items-center gap-4 text-sm">
               <label className="flex items-center gap-1.5">
                 <MapPin className="h-4 w-4 text-white/70" aria-hidden />
@@ -304,6 +330,11 @@ export function PosPage() {
                 <UserRound className="h-4 w-4 text-white/70" aria-hidden /> Cashier: {cashierName}
               </span>
               <VsdcPill status={vsdcStatus} />
+              {trainingMode && (
+                <button type="button" onClick={exitTraining} className="inline-flex h-9 items-center rounded-lg border border-orange-200 px-3 font-semibold text-orange-100 hover:bg-orange-500/20">
+                  {trainingText.exit}
+                </button>
+              )}
               <button type="button" onClick={() => setFullScreen(false)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/20 px-3 font-semibold hover:bg-white/10" title="Exit full screen">
                 <Minimize2 className="h-4 w-4" aria-hidden /> Exit full screen
               </button>
@@ -311,7 +342,7 @@ export function PosPage() {
           </header>
         ) : (
           <header className="flex items-center gap-3 border-b border-slate-200 bg-white px-5 py-2.5">
-            <h1 className="text-lg font-bold text-slate-900">Point of sale</h1>
+            <h1 className="text-lg font-bold text-slate-900">{trainingMode ? trainingText.title : 'Point of sale'}</h1>
             <span className="hidden items-center gap-1.5 text-sm text-slate-600 md:flex">
               <UserRound className="h-4 w-4" aria-hidden /> Cashier: {cashierName}
             </span>
@@ -323,8 +354,24 @@ export function PosPage() {
               <button type="button" onClick={() => setFullScreen(true)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-700 hover:border-brand-300 hover:text-brand-700" title="Full screen (till mode)">
                 <Maximize2 className="h-4 w-4" aria-hidden /> Full screen
               </button>
+              {trainingMode && (
+                <button type="button" onClick={exitTraining} className="inline-flex h-9 items-center rounded-lg border border-orange-300 bg-orange-50 px-3 text-sm font-semibold text-orange-900 hover:bg-orange-100">
+                  {trainingText.exit}
+                </button>
+              )}
             </div>
           </header>
+        )}
+
+        {trainingMode && (
+          <div
+            role="status"
+            data-testid="training-mode-banner"
+            className="flex w-full items-center justify-center gap-3 bg-orange-500 px-4 py-2 text-center font-extrabold tracking-wide text-white"
+          >
+            <span>{trainingText.banner}</span>
+            <span className="font-semibold">{trainingText.notOfficial}</span>
+          </div>
         )}
 
         <main className="grid min-h-0 grid-cols-[minmax(0,3fr)_minmax(320px,1fr)]">
@@ -382,7 +429,7 @@ export function PosPage() {
               )}
               {data && products.length === 0 && <p className="col-span-full py-10 text-center text-slate-500">No product matches.</p>}
               {products.slice(0, 200).map((item) => {
-                const out = item.availableQty !== null && new Decimal(item.availableQty).lessThanOrEqualTo(0);
+                const out = !trainingMode && item.availableQty !== null && new Decimal(item.availableQty).lessThanOrEqualTo(0);
                 const qtyInCart = cart.lines.find((line) => line.item.id === item.id)?.qty;
                 const selected = Boolean(qtyInCart);
                 return (
@@ -431,14 +478,14 @@ export function PosPage() {
             )}
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-xl font-bold tracking-tight">Current sale</h2>
-              <div className="flex gap-1.5">
+              {!trainingMode && <div className="flex gap-1.5">
                 <button type="button" onClick={() => void hold()} disabled={cart.lines.length === 0} title="Hold this sale" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-brand-300 px-2.5 text-sm font-semibold text-brand-700 hover:bg-brand-50 disabled:opacity-40">
                   <Pause className="h-4 w-4" aria-hidden /> Hold
                 </button>
                 <button type="button" onClick={() => void openHeld()} title="Recall a held sale" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-brand-300 px-2.5 text-sm font-semibold text-brand-700 hover:bg-brand-50">
                   <RotateCcw className="h-4 w-4" aria-hidden /> Recall
                 </button>
-              </div>
+              </div>}
             </div>
 
             <div className="mt-3 grid gap-2">
@@ -597,7 +644,7 @@ export function PosPage() {
             </div>
           </div>
         )}
-        {sale && <ReceiptScreen sale={sale} payments={salePayments} methods={data?.paymentMethods ?? []} cashier={cashierName} onNewSale={newSale} />}
+        {sale && <ReceiptScreen sale={sale} payments={salePayments} methods={data?.paymentMethods ?? []} cashier={cashierName} onNewSale={newSale} trainingMode={trainingMode} />}
         {toast && (
           <div role="status" className={clsx('fixed bottom-6 left-1/2 z-[60] -translate-x-1/2 rounded-xl px-5 py-3 font-semibold text-white shadow-pop', toast.bad ? 'bg-red-600' : 'bg-navy-900')}>
             {toast.text}
@@ -606,6 +653,10 @@ export function PosPage() {
       </div>
     </Can>
   );
+}
+
+export function TrainingPosPage() {
+  return <PosPage trainingMode />;
 }
 
 /**

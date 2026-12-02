@@ -5,7 +5,7 @@ import type { PaymentRow } from './PaymentScreen.js';
  * with the details of the sale, the change to give back, Print receipt (direct print), Download invoice
  * (PDF from the API) and New sale (Enter). The receipt itself, exactly as journaled, opens on demand.
  */
-export declare function ReceiptScreen({ sale, payments, methods, cashier, onNewSale, }: {
+export declare function ReceiptScreen({ sale, payments, methods, cashier, onNewSale, trainingMode, }: {
     sale: CreatedSaleDto;
     payments: PaymentRow[];
     methods: {
@@ -14,4 +14,5 @@ export declare function ReceiptScreen({ sale, payments, methods, cashier, onNewS
     }[];
     cashier?: string | null;
     onNewSale: () => void;
+    trainingMode?: boolean;
 }): import("react").JSX.Element;

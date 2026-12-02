@@ -4,6 +4,7 @@ import { createApp } from '../../app.js';
 import { prisma } from '../../lib/prisma.js';
 import { seedDemoBusiness } from '../../scripts/demoBusiness.js';
 import { createTestCompany, createTestUser } from '../../test/helpers.js';
+import { createDraftInvoice } from '../../test/salesFixtures.js';
 
 const app = createApp();
 let branchA: string;
@@ -17,9 +18,31 @@ beforeAll(async () => {
   companyA = a.company.id;
   branchA = a.hq.id;
   branchB = b.hq.id;
+  const device = await prisma.device.create({
+    data: {
+      branchId: branchA,
+      deviceSerial: `dashboard-${companyA}`,
+      vsdcBaseUrl: 'http://localhost:8089',
+    },
+  });
   manager = (
     await createTestUser({ roleId: a.roles.Manager, companyId: companyA, branchIds: [branchA] })
   ).auth;
+  const trainingInvoice = await createDraftInvoice({
+    companyId: companyA,
+    branchId: branchA,
+    deviceId: device.id,
+    userId: a.admin.user.id,
+  });
+  await prisma.salesInvoice.update({
+    where: { id: trainingInvoice.id },
+    data: {
+      salesType: 'TRAINING',
+      status: 'APPROVED',
+      confirmedAt: new Date('2026-11-15T12:00:00Z'),
+      totAmt: '750.00',
+    },
+  });
 
   const base = { companyId: companyA, branchId: branchA };
   await prisma.dashboardSale.createMany({
@@ -125,7 +148,7 @@ describe('GET /api/v1/dashboard/summary', () => {
       .expect(200);
     const body = res.body;
     expect(body.period).toEqual({ from: '2026-11-01', to: '2026-11-30' });
-    // FAILED invoices never count; INV-0 is in the previous period.
+    // FAILED and TRAINING invoices never count; INV-0 is in the previous period.
     expect(body.kpis.sales).toEqual({ amount: '1500.50', changePct: '87.6' });
     expect(body.kpis.grossProfit).toEqual({ amount: '600.50', changePct: '100.2' });
     expect(body.kpis.purchases).toEqual({ amount: '700.00', changePct: null });

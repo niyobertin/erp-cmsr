@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
-import { POS_PERMISSIONS } from '@cmsr/shared';
+import { PERMISSIONS, POS_PERMISSIONS } from '@cmsr/shared';
 import { branchScope } from '../../middleware/branchScope.js';
 import { requirePermission } from '../../middleware/requirePermission.js';
 import { requireCompany, tenantContext } from '../../lib/tenant.js';
@@ -11,7 +11,11 @@ import { bootstrap } from './pos.service.js';
  * so a till that polls every 15 minutes gets 304 Not Modified until something changed.
  */
 export const posRouter: Router = Router();
-posRouter.get('/bootstrap', requirePermission(...POS_PERMISSIONS), branchScope, async (req: Request, res: Response) => {
+posRouter.get(
+  '/bootstrap',
+  requirePermission(...POS_PERMISSIONS, PERMISSIONS.SALES_TRAINING, PERMISSIONS.AUDIT_VIEW),
+  branchScope,
+  async (req: Request, res: Response) => {
   const ctx = tenantContext(req);
   const data = await bootstrap({ userId: ctx.userId, roleId: req.user!.roleId, companyId: requireCompany(ctx), branchId: req.branchId! });
   const etag = `"${createHash('sha256').update(JSON.stringify(data)).digest('base64url').slice(0, 32)}"`;
@@ -23,4 +27,5 @@ posRouter.get('/bootstrap', requirePermission(...POS_PERMISSIONS), branchScope, 
     return;
   }
   res.json({ ...data, generatedAt: new Date().toISOString() });
-});
+  },
+);

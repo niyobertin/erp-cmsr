@@ -23,6 +23,8 @@ export const en = {
     suppliers: 'Suppliers',
     journal: 'Electronic journal',
     pos: 'POS',
+    training: 'Training till',
+    trainingDocuments: 'Training documents',
     invoices: 'Invoices',
     printers: 'Printers',
     soon: 'Soon',
@@ -1314,6 +1316,17 @@ export const en = {
     printError: (message: string) => `The receipt was not printed: ${message}`,
     failed: (code: string | null, message: string | null) =>
       `The VSDC did not sign this sale${code ? ` (RRA code ${code})` : ''}: ${message ?? 'no answer'}. Nothing was printed.`,
+    training: {
+      title: 'Training till',
+      banner: 'TRAINING MODE',
+      notOfficial: 'THIS IS NOT AN OFFICIAL RECEIPT',
+      exit: 'Exit training',
+      exitConfirm: 'Exit training mode and discard this training sale?',
+      documentsTitle: 'Training documents',
+      documentsIntro: 'Training sales and refunds signed by the VSDC. These documents do not affect stock or accounting.',
+      empty: 'No training documents yet.',
+      openTill: 'Open training till',
+    },
   },
   printers: {
     title: 'Printers',

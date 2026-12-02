@@ -6,7 +6,7 @@ export const newCartKey = () => crypto.randomUUID();
 /** Quantity typed by the cashier: digits with up to 3 decimals. */
 export const QTY_PATTERN = /^\d{0,10}(\.\d{0,3})?$/;
 const toQty = (value) => value.toDecimalPlaces(3).toFixed(3).replace(/\.?0+$/, '') || '0';
-export const useCart = create((set) => ({
+const createCartStore = () => create((set) => ({
     key: newCartKey(),
     lines: [],
     client: EMPTY_CLIENT,
@@ -36,6 +36,8 @@ export const useCart = create((set) => ({
     load: ({ lines, client, priceGroup }) => set({ lines, client, priceGroup: priceGroup ?? groupOf(client.customer), key: newCartKey() }),
     clear: () => set({ lines: [], client: EMPTY_CLIENT, priceGroup: null, key: newCartKey() }),
 }));
+export const useCart = createCartStore();
+export const useTrainingCart = createCartStore();
 /** A customer's price group (1–5), or null for the default (retail) price. */
 export function groupOf(customer) {
     const group = customer?.priceGroup;

@@ -17,8 +17,9 @@ import { ItemsPage } from './features/items/ItemsPage.js';
 import { CustomersPage } from './features/customers/CustomersPage.js';
 import { SuppliersPage } from './features/suppliers/SuppliersPage.js';
 import { JournalPage } from './features/journal/JournalPage.js';
-import { PosPage } from './features/pos/PosPage.js';
+import { PosPage, TrainingPosPage } from './features/pos/PosPage.js';
 import { InvoicesPage } from './features/sales/InvoicesPage.js';
+import { TrainingDocumentsPage } from './features/sales/TrainingDocumentsPage.js';
 import { AdjustmentsPage } from './features/inventory/AdjustmentsPage.js';
 import { ProcessingPage } from './features/inventory/ProcessingPage.js';
 import { StockBalancesPage } from './features/inventory/StockBalancesPage.js';
@@ -72,6 +73,8 @@ export function App() {
       <Route element={<AppShell />}>
         <Route index element={<DashboardPage />} />
         <Route path="sales/pos" element={<PosPage />} />
+        <Route path="sales/training" element={<TrainingPosPage />} />
+        <Route path="sales/training-documents" element={<TrainingDocumentsPage />} />
         <Route path="notices" element={<NoticesPage />} />
         <Route path="customers" element={<CustomersPage />} />
         <Route path="purchases/suppliers" element={<SuppliersPage />} />

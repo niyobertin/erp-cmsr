@@ -8,6 +8,7 @@
  *   Refund flow (CMSR-51): same pattern, with rcptTyCd 'R', orgInvcNo, salesSttsCd '05', rfdDt, rfdRsnCd.
  */
 
+import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import {
   CODE_CLASSES,
@@ -25,6 +26,7 @@ import {
   type PriceGroup,
   type SaleQuoteDto,
   type SalesInvoiceDetailDto,
+  type SalesType,
   receiptLabel,
   toKigaliIsoDate,
 } from '@cmsr/shared';
@@ -304,6 +306,13 @@ export type InvoiceWithLines = Prisma.SalesInvoiceGetPayload<{
 
 export const SAVE_SALES_PATH = '/trnsSales/saveSales';
 
+const SALES_TYPE_CODES: Record<SalesType, SaveSalesBody['salesTyCd']> = {
+  NORMAL: 'N',
+  COPY: 'C',
+  TRAINING: 'T',
+  PROFORMA: 'P',
+};
+
 /** saveSales body without tin / bhfId (the client adds the device's), exactly as the issue sample. */
 export function toSaveSalesBody(
   invoice: InvoiceWithLines,
@@ -321,13 +330,16 @@ export function toSaveSalesBody(
     custTin: invoice.custTin,
     prcOrdCd: invoice.purchaseCode,
     custNm: invoice.custName,
-    salesTyCd: 'N',
-    rcptTyCd: 'S',
+    salesTyCd: SALES_TYPE_CODES[invoice.salesType],
+    rcptTyCd: invoice.receiptType === 'SALE' ? 'S' : 'R',
     pmtTyCd: invoice.paymentTypeCd ?? '01',
     salesSttsCd: '02',
     cfmDt,
     salesDt: toVsdcDate(invoice.confirmedAt!),
-    stockRlsDt: invoice.stockReleasedAt ? toVsdcDateTime(invoice.stockReleasedAt) : null,
+    stockRlsDt:
+      invoice.salesType === 'NORMAL' && invoice.stockReleasedAt
+        ? toVsdcDateTime(invoice.stockReleasedAt)
+        : null,
     cnclReqDt: null,
     cnclDt: null,
     rfdDt: null,
@@ -402,7 +414,7 @@ export function toSaveSalesBodyNR(
     branch: { topMessage: string | null; bottomMessage: string | null };
     user: { username: string; fullName: string | null };
     originalInvcNo: number;
-    originalRfdRsnCd: string | null;
+    refundReasonCd: string | null;
   },
 ): Omit<SaveSalesBody, 'tin' | 'bhfId'> {
   const cfmDt = toVsdcDateTime(invoice.confirmedAt!);
@@ -413,17 +425,20 @@ export function toSaveSalesBodyNR(
     custTin: invoice.custTin,
     prcOrdCd: invoice.purchaseCode,
     custNm: invoice.custName,
-    salesTyCd: 'N',
+    salesTyCd: SALES_TYPE_CODES[invoice.salesType],
     rcptTyCd: 'R',
     pmtTyCd: invoice.paymentTypeCd ?? '01',
     salesSttsCd: '05',
     cfmDt,
     salesDt: toVsdcDate(invoice.confirmedAt!),
-    stockRlsDt: invoice.stockReleasedAt ? toVsdcDateTime(invoice.stockReleasedAt) : null,
+    stockRlsDt:
+      invoice.salesType === 'NORMAL' && invoice.stockReleasedAt
+        ? toVsdcDateTime(invoice.stockReleasedAt)
+        : null,
     cnclReqDt: null,
     cnclDt: null,
     rfdDt: toVsdcDateTime(new Date()),
-    rfdRsnCd: context.originalRfdRsnCd,
+    rfdRsnCd: context.refundReasonCd,
     totItemCnt: invoice.totItemCnt,
     ...toVsdcNumbers({
       taxblAmtA: new Decimal(invoice.taxblAmtA.toString()),
@@ -646,8 +661,16 @@ function changeOf(input: CreateSale, totAmt: Decimal): Decimal {
  * Everything Tx B needs that could fail is checked in Tx A, before signing: once the VSDC has signed,
  * finishing the sale must not depend on data that might be missing.
  */
-async function preflight(tx: Prisma.TransactionClient, ctx: SaleContext, cart: PricedCart) {
-  if (cart.lines.some((line) => line.item.itemTyCd !== 'SERVICE')) {
+async function preflight(
+  tx: Prisma.TransactionClient,
+  ctx: SaleContext,
+  cart: PricedCart,
+  options: { validateStockMovement: boolean },
+) {
+  if (
+    options.validateStockMovement &&
+    cart.lines.some((line) => line.item.itemTyCd !== 'SERVICE')
+  ) {
     await codes.assertValid(CODE_CLASSES.STOCK_IO_TYPE, '11', 'sarTyCd', tx);
   }
   const company = await tx.company.findUniqueOrThrow({
@@ -670,15 +693,46 @@ export async function createSale(
   ctx: SaleContext,
   idempotencyKey: string,
 ): Promise<CreatedSaleDto> {
+  return createSaleWithType(input, ctx, idempotencyKey, 'NORMAL');
+}
+
+export async function createTrainingSale(
+  input: CreateSale,
+  ctx: SaleContext,
+  idempotencyKey: string,
+): Promise<CreatedSaleDto> {
+  return createSaleWithType(input, ctx, idempotencyKey, 'TRAINING');
+}
+
+async function createSaleWithType(
+  input: CreateSale,
+  ctx: SaleContext,
+  idempotencyKey: string,
+  salesType: 'NORMAL' | 'TRAINING',
+): Promise<CreatedSaleDto> {
+  const storedIdempotencyKey =
+    salesType === 'NORMAL'
+      ? idempotencyKey
+      : `training-${createHash('sha256').update(`${ctx.companyId}:${idempotencyKey}`).digest('hex')}`;
   // A sale the VSDC already signed but whose second transaction failed: finish it, never sign again.
   // (The idempotency middleware only lets the same key through with the same body.)
   const signedBefore = await prisma.salesInvoice.findUnique({
-    where: { idempotencyKey },
-    select: { id: true, companyId: true, status: true, vsdcResponse: true, totAmt: true },
+    where: { idempotencyKey: storedIdempotencyKey },
+    select: {
+      id: true,
+      companyId: true,
+      branchId: true,
+      salesType: true,
+      status: true,
+      vsdcResponse: true,
+      totAmt: true,
+    },
   });
   if (
     signedBefore &&
     signedBefore.companyId === ctx.companyId &&
+    signedBefore.branchId === ctx.branchId &&
+    signedBefore.salesType === salesType &&
     signedBefore.status === 'PENDING_SIGNATURE' &&
     signedBefore.vsdcResponse
   ) {
@@ -693,8 +747,12 @@ export async function createSale(
 
   // ---- Tx A: validate, price, lock stock, number and store the invoice (PENDING_SIGNATURE) ----
   const draft = await prisma.$transaction(async (tx) => {
-    const cart = await priceCart(tx, input, ctx, { lock: true, requirePayment: true });
-    await preflight(tx, ctx, cart);
+    const isFiscalSale = salesType === 'NORMAL';
+    const cart = await priceCart(tx, input, ctx, {
+      lock: isFiscalSale,
+      requirePayment: true,
+    });
+    await preflight(tx, ctx, cart, { validateStockMovement: isFiscalSale });
     const invcNo = await nextSaleInvcNo(tx, ctx.deviceId);
     const now = new Date();
     const largest = [...cart.payments].sort((a, b) => b.amount.comparedTo(a.amount))[0]!;
@@ -706,7 +764,7 @@ export async function createSale(
         deviceId: ctx.deviceId,
         warehouseId: cart.warehouseId,
         invcNo,
-        salesType: 'NORMAL',
+        salesType,
         receiptType: 'SALE',
         status: 'PENDING_SIGNATURE',
         customerId: cart.client.customerId,
@@ -718,7 +776,7 @@ export async function createSale(
         // DATE column: the Kigali calendar day at UTC midnight (Prisma stores the UTC date part).
         salesDate: new Date(`${toKigaliIsoDate(now)}T00:00:00Z`),
         confirmedAt: now,
-        stockReleasedAt: now,
+        stockReleasedAt: isFiscalSale ? now : null,
         totItemCnt: cart.lines.length,
         taxblAmtA: t.taxblAmtA.toFixed(2),
         taxblAmtB: t.taxblAmtB.toFixed(2),
@@ -738,7 +796,7 @@ export async function createSale(
         totDiscount: d2(cart.totDiscount),
         remark: input.remark ?? null,
         issuedById: ctx.userId,
-        idempotencyKey,
+        idempotencyKey: storedIdempotencyKey,
         lines: {
           create: cart.lines.map((line, index) => ({
             itemSeq: index + 1,
@@ -968,10 +1026,11 @@ async function completeSignedInvoice(
         where: { id: invoiceId },
         include: { lines: true, payments: true, signature: true },
       });
+      const label = receiptLabel(pending.salesType, pending.receiptType);
       const { signature } = await saveFromSaveSales(tx, {
         invoiceId,
         deviceId: pending.deviceId,
-        label: 'NS',
+        label,
         response,
         userId: ctx.userId,
       });
@@ -985,29 +1044,31 @@ async function completeSignedInvoice(
       const entry = await journal.append(tx, {
         deviceId: invoice.deviceId,
         invoiceId: invoice.id,
-        label: 'NS',
+        label,
         text,
       });
-      await ledger.post(tx, {
-        branchId: invoice.branchId,
-        deviceId: invoice.deviceId,
-        warehouseId: invoice.warehouseId,
-        sarTyCd: '11',
-        registrationType: 'A',
-        occurredAt: invoice.confirmedAt!,
-        sourceType: 'SALE',
-        sourceId: invoice.id,
-        custTin: invoice.custTin,
-        custNm: invoice.custName,
-        userId: ctx.userId,
-        allowNegative: true,
-        lines: invoice.lines.map((line) => ({
-          itemId: line.itemId,
-          qty: line.qty.toString(),
-          unitPrice: line.unitPrice.toString(),
-        })),
-      });
-      await accountingHook.postSale(tx, invoice.id);
+      if (invoice.salesType === 'NORMAL') {
+        await ledger.post(tx, {
+          branchId: invoice.branchId,
+          deviceId: invoice.deviceId,
+          warehouseId: invoice.warehouseId,
+          sarTyCd: '11',
+          registrationType: 'A',
+          occurredAt: invoice.confirmedAt!,
+          sourceType: 'SALE',
+          sourceId: invoice.id,
+          custTin: invoice.custTin,
+          custNm: invoice.custName,
+          userId: ctx.userId,
+          allowNegative: true,
+          lines: invoice.lines.map((line) => ({
+            itemId: line.itemId,
+            qty: line.qty.toString(),
+            unitPrice: line.unitPrice.toString(),
+          })),
+        });
+        await accountingHook.postSale(tx, invoice.id);
+      }
       await auditService.record(tx, {
         userId: ctx.userId,
         action: 'CREATE',
@@ -1015,7 +1076,7 @@ async function completeSignedInvoice(
         entityId: invoice.id,
         after: {
           invcNo: invoice.invcNo,
-          label: 'NS',
+          label,
           totAmt: invoice.totAmt.toFixed(2),
           rcptNo: signature.rcptNo,
           totRcptNo: signature.totRcptNo,
@@ -1045,7 +1106,7 @@ async function completeSignedInvoice(
     branchId: approved.invoice.branchId,
     invoiceId: approved.invoice.id,
     invcNo: approved.invoice.invcNo,
-    label: 'NS',
+    label: receiptLabel(approved.invoice.salesType, approved.invoice.receiptType),
     totAmt: approved.invoice.totAmt.toFixed(2),
   });
   return {
@@ -1074,19 +1135,104 @@ export async function refundSale(
   recipientName: string,
   payments: { methodCd: string; amount: number }[],
 ): Promise<CreatedSaleDto> {
-  // ---- Tx A: validate, price (using original invoice totals), number and store the NR invoice (PENDING_SIGNATURE) ----
+  return refundSaleWithType(
+    invoiceId,
+    ctx,
+    idempotencyKey,
+    lines,
+    refundReasonCd,
+    justification,
+    recipientName,
+    payments,
+    'NORMAL',
+  );
+}
+
+export async function refundTrainingSale(
+  invoiceId: string,
+  ctx: SaleContext,
+  idempotencyKey: string,
+  lines: { lineId: string; qty: number }[],
+  refundReasonCd: string,
+  justification: string,
+  recipientName: string,
+  payments: { methodCd: string; amount: number }[],
+): Promise<CreatedSaleDto> {
+  return refundSaleWithType(
+    invoiceId,
+    ctx,
+    idempotencyKey,
+    lines,
+    refundReasonCd,
+    justification,
+    recipientName,
+    payments,
+    'TRAINING',
+  );
+}
+
+async function refundSaleWithType(
+  invoiceId: string,
+  ctx: SaleContext,
+  idempotencyKey: string,
+  lines: { lineId: string; qty: number }[],
+  refundReasonCd: string,
+  justification: string,
+  recipientName: string,
+  payments: { methodCd: string; amount: number }[],
+  salesType: 'NORMAL' | 'TRAINING',
+): Promise<CreatedSaleDto> {
+  const storedIdempotencyKey =
+    salesType === 'NORMAL'
+      ? idempotencyKey
+      : `training-${createHash('sha256').update(`${ctx.companyId}:${idempotencyKey}`).digest('hex')}`;
+  const signedBefore = await prisma.salesInvoice.findUnique({
+    where: { idempotencyKey: storedIdempotencyKey },
+    select: {
+      id: true,
+      companyId: true,
+      branchId: true,
+      salesType: true,
+      receiptType: true,
+      status: true,
+      vsdcResponse: true,
+      totAmt: true,
+    },
+  });
+  if (
+    signedBefore &&
+    signedBefore.companyId === ctx.companyId &&
+    signedBefore.branchId === ctx.branchId &&
+    signedBefore.salesType === salesType &&
+    signedBefore.receiptType === 'REFUND' &&
+    signedBefore.status === 'PENDING_SIGNATURE' &&
+    signedBefore.vsdcResponse
+  ) {
+    return completeSignedInvoiceNR(
+      signedBefore.id,
+      signedBefore.vsdcResponse as unknown as VsdcResponse<SaveSalesResponse>,
+      ctx,
+      new Decimal(signedBefore.totAmt.toString()),
+    );
+  }
+
+  // ---- Tx A: validate the source lines, calculate the refund, number and store it (PENDING_SIGNATURE). ----
   const draft = await prisma.$transaction(async (tx) => {
-    const original = await tx.salesInvoice.findUniqueOrThrow({
-      where: { id: invoiceId },
+    const original = await tx.salesInvoice.findFirst({
+      where: {
+        id: invoiceId,
+        companyId: ctx.companyId,
+        branchId: ctx.branchId,
+      },
       include: { lines: true, payments: true },
     });
+    if (!original) throw new AppError(404, 'INVOICE_NOT_FOUND', 'Invoice not found');
 
-    // Validate original is APPROVED NS (not training, not copy, not proforma)
-    if (original.salesType !== 'NORMAL' || original.receiptType !== 'SALE') {
+    if (original.salesType !== salesType || original.receiptType !== 'SALE') {
       throw new AppError(
         422,
         'INVALID_ORIGINAL',
-        'Refund can only be issued for an approved Normal Sale invoice',
+        `Refund can only be issued for an approved ${salesType === 'NORMAL' ? 'Normal' : 'Training'} Sale invoice`,
         {
           field: 'invoiceId',
         },
@@ -1123,8 +1269,45 @@ export async function refundSale(
       );
     }
 
-    // Validate each line qty ≤ sold − refundedQty
-    for (const line of lines) {
+    const lineIds = lines.map((line) => line.lineId);
+    if (new Set(lineIds).size !== lineIds.length) {
+      throw new AppError(422, 'DUPLICATE_REFUND_LINE', 'A sale line can only appear once per refund', {
+        field: 'lines',
+      });
+    }
+
+    const priorTrainingRefundQty = new Map<string, Decimal>();
+    if (salesType === 'TRAINING') {
+      const priorRefundLines = await tx.salesInvoiceLine.findMany({
+        where: {
+          invoice: {
+            is: {
+              originalInvoiceId: original.id,
+              salesType: 'TRAINING',
+              receiptType: 'REFUND',
+              status: { in: ['APPROVED', 'PENDING_SIGNATURE'] },
+            },
+          },
+        },
+        select: { itemId: true, qty: true },
+      });
+      for (const priorLine of priorRefundLines) {
+        priorTrainingRefundQty.set(
+          priorLine.itemId,
+          (priorTrainingRefundQty.get(priorLine.itemId) ?? new Decimal(0)).plus(
+            priorLine.qty.toString(),
+          ),
+        );
+      }
+    }
+
+    const rates = {
+      A: new Decimal(original.taxRtA.toString()),
+      B: new Decimal(original.taxRtB.toString()),
+      C: new Decimal(original.taxRtC.toString()),
+      D: new Decimal(original.taxRtD.toString()),
+    };
+    const refundLines = lines.map((line) => {
       const originalLine = original.lines.find((l) => l.itemId === line.lineId);
       if (!originalLine) {
         throw new AppError(
@@ -1136,10 +1319,14 @@ export async function refundSale(
           },
         );
       }
-      const sold = new Decimal(originalLine.qty);
-      const alreadyRefunded = new Decimal(originalLine.refundedQty ?? '0');
+      const sold = new Decimal(originalLine.qty.toString());
+      const alreadyRefunded =
+        salesType === 'TRAINING'
+          ? (priorTrainingRefundQty.get(originalLine.itemId) ?? new Decimal(0))
+          : new Decimal(originalLine.refundedQty?.toString() ?? '0');
       const available = sold.minus(alreadyRefunded);
-      if (new Decimal(line.qty).greaterThan(available)) {
+      const qty = new Decimal(line.qty);
+      if (qty.greaterThan(available)) {
         throw new AppError(
           422,
           'REFUND_EXCEEDS_AVAILABLE',
@@ -1147,10 +1334,28 @@ export async function refundSale(
           { field: `lines.${line.lineId}.qty` },
         );
       }
-    }
+      const tax = computeLine(
+        {
+          qty,
+          unitPrice: new Decimal(originalLine.unitPrice.toString()),
+          discountRate: new Decimal(originalLine.discountRate.toString()),
+          taxTyCd: originalLine.taxTyCd,
+        },
+        rates,
+      );
+      return { originalLine, qty, tax };
+    });
+    const totals = computeTotals(
+      refundLines.map((line) => line.tax),
+      rates,
+    );
+    const refundTotal = new Decimal(totals.totAmt.toString());
+    const totDiscount = refundLines.reduce(
+      (sum, line) => sum.plus(line.tax.discountAmt),
+      new Decimal(0),
+    );
 
     // Validate payments Σ = refund total
-    const refundTotal = new Decimal(original.totAmt); // total is VAT-inclusive
     const paymentsSum = payments.reduce(
       (sum, payment) => sum.plus(new Decimal(payment.amount)),
       new Decimal(0),
@@ -1176,11 +1381,11 @@ export async function refundSale(
       }
     }
 
-    // Generate NR invoice number from device counter
+    // Generate a new invoice number for the refund.
     const invcNo = await nextSaleInvcNo(tx, ctx.deviceId);
     const now = new Date();
 
-    // Create the NR invoice (PENDING_SIGNATURE) with receiptType REFUND and originalInvoiceId
+    // Create the refund invoice (PENDING_SIGNATURE) with receiptType REFUND and originalInvoiceId.
     const invoice = await tx.salesInvoice.create({
       data: {
         companyId: ctx.companyId,
@@ -1188,7 +1393,7 @@ export async function refundSale(
         deviceId: ctx.deviceId,
         warehouseId: original.warehouseId,
         invcNo,
-        salesType: 'NORMAL',
+        salesType,
         receiptType: 'REFUND',
         status: 'PENDING_SIGNATURE',
         customerId: original.customerId,
@@ -1199,36 +1404,32 @@ export async function refundSale(
         paymentTypeCd: '01',
         salesDate: new Date(`${toKigaliIsoDate(now)}T00:00:00Z`),
         confirmedAt: now,
-        stockReleasedAt: now,
+        stockReleasedAt: salesType === 'NORMAL' ? now : null,
+        refundReasonCd,
         originalInvoiceId: original.id,
-        totItemCnt: lines.length,
-        taxblAmtA: '0',
-        taxblAmtB: '0',
-        taxblAmtC: '0',
-        taxblAmtD: '0',
-        taxRtA: '0',
-        taxRtB: '18',
-        taxRtC: '0',
-        taxRtD: '0',
-        taxAmtA: '0',
-        taxAmtB: '0',
-        taxAmtC: '0',
-        taxAmtD: '0',
-        totTaxblAmt: '0',
-        totTaxAmt: '0',
+        totItemCnt: refundLines.length,
+        taxblAmtA: d2(totals.taxblAmtA),
+        taxblAmtB: d2(totals.taxblAmtB),
+        taxblAmtC: d2(totals.taxblAmtC),
+        taxblAmtD: d2(totals.taxblAmtD),
+        taxRtA: d2(totals.taxRtA),
+        taxRtB: d2(totals.taxRtB),
+        taxRtC: d2(totals.taxRtC),
+        taxRtD: d2(totals.taxRtD),
+        taxAmtA: d2(totals.taxAmtA),
+        taxAmtB: d2(totals.taxAmtB),
+        taxAmtC: d2(totals.taxAmtC),
+        taxAmtD: d2(totals.taxAmtD),
+        totTaxblAmt: d2(totals.totTaxblAmt),
+        totTaxAmt: d2(totals.totTaxAmt),
         totAmt: refundTotal.toFixed(2),
-        totDiscount: '0',
+        totDiscount: d2(totDiscount),
         remark: null,
         issuedById: ctx.userId,
-        idempotencyKey,
+        idempotencyKey: storedIdempotencyKey,
         lines: {
-          create: lines.map((line, index) => {
-            const originalLine = original.lines.find((l) => l.itemId === line.lineId);
-            if (!originalLine) {
-              throw new AppError(422, 'LINE_NOT_FOUND', `Line item ${line.lineId} not found`, {
-                field: `lines.${line.lineId}.lineId`,
-              });
-            }
+          create: refundLines.map((line, index) => {
+            const originalLine = line.originalLine;
             return {
               itemSeq: index + 1,
               itemId: originalLine.itemId,
@@ -1237,18 +1438,24 @@ export async function refundSale(
               itemName: originalLine.itemName,
               barcode: originalLine.barcode,
               pkgUnitCd: originalLine.pkgUnitCd,
-              pkg: originalLine.pkg,
+              pkg: new Decimal(originalLine.pkg.toString())
+                .times(line.qty)
+                .div(originalLine.qty.toString())
+                .toFixed(2),
               qtyUnitCd: originalLine.qtyUnitCd,
-              qty: new Decimal(line.qty).toFixed(3),
+              qty: line.qty.toFixed(3),
               unitPrice: originalLine.unitPrice,
-              supplyAmt: originalLine.supplyAmt,
+              supplyAmt: d2(line.tax.supplyAmt),
               discountRate: originalLine.discountRate,
-              discountAmt: originalLine.discountAmt,
+              discountAmt: d2(line.tax.discountAmt),
               taxTyCd: originalLine.taxTyCd,
-              taxableAmt: originalLine.taxableAmt,
-              taxAmt: originalLine.taxAmt,
-              totalAmt: new Decimal(line.qty).times(originalLine.unitPrice).toFixed(2),
-              costAmt: originalLine.costAmt,
+              taxableAmt: d2(line.tax.taxableAmt),
+              taxAmt: d2(line.tax.taxAmt),
+              totalAmt: d2(line.tax.totalAmt),
+              costAmt: new Decimal(originalLine.costAmt.toString())
+                .times(line.qty)
+                .div(originalLine.qty.toString())
+                .toFixed(2),
               refundedQty: '0',
             };
           }),
@@ -1264,16 +1471,17 @@ export async function refundSale(
       include: { lines: true, payments: true },
     });
 
-    // Create RefundLog row
-    await tx.refundLog.create({
-      data: {
-        companyId: ctx.companyId,
-        invoiceId: invoice.id,
-        justification: justification.trim(),
-        recipientName: recipientName.trim(),
-        approvedById: ctx.userId,
-      },
-    });
+    if (salesType === 'NORMAL') {
+      await tx.refundLog.create({
+        data: {
+          companyId: ctx.companyId,
+          invoiceId: invoice.id,
+          justification: justification.trim(),
+          recipientName: recipientName.trim(),
+          approvedById: ctx.userId,
+        },
+      });
+    }
 
     return { invoice, original, refundTotal };
   });
@@ -1297,7 +1505,7 @@ export async function refundSale(
     branch,
     user,
     originalInvcNo: draft.original.invcNo,
-    originalRfdRsnCd: draft.original.refundReasonCd ?? null,
+    refundReasonCd: draft.invoice.refundReasonCd,
   });
   await prisma.salesInvoice.update({
     where: { id: draft.invoice.id },
@@ -1360,10 +1568,11 @@ async function completeSignedInvoiceNR(
         where: { id: invoiceId },
         include: { lines: true, payments: true, signature: true },
       });
+      const label = receiptLabel(pending.salesType, pending.receiptType);
       const { signature } = await saveFromSaveSales(tx, {
         invoiceId,
         deviceId: pending.deviceId,
-        label: 'NR',
+        label,
         response,
         userId: ctx.userId,
       });
@@ -1373,16 +1582,17 @@ async function completeSignedInvoiceNR(
         include: { lines: true, payments: true, signature: true },
       });
 
-      // Update original invoice: increase refundedQty, track cumulative refund
-      for (const line of pending.lines) {
-        const nrLine = invoice.lines.find((l) => l.itemId === line.itemId);
-        if (nrLine) {
-          const newRefunded = new Decimal(line.refundedQty ?? '0').plus(nrLine.qty);
-          // Update the original line's refundedQty
-          await tx.salesInvoiceLine.update({
-            where: { id: line.id },
-            data: { refundedQty: newRefunded.toString() },
-          });
+      if (invoice.salesType === 'NORMAL') {
+        // Normal refunds retain the existing quantity tracking; training originals stay immutable.
+        for (const line of pending.lines) {
+          const nrLine = invoice.lines.find((l) => l.itemId === line.itemId);
+          if (nrLine) {
+            const newRefunded = new Decimal(line.refundedQty ?? '0').plus(nrLine.qty);
+            await tx.salesInvoiceLine.update({
+              where: { id: line.id },
+              data: { refundedQty: newRefunded.toString() },
+            });
+          }
         }
       }
 
@@ -1417,33 +1627,32 @@ async function completeSignedInvoiceNR(
       const entry = await journal.append(tx, {
         deviceId: invoice.deviceId,
         invoiceId: invoice.id,
-        label: 'NR',
+        label,
         text,
       });
 
-      // Stock ledger: incoming return (sarTyCd 03)
-      await ledger.post(tx, {
-        branchId: invoice.branchId,
-        deviceId: invoice.deviceId,
-        warehouseId: invoice.warehouseId,
-        sarTyCd: '03',
-        registrationType: 'A',
-        occurredAt: invoice.confirmedAt!,
-        sourceType: 'REFUND',
-        sourceId: invoice.id,
-        custTin: invoice.custTin,
-        custNm: invoice.custName,
-        userId: ctx.userId,
-        allowNegative: true,
-        lines: invoice.lines.map((line) => ({
-          itemId: line.itemId,
-          qty: line.qty.toString(),
-          unitPrice: line.unitPrice.toString(),
-        })),
-      });
-
-      // Accounting hook (no-op until STEP 62)
-      await accountingHook.postRefund(tx, invoice.id);
+      if (invoice.salesType === 'NORMAL') {
+        await ledger.post(tx, {
+          branchId: invoice.branchId,
+          deviceId: invoice.deviceId,
+          warehouseId: invoice.warehouseId,
+          sarTyCd: '03',
+          registrationType: 'A',
+          occurredAt: invoice.confirmedAt!,
+          sourceType: 'REFUND',
+          sourceId: invoice.id,
+          custTin: invoice.custTin,
+          custNm: invoice.custName,
+          userId: ctx.userId,
+          allowNegative: true,
+          lines: invoice.lines.map((line) => ({
+            itemId: line.itemId,
+            qty: line.qty.toString(),
+            unitPrice: line.unitPrice.toString(),
+          })),
+        });
+        await accountingHook.postRefund(tx, invoice.id);
+      }
 
       // Audit
       await auditService.record(tx, {
@@ -1453,7 +1662,7 @@ async function completeSignedInvoiceNR(
         entityId: invoice.id,
         after: {
           invcNo: invoice.invcNo,
-          label: 'NR',
+          label,
           totAmt: invoice.totAmt.toFixed(2),
           rcptNo: signature.rcptNo,
           totRcptNo: signature.totRcptNo,
@@ -1485,7 +1694,7 @@ async function completeSignedInvoiceNR(
     branchId: approved.invoice.branchId,
     invoiceId: approved.invoice.id,
     invcNo: approved.invoice.invcNo,
-    label: 'NR',
+    label: receiptLabel(approved.invoice.salesType, approved.invoice.receiptType),
     totAmt: approved.invoice.totAmt.toFixed(2),
   });
   return {
@@ -1542,7 +1751,7 @@ function buildReceiptInputNR(
     refOriginalSdcReceiptNo,
     lines: [...invoice.lines]
       .sort((a, b) => a.itemSeq - b.itemSeq)
-      .map((line: any) => ({
+      .map((line) => ({
         name: line.itemName,
         itemCd: line.itemCd,
         unitPrice: d(line.unitPrice),
@@ -1570,9 +1779,9 @@ function buildReceiptInputNR(
       totAmt: new Decimal(d(invoice.totAmt)),
     },
     activeRates: (context.rates || [])
-      .filter((rate: any) => rate.active)
-      .map((rate: any) => ({ code: rate.code, name: rateShortName(rate), rate: d(rate.rate) })),
-    payments: invoice.payments.map((payment: any) => ({
+      .filter((rate) => rate.active)
+      .map((rate) => ({ code: rate.code, name: rateShortName(rate), rate: d(rate.rate) })),
+    payments: invoice.payments.map((payment) => ({
       label: paymentName(payment.methodCd),
       amount: d(payment.amount),
     })),

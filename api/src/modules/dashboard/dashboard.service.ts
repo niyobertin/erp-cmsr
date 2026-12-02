@@ -10,6 +10,7 @@ import {
   type DashboardSummaryDto,
 } from '@cmsr/shared';
 import { prisma } from '../../lib/prisma.js';
+import { fiscalSalesOnly } from '../../lib/fiscalSales.js';
 
 export type DashboardContext = { branchId: string };
 
@@ -37,9 +38,8 @@ function kpi(current: Decimal, previous: Decimal): DashboardKpi {
 
 /** Real signed normal sales (CMSR-50) in a period: NS invoices that are APPROVED (or later refunded). */
 const signedSales = (branchId: string, period: Range): Prisma.SalesInvoiceWhereInput => ({
+  ...fiscalSalesOnly,
   branchId,
-  salesType: 'NORMAL',
-  receiptType: 'SALE',
   status: { in: ['APPROVED', 'REFUNDED'] },
   confirmedAt: { gte: period.start, lt: period.end },
 });
@@ -145,7 +145,11 @@ async function recentTransactions(
       take: RECENT,
     }),
     prisma.salesInvoice.findMany({
-      where: { branchId, salesType: 'NORMAL', receiptType: 'SALE', status: { in: ['APPROVED', 'REFUNDED'] } },
+      where: {
+        branchId,
+        ...fiscalSalesOnly,
+        status: { in: ['APPROVED', 'REFUNDED'] },
+      },
       orderBy: { confirmedAt: 'desc' },
       take: RECENT,
       select: { id: true, invcNo: true, custName: true, totAmt: true, confirmedAt: true },

@@ -5,8 +5,9 @@ import { cleanup, render } from '@testing-library/react';
 import { fireEvent, screen, waitFor, within } from '@testing-library/dom';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PERMISSIONS } from '@cmsr/shared';
 import { AuthContext } from '../auth/useAuth.js';
-import { useCart } from './cart.js';
+import { useCart, useTrainingCart } from './cart.js';
 const vsdc = vi.hoisted(() => ({ value: { health: null, noDevice: false } }));
 const apiGet = vi.hoisted(() => vi.fn());
 vi.mock('@cmsr/shared/react', async (importOriginal) => ({
@@ -55,22 +56,24 @@ const BOOTSTRAP = {
     canOverridePrice: false,
 };
 const health = (status) => ({ deviceId: 'd1', branchId: 'b1', status, lastOkAt: null, failures: 0, since: null, checkedAt: null });
-function renderPos() {
+function renderPos(trainingMode = false) {
+    const permissions = trainingMode ? [PERMISSIONS.SALES_TRAINING] : [PERMISSIONS.SALES_CREATE];
     const auth = {
         status: 'authenticated',
-        user: { id: 'u1', username: 'aline', fullName: 'Aline', roleId: 'r', roleName: 'Cashier', permissions: ['sales.create'], branchIds: ['b1'], branches: [{ id: 'b1', name: 'Head office', bhfId: '00' }], activeBranchId: 'b1', mustChangePassword: false },
+        user: { id: 'u1', username: 'aline', fullName: 'Aline', roleId: 'r', roleName: 'Cashier', permissions, branchIds: ['b1'], branches: [{ id: 'b1', name: 'Head office', bhfId: '00' }], activeBranchId: 'b1', mustChangePassword: false },
         activeBranchId: 'b1',
         setActiveBranchId: vi.fn(),
     };
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    return render(_jsx(MemoryRouter, { children: _jsx(QueryClientProvider, { client: client, children: _jsx(AuthContext.Provider, { value: auth, children: _jsx(PermissionsWrapper, { children: _jsx(PosPage, {}) }) }) }) }));
+    return render(_jsx(MemoryRouter, { children: _jsx(QueryClientProvider, { client: client, children: _jsx(AuthContext.Provider, { value: auth, children: _jsx(PermissionsWrapper, { permissions: permissions, children: _jsx(PosPage, { trainingMode: trainingMode }) }) }) }) }));
 }
 const { PermissionProvider } = await import('@cmsr/shared/react');
-function PermissionsWrapper({ children }) {
-    return _jsx(PermissionProvider, { permissions: ['sales.create'], children: children });
+function PermissionsWrapper({ children, permissions }) {
+    return _jsx(PermissionProvider, { permissions: permissions, children: children });
 }
 beforeEach(() => {
     useCart.getState().clear();
+    useTrainingCart.getState().clear();
     vsdc.value = { health: health('OK'), noDevice: false };
     apiGet.mockImplementation(async (path) => {
         if (path === '/api/v1/pos/bootstrap')
@@ -93,6 +96,18 @@ describe('POS (CMSR-49)', () => {
         expect(screen.getByLabelText('Quantity of Rice (5 kg)')).toHaveProperty('value', '5');
         expect(screen.getAllByRole('status').some((node) => node.textContent?.includes('Only 5 Rice (5 kg) in stock'))).toBe(true);
         expect(screen.getByRole('button', { name: 'Cooking oil (1 L), out of stock' })).toHaveProperty('disabled', true);
+    });
+    it('keeps training in its own permission-gated till and ignores stock levels', async () => {
+        useCart.getState().add(item({ id: 'normal-cart-item' }));
+        renderPos(true);
+        expect((await screen.findByTestId('training-mode-banner')).textContent).toContain('TRAINING MODE');
+        const oil = await screen.findByRole('button', { name: 'Cooking oil (1 L)' });
+        expect(oil).toHaveProperty('disabled', false);
+        fireEvent.click(oil);
+        expect(screen.getByLabelText('Quantity of Cooking oil (1 L)')).toHaveProperty('value', '1');
+        expect(useTrainingCart.getState().lines).toHaveLength(1);
+        expect(useCart.getState().lines).toHaveLength(1);
+        expect(apiGet.mock.calls.some(([path]) => String(path).startsWith('/api/v1/sales/stock-check'))).toBe(false);
     });
     it('re-prices the cart when the price group changes', async () => {
         renderPos();
