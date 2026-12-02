@@ -1,0 +1,23 @@
+process.env.NODE_ENV = 'test';
+// Never send real email from tests, even when a developer's .env configures SMTP.
+process.env.SMTP_HOST = '';
+process.env.PORT = '3000';
+process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ?? 'postgresql://erp:erp@localhost:5432/erp_cmsr_test';
+process.env.REDIS_URL = 'redis://localhost:6379';
+process.env.JWT_ACCESS_SECRET = 'test-access-secret';
+process.env.JWT_REFRESH_SECRET = 'test-refresh-secret';
+process.env.APP_ENCRYPTION_KEY = 'test-encryption-key';
+process.env.CORS_ORIGINS = 'http://localhost:5173';
+process.env.VSDC_MODE = 'mock';
+process.env.VSDC_BASE_URL = 'http://localhost:8089';
+process.env.VSDC_TIMEOUT_MS = '10000';
+process.env.VSDC_TIN = '999991130';
+process.env.VSDC_BHF_ID = '00';
+process.env.VSDC_DEVICE_SERIAL = 'dvcv1130';
+process.env.VSDC_OFFLINE_MAX_HOURS = '24';
+process.env.VSDC_STOCK_IO_PATH = '/stock/saveStockItems';
+process.env.PRINT_TIMEOUT_MS = '2000';
+process.env.CIS_NAME = 'ERP-CMSR';
+process.env.CIS_VERSION = '1.0.0';
+process.env.REQUIRE_OPEN_SHIFT = 'false';
+process.env.FEATURE_SEND_ITEM_COMPOSITION = 'false';

@@ -1,0 +1,48 @@
+import { config as loadEnv } from 'dotenv';
+import { z } from 'zod';
+
+// Load apps/api/.env if present. The repository-root .env is no longer auto-loaded;
+// put all backend vars in apps/api/.env (the app reads it from its own directory).
+loadEnv();
+
+const environmentSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().positive().default(3000),
+  APP_TZ: z.string().default('Africa/Kigali'),
+  DATABASE_URL: z.string().url(),
+  REDIS_URL: z.string().url(),
+  JWT_ACCESS_SECRET: z.string().min(1),
+  JWT_REFRESH_SECRET: z.string().min(1),
+  APP_ENCRYPTION_KEY: z.string().min(1),
+  CORS_ORIGINS: z.string().min(1).transform((value) => value.split(',').map((origin) => origin.trim())),
+  VSDC_MODE: z.enum(['mock', 'test', 'production']),
+  VSDC_BASE_URL: z.string().url(),
+  VSDC_TIMEOUT_MS: z.coerce.number().int().positive(),
+  VSDC_TIN: z.string().min(1),
+  VSDC_BHF_ID: z.string().min(1),
+  VSDC_DEVICE_SERIAL: z.string().min(1),
+  VSDC_OFFLINE_MAX_HOURS: z.coerce.number().positive(),
+  VSDC_STOCK_IO_PATH: z.string().startsWith('/'),
+  // Receipt printing (CMSR-61): time to connect and flush a network print job.
+  PRINT_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
+  CIS_NAME: z.string().min(1),
+  CIS_VERSION: z.string().min(1),
+  REQUIRE_OPEN_SHIFT: z.enum(['true', 'false']).transform((value) => value === 'true'),
+  FEATURE_SEND_ITEM_COMPOSITION: z.enum(['true', 'false']).transform((value) => value === 'true'),
+  // Swagger UI at /api/docs. Defaults to on outside production.
+  API_DOCS_ENABLED: z.enum(['true', 'false']).optional().transform((value) => (value === undefined ? undefined : value === 'true')),
+  // Outgoing email (nodemailer). Without SMTP_HOST, development writes emails to MAIL_DEV_DIR and
+  // tests keep them in memory; production refuses to start.
+  SMTP_HOST: z.string().optional().transform((value) => value || undefined),
+  SMTP_PORT: z.coerce.number().int().positive().default(587),
+  SMTP_SECURE: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  SMTP_USER: z.string().optional().transform((value) => value || undefined),
+  SMTP_PASS: z.string().optional().transform((value) => value || undefined),
+  MAIL_FROM: z.string().min(1).default('ERP-CMSR <no-reply@localhost>'),
+  MAIL_DEV_DIR: z.string().default('.dev-mail'),
+}).refine((env) => env.NODE_ENV !== 'production' || Boolean(env.SMTP_HOST), {
+  message: 'SMTP_HOST is required in production',
+  path: ['SMTP_HOST'],
+});
+
+export const config = environmentSchema.parse(process.env);

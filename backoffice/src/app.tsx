@@ -1,0 +1,102 @@
+import { Loader2 } from 'lucide-react';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { AppShell } from './components/shell/AppShell.js';
+import { Logo } from './components/shell/Logo.js';
+import { AuditLogPage } from './features/audit/AuditLogPage.js';
+import { ChangePasswordPage } from './features/auth/ChangePasswordPage.js';
+import { ForgotPasswordPage } from './features/auth/ForgotPasswordPage.js';
+import { LoginPage } from './features/auth/LoginPage.js';
+import { SignupPage } from './features/auth/SignupPage.js';
+import { VerifyEmailPage } from './features/auth/VerifyEmailPage.js';
+import { useAuth } from './features/auth/useAuth.js';
+import { DashboardPage } from './features/dashboard/DashboardPage.js';
+import { RolesPage } from './features/roles/RolesPage.js';
+import { UsersPage } from './features/users/UsersPage.js';
+import { CategoriesPage } from './features/categories/CategoriesPage.js';
+import { ItemsPage } from './features/items/ItemsPage.js';
+import { CustomersPage } from './features/customers/CustomersPage.js';
+import { SuppliersPage } from './features/suppliers/SuppliersPage.js';
+import { JournalPage } from './features/journal/JournalPage.js';
+import { PosPage } from './features/pos/PosPage.js';
+import { InvoicesPage } from './features/sales/InvoicesPage.js';
+import { AdjustmentsPage } from './features/inventory/AdjustmentsPage.js';
+import { ProcessingPage } from './features/inventory/ProcessingPage.js';
+import { StockBalancesPage } from './features/inventory/StockBalancesPage.js';
+import { StockMovementsPage } from './features/inventory/StockMovementsPage.js';
+import { CompaniesPage } from './features/organisation/CompaniesPage.js';
+import { CompanyDetailPage } from './features/organisation/CompanyDetailPage.js';
+import { DeviceInitializationPage } from './features/devices/DeviceInitializationPage.js';
+import { SystemSettingsPage } from './features/settings/SystemSettingsPage.js';
+import { PrintersPage } from './features/printers/PrintersPage.js';
+import { RraDataPage } from './features/rra/RraDataPage.js';
+import { SyncQueuePage } from './features/rra/SyncQueuePage.js';
+import { NoticesPage } from './features/notices/NoticesPage.js';
+import { SetupWizardPage } from './features/setup/SetupWizardPage.js';
+import { needsOrganisation, needsSetup, setupSkip } from './features/setup/needsSetup.js';
+import { CreateOrganisationPage } from './features/onboarding/CreateOrganisationPage.js';
+
+export function App() {
+  const { status, user } = useAuth();
+  const { pathname } = useLocation();
+  if (status === 'loading') {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-canvas">
+        <Logo tone="dark" />
+        <Loader2 className="h-5 w-5 animate-spin text-brand-600" aria-hidden />
+      </div>
+    );
+  }
+  if (status === 'anonymous') {
+    return (
+      <Routes>
+        <Route path="login" element={<LoginPage />} />
+        <Route path="signup" element={<SignupPage />} />
+        <Route path="verify-email" element={<VerifyEmailPage />} />
+        <Route path="forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="*" element={<LoginPage />} />
+      </Routes>
+    );
+  }
+  // A newly signed-up user has no role and no branch: they create their organisation first.
+  if (needsOrganisation(user)) return <CreateOrganisationPage />;
+  // An administrator reset the password (temporary password): the user chooses their own first.
+  if (user?.mustChangePassword) return <ChangePasswordPage />;
+  // Leaving the sign-in screens after signing in.
+  if (['/login', '/signup', '/verify-email', '/forgot-password'].includes(pathname))
+    return <Navigate to="/" replace />;
+  // First run: an administrator with no working branch goes to the setup wizard (unless skipped).
+  if (needsSetup(user) && !setupSkip.isSkipped() && pathname !== '/setup')
+    return <Navigate to="/setup" replace />;
+  return (
+    <Routes>
+      <Route element={<AppShell />}>
+        <Route index element={<DashboardPage />} />
+        <Route path="sales/pos" element={<PosPage />} />
+        <Route path="notices" element={<NoticesPage />} />
+        <Route path="customers" element={<CustomersPage />} />
+        <Route path="purchases/suppliers" element={<SuppliersPage />} />
+        <Route path="reports/journal" element={<JournalPage />} />
+        <Route path="sales/new" element={<Navigate to="/sales/pos" replace />} />
+        <Route path="sales/invoices" element={<InvoicesPage />} />
+        <Route path="catalogue/items" element={<ItemsPage />} />
+        <Route path="catalogue/categories" element={<CategoriesPage />} />
+        <Route path="inventory/balances" element={<StockBalancesPage />} />
+        <Route path="inventory/movements" element={<StockMovementsPage />} />
+        <Route path="inventory/adjustments" element={<AdjustmentsPage />} />
+        <Route path="inventory/processing" element={<ProcessingPage />} />
+        <Route path="users" element={<UsersPage />} />
+        <Route path="settings/roles" element={<RolesPage />} />
+        <Route path="audit-logs" element={<AuditLogPage />} />
+        <Route path="settings/companies" element={<CompaniesPage />} />
+        <Route path="settings/companies/:companyId" element={<CompanyDetailPage />} />
+        <Route path="settings/devices/:deviceId" element={<DeviceInitializationPage />} />
+        <Route path="settings/system" element={<SystemSettingsPage />} />
+        <Route path="settings/printers" element={<PrintersPage />} />
+        <Route path="settings/rra-data" element={<RraDataPage />} />
+        <Route path="settings/rra-sync-queue" element={<SyncQueuePage />} />
+        <Route path="setup" element={<SetupWizardPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
+  );
+}

@@ -1,0 +1,40 @@
+                   [RRA LOGO]
+                   Trade Name
+                 Address, City
+                 TIN: 000000000
+                 TRAINING MODE
+------------------------------------------------
+              Welcome to our shop
+Client ID: 000000000
+------------------------------------------------
+Plain Bread
+1000.00x            1.00             1000.00A-EX
+Wriggly gum
+60.00x               5.00                300.00B
+------------------------------------------------
+        THIS IS NOT AN OFFICIAL RECEIPT
+------------------------------------------------
+TOTAL                                    1300.00
+TOTAL A-EX                               1000.00
+TOTAL B-18.00%                            300.00
+TOTAL TAX B                                45.76
+TOTAL TAX                                  45.76
+------------------------------------------------
+CASH                                     1300.00
+ITEMS NUMBER                                   2
+------------------------------------------------
+                 TRAINING MODE
+------------------------------------------------
+                SDC INFORMATION
+Date: 25/5/2012                   Time: 11:55:12
+SDC ID:                             SDC001000001
+RECEIPT NUMBER:                        33/261 TS
+------------------------------------------------
+RECEIPT NUMBER:                              155
+DATE: 25/5/2012                   TIME: 11:57:08
+MRC:                                 AAACC123456
+CIS VERSION:                      ERP-CMSR 1.0.0
+------------------------------------------------
+                   THANK YOU
+                COME BACK AGAIN
+            YOUR BEST STORE IN TOWN

@@ -1,0 +1,36 @@
+                   [RRA LOGO]
+                   Trade Name
+                 Address, City
+                 TIN: 000000000
+                    PROFORMA
+------------------------------------------------
+              Welcome to our shop
+Client ID: 000000000
+------------------------------------------------
+Cement 42.5/50kg
+11000.00x            65.00            715000.00B
+Clay local made brick
+30.00x            5500.00             165000.00B
+------------------------------------------------
+        THIS IS NOT AN OFFICIAL RECEIPT
+------------------------------------------------
+TOTAL                                  880000.00
+TOTAL B-18.00%                         880000.00
+TOTAL TAX B                            134237.29
+TOTAL TAX                              134237.29
+------------------------------------------------
+                    PROFORMA
+------------------------------------------------
+                SDC INFORMATION
+Date: 25/5/2012                   Time: 12:17:41
+SDC ID:                             SDC001000001
+RECEIPT NUMBER:                        25/262 PS
+------------------------------------------------
+RECEIPT NUMBER:                              156
+DATE: 25/5/2012                   TIME: 12:19:38
+MRC:                                 AAACC123456
+CIS VERSION:                      ERP-CMSR 1.0.0
+------------------------------------------------
+                   THANK YOU
+           WE LOOK FORWARD TO EARNING
+                 YOUR BUSINESS

@@ -1,0 +1,7 @@
+packages:
+  - api
+  - backoffice
+  - api/src/shared
+  - api/src/vsdc-types
+  - api/src/tax-engine
+  - api/src/receipt-renderer

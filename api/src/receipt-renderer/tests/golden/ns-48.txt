@@ -1,0 +1,43 @@
+                   [RRA LOGO]
+                   Trade Name
+                 Address, City
+                 TIN: 000000000
+------------------------------------------------
+              Welcome to our shop
+Client ID: 000000000
+------------------------------------------------
+Plain Bread
+1000.00x            1.00             1000.00A-EX
+Gouda cheese
+33600.00x             0.200             6720.00B
+discount -25%                            5040.00
+Wriggly gum
+60.00x               5.00                300.00B
+------------------------------------------------
+TOTAL                                    6340.00
+TOTAL A-EX                               1000.00
+TOTAL B-18.00%                           5340.00
+TOTAL TAX B                               814.58
+TOTAL TAX                                 814.58
+------------------------------------------------
+CASH                                     6340.00
+ITEMS NUMBER                                   3
+------------------------------------------------
+                SDC INFORMATION
+Date: 25/5/2012                   Time: 11:07:35
+SDC ID:                             SDC001000001
+RECEIPT NUMBER:                       168/258 NS
+Internal Data:
+        TE68-SLA2-34J5-EAV3-N569-88LJ-Q7
+Receipt Signature:
+              V249-J39C-FJ48-HE2W
+                      [QR]
+------------------------------------------------
+RECEIPT NUMBER:                              152
+DATE: 25/5/2012                   TIME: 11:09:32
+MRC:                                 AAACC123456
+CIS VERSION:                      ERP-CMSR 1.0.0
+------------------------------------------------
+                   THANK YOU
+                COME BACK AGAIN
+            YOUR BEST STORE IN TOWN

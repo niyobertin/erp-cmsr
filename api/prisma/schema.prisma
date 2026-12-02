@@ -1,0 +1,1056 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Placeholder table from the CMSR-18 shell.
+model SchemaMetadata {
+  id Int @id
+}
+
+// Append-only audit trail for every write, login and settings change (CMSR-80).
+// Every mutating route records an AuditLog row inside its Prisma transaction.
+model AuditLog {
+  id       BigInt   @id @default(autoincrement())
+  userId   String?
+  action   String
+  entity   String
+  entityId String
+  before   Json?
+  after    Json?
+  reason   String?
+  ip       String?
+  at       DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([entity, entityId])
+  @@index([userId, at])
+}
+
+/**
+ * ---------- Authentication (CMSR-22) ----------
+ */
+
+model User {
+  id                 String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  username           String         @unique
+  fullName           String?
+  // Self-registered users sign up with an email and must verify it (OTP) at first sign-in.
+  // Users created by an administrator may have no email; they skip email verification.
+  email              String?        @unique
+  emailVerifiedAt    DateTime?      @db.Timestamptz(6)
+  phone              String?        @db.VarChar(20) // cntc in saveBrancheUsers
+  passwordHash       String
+  // Set by an administrator's password reset (temporary password): the user must choose a new one.
+  mustChangePassword Boolean        @default(false)
+  posPinHash         String?
+  roleId             String?        @db.Uuid
+  // Tenant. Null only between self sign-up and creating the organisation (or for the dev seed admin
+  // before the setup wizard). Every API read and write is scoped to it (see docs/dev/tenant-isolation.md).
+  companyId          String?        @db.Uuid
+  active             Boolean        @default(true)
+  failedLogins       Int            @default(0)
+  lockedUntil        DateTime?      @db.Timestamptz(6)
+  lastLoginAt        DateTime?      @db.Timestamptz(6)
+  // Last time RRA accepted this account (/branches/saveBrancheUsers via the outbox, CMSR-24).
+  // Cleared when a change is queued; set again once every queued message is SENT.
+  syncedToRraAt      DateTime?      @db.Timestamptz(6)
+  createdAt          DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime       @default(now()) @updatedAt @db.Timestamptz(6)
+  role               Role?          @relation(fields: [roleId], references: [id])
+  company            Company?       @relation(fields: [companyId], references: [id])
+  branches           UserBranch[]
+  authCodes          AuthCode[]
+  printedInvoices    SalesInvoice[] @relation("InvoicePrintedBy")
+  refundLogs         RefundLog[]
+
+  @@index([username])
+  @@index([companyId])
+  @@index([active])
+  @@index([lockedUntil])
+  @@index([roleId])
+}
+
+model RefreshToken {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String    @db.Uuid
+  tokenHash    String
+  familyId     String    @db.Uuid
+  expiresAt    DateTime  @db.Timestamptz(6)
+  revokedAt    DateTime? @db.Timestamptz(6)
+  replacedById String?   @db.Uuid
+  ip           String?
+  userAgent    String?
+  createdAt    DateTime  @default(now()) @db.Timestamptz(6)
+  persistent   Boolean   @default(true)
+
+  @@index([familyId])
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// One-time codes sent by email: account verification and password reset.
+// Only the argon2id hash of the 6-digit code is stored. A new code supersedes the previous one.
+model AuthCode {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String    @db.Uuid
+  purpose    String // VERIFY_EMAIL | PASSWORD_RESET
+  codeHash   String
+  attempts   Int       @default(0)
+  expiresAt  DateTime  @db.Timestamptz(6)
+  consumedAt DateTime? @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(6)
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+}
+
+/**
+ * ---------- Roles, permissions, branch scope (CMSR-23) ----------
+ */
+
+// Roles belong to a company. Rows with companyId null are the global templates of the default
+// (system) roles, seeded by `pnpm db:seed`; each company gets its own editable copy of every default
+// role when it is created. Template names are unique through the partial index "Role_template_name_key".
+model Role {
+  id          String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String?          @db.Uuid
+  name        String
+  description String?
+  isSystem    Boolean          @default(false)
+  createdAt   DateTime         @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime         @default(now()) @updatedAt @db.Timestamptz(6)
+  company     Company?         @relation(fields: [companyId], references: [id])
+  permissions RolePermission[]
+  users       User[]
+
+  @@unique([companyId, name])
+}
+
+model Permission {
+  code        String           @id
+  description String
+  roles       RolePermission[]
+}
+
+model RolePermission {
+  roleId         String     @db.Uuid
+  permissionCode String
+  role           Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission     Permission @relation(fields: [permissionCode], references: [code])
+
+  @@id([roleId, permissionCode])
+  @@index([permissionCode])
+}
+
+// A user's assigned branches. branchId is not a foreign key: branch scope only checks membership.
+model UserBranch {
+  userId   String @db.Uuid
+  branchId String @db.Uuid
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, branchId])
+  @@index([branchId])
+}
+
+/**
+ * ---------- Organisation (CMSR-19) ----------
+ */
+
+// RRA-registered taxpayer (CIS identity). The TIN never changes here (TIN change is CMSR-21).
+// Receipt header address: addressLine1 is required, lines 2 and 3 are optional.
+model Company {
+  id            String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tin           String         @unique @db.Char(9)
+  legalName     String // taxprNm
+  tradeName     String // trdeNm
+  addressLine1  String
+  addressLine2  String?
+  addressLine3  String?
+  phone         String?
+  email         String?
+  logoUrl       String?
+  vatRegistered Boolean        @default(true)
+  currency      String         @default("RWF")
+  createdAt     DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime       @default(now()) @updatedAt @db.Timestamptz(6)
+  branches      Branch[]
+  users         User[]
+  roles         Role[]
+  settings      AppSetting[]
+  notices       Notice[]
+  refundLogs    RefundLog[]
+  items         Item[]
+  categories    Category[]
+  customers     Customer[]
+  suppliers     Supplier[]
+  printers      Printer[]
+  salesInvoices SalesInvoice[]
+}
+
+// A sales point linked to a Company. bhfId is 2 digits, unique per company; the HQ branch is "00".
+// One HQ per company is enforced by the partial unique index "Branch_one_hq_per_company" (raw SQL).
+model Branch {
+  id            String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId     String      @db.Uuid
+  bhfId         String      @db.Char(2)
+  name          String
+  isHq          Boolean     @default(false)
+  province      String?
+  district      String?
+  sector        String?
+  location      String?
+  managerName   String?
+  managerTel    String?
+  managerEmail  String?
+  topMessage    String?     @db.VarChar(20) // topMsg
+  bottomMessage String?     @db.VarChar(20) // btmMsg
+  active        Boolean     @default(true)
+  // RRA branch list sync (CMSR-27): last time /branches/selectBranches reported this branch, its RRA
+  // status (bhfSttsCd) and whether the local record disagrees with RRA. Never deactivated automatically.
+  rraSyncedAt   DateTime?   @db.Timestamptz(6)
+  rraStatusCode String?     @db.VarChar(2)
+  rraMismatch   Boolean     @default(false)
+  createdAt     DateTime    @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime    @default(now()) @updatedAt @db.Timestamptz(6)
+  company       Company     @relation(fields: [companyId], references: [id])
+  devices       Device[]
+  warehouses    Warehouse[]
+  printers      Printer[]
+
+  @@unique([companyId, bhfId])
+  @@index([companyId])
+}
+
+// Receipt printer of a branch (CMSR-61). Only raw network printers (TCP, usually port 9100) are sent to
+// by the API; USB / OS printers print through the browser fallback. Printers are deactivated, never
+// deleted. One active default per branch (partial unique index "Printer_one_active_default_per_branch").
+model Printer {
+  id        String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String         @db.Uuid
+  branchId  String         @db.Uuid
+  name      String         @db.VarChar(60)
+  host      String         @db.VarChar(255) // hostname or IP address
+  port      Int            @default(9100) // raw printing port
+  width     Int            @default(80) // paper width in mm: 58 or 80
+  isDefault Boolean        @default(false)
+  active    Boolean        @default(true)
+  createdAt DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime       @default(now()) @updatedAt @db.Timestamptz(6)
+  company   Company        @relation(fields: [companyId], references: [id])
+  branch    Branch         @relation(fields: [branchId], references: [id])
+  invoices  SalesInvoice[]
+
+  @@unique([branchId, name])
+  @@index([companyId, branchId, active])
+  @@index([branchId])
+}
+
+// A till/VSDC device of a branch. dvcId, sdcId, mrcNo and the counters are set by device
+// initialization (CMSR-29) and are read-only afterwards. Device keys are never stored.
+model Device {
+  id                 String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  branchId           String              @db.Uuid
+  deviceSerial       String              @db.VarChar(100) // dvcSrlNo
+  dvcId              String?             @db.VarChar(20)
+  sdcId              String?             @db.VarChar(12)
+  mrcNo              String?             @db.VarChar(11)
+  vsdcBaseUrl        String
+  environment        String              @default("TEST") // TEST | PRODUCTION
+  initializedAt      DateTime?           @db.Timestamptz(6)
+  lastSaleInvcNo     Int                 @default(0)
+  lastPchsInvcNo     Int                 @default(0)
+  lastSaleRcptNo     Int                 @default(0)
+  lastHealthOkAt     DateTime?           @db.Timestamptz(6)
+  active             Boolean             @default(true)
+  createdAt          DateTime            @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime            @default(now()) @updatedAt @db.Timestamptz(6)
+  branch             Branch              @relation(fields: [branchId], references: [id])
+  signatures         InvoiceSignature[]
+  receiptCounters    ReceiptCounter[]
+  electronicJournals ElectronicJournal[]
+  salesInvoices      SalesInvoice[]
+
+  @@unique([branchId, deviceSerial])
+  @@index([branchId])
+  @@index([active])
+}
+
+/**
+ * ---------- Settings and tax rates (CMSR-20) ----------
+ */
+
+// Key-value CIS configuration. Known keys and their value schemas live in packages/shared/settings.ts.
+// Settings are per company: each company configures its own receipts and defaults.
+model AppSetting {
+  companyId String   @db.Uuid
+  key       String
+  value     Json
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  company   Company  @relation(fields: [companyId], references: [id])
+
+  @@id([companyId, key])
+}
+
+// Tax types A-D are national RRA codes (class 04), the same for every company, so this table is
+// global and read-only through the API. Seed values are overwritten by the RRA code sync (class 04, CMSR-25).
+model TaxRate {
+  code      String   @id @db.Char(1)
+  name      String
+  rate      Decimal  @db.Decimal(5, 2)
+  sortOrder Int
+  active    Boolean  @default(true)
+  source    String   @default("SEED") // SEED | RRA
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+}
+
+/**
+ * ---------- Business data for the dashboard ----------
+ * Minimal tables so the dashboard reads real rows (demo data comes from `pnpm db:seed:demo`).
+ * The sales, purchases, inventory, cash and accounting steps extend these models (VSDC signing,
+ * lines, stock ledger, counters); nothing here talks to the VSDC yet.
+ */
+
+// Dashboard stock placeholder (per branch). Renamed from "Item" by CMSR-34 so the catalogue can use
+// the Item name; the dashboard inventory card reads it until StockLedgerService (step 21) owns stock.
+model BranchStockItem {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId    String   @db.Uuid
+  branchId     String   @db.Uuid
+  code         String   @db.VarChar(20)
+  name         String
+  unit         String   @default("U") @db.VarChar(5)
+  costPrice    Decimal  @db.Decimal(18, 2)
+  salePrice    Decimal  @db.Decimal(18, 2)
+  quantity     Decimal  @default(0) @db.Decimal(13, 3)
+  reorderLevel Decimal  @default(0) @db.Decimal(13, 3)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@unique([branchId, code], map: "Item_branchId_code_key")
+  @@index([companyId], map: "Item_companyId_idx")
+  @@map("BranchStockItem")
+}
+
+// Demo / imported sales history for the dashboard (formerly the placeholder "SalesInvoice", renamed by
+// CMSR-50). Not fiscal documents: real signed sales are SalesInvoice. totalAmount is VAT-inclusive.
+model DashboardSale {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId    String   @db.Uuid
+  branchId     String   @db.Uuid
+  invoiceNo    String   @db.VarChar(30)
+  customerName String?
+  totalAmount  Decimal  @db.Decimal(18, 2)
+  costAmount   Decimal  @default(0) @db.Decimal(18, 2)
+  status       String   @default("APPROVED")
+  issuedAt     DateTime @db.Timestamptz(6)
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([branchId, invoiceNo])
+  @@index([branchId, issuedAt])
+}
+
+model Purchase {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId    String   @db.Uuid
+  branchId     String   @db.Uuid
+  purchaseNo   String   @db.VarChar(30)
+  supplierName String
+  totalAmount  Decimal  @db.Decimal(18, 2)
+  purchasedAt  DateTime @db.Timestamptz(6)
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([branchId, purchaseNo])
+  @@index([branchId, purchasedAt])
+}
+
+model Expense {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String   @db.Uuid
+  branchId    String   @db.Uuid
+  expenseNo   String   @db.VarChar(30)
+  description String
+  amount      Decimal  @db.Decimal(18, 2)
+  spentAt     DateTime @db.Timestamptz(6)
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([branchId, expenseNo])
+  @@index([branchId, spentAt])
+}
+
+// Cash drawer or bank account of a branch with its current balance.
+model CashAccount {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String   @db.Uuid
+  branchId  String   @db.Uuid
+  name      String
+  kind      String // CASH | BANK
+  balance   Decimal  @default(0) @db.Decimal(18, 2)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@unique([branchId, name])
+  @@index([companyId])
+}
+
+/**
+ * ---------- RRA master data (CMSR-25 codes, CMSR-26 item classes) ----------
+ * National RRA lists, the same for every company (like TaxRate). Synced from the VSDC with lastReqDt
+ * (SyncState); rows are never deleted, RRA deactivates them with useYn = 'N' (active = false).
+ */
+
+// Code class from /code/selectCodes (clsList), e.g. "04" Tax type.
+model CodeClass {
+  cls         String   @id @db.VarChar(5) // cdCls
+  name        String // cdClsNm
+  description String? // cdClsDesc
+  userDfnNm1  String?
+  userDfnNm2  String?
+  userDfnNm3  String?
+  active      Boolean  @default(true) // useYn
+  updatedAt   DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  codes       Code[]
+}
+
+// One code of a class (dtlList). Read with CodesService.assertValid(cls, cd) before saving RRA fields.
+model Code {
+  cls         String    @db.VarChar(5)
+  cd          String    @db.VarChar(20)
+  name        String // cdNm
+  description String? // cdDesc
+  sortOrder   Int       @default(0) // srtOrd
+  userDfnCd1  String?   @db.VarChar(20)
+  userDfnCd2  String?   @db.VarChar(20)
+  userDfnCd3  String?   @db.VarChar(20)
+  active      Boolean   @default(true) // useYn
+  updatedAt   DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+  codeClass   CodeClass @relation(fields: [cls], references: [cls])
+
+  @@id([cls, cd])
+  @@index([cls, active, sortOrder])
+}
+
+// lastReqDt per sync kind ('codes', 'itemClasses'); moves forward only after resultCd 000 / 001.
+// kind is a national list ("codes", "itemClasses") or a per-company list ("notices:<companyId>",
+// "branches:<companyId>", CMSR-27).
+model SyncState {
+  kind          String    @id @db.VarChar(60)
+  lastReqDt     String    @db.Char(14)
+  lastSyncAt    DateTime? @db.Timestamptz(6)
+  lastResultCd  String?   @db.VarChar(3)
+  lastResultMsg String?
+  updatedAt     DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+}
+
+// Item classification from /itemClass/selectItemsClass. "ItemClass_name_trgm_idx" (pg_trgm GIN, raw SQL)
+// serves the picker's text search.
+model ItemClass {
+  code        String   @id @db.VarChar(10) // itemClsCd
+  name        String // itemClsNm
+  level       Int // itemClsLvl
+  taxTyCd     String?  @db.VarChar(5)
+  majorTarget Boolean? // mjrTgYn
+  active      Boolean  @default(true) // useYn
+  updatedAt   DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@index([level])
+}
+
+/**
+ * ---------- Ordered VSDC outbox (CMSR-31) ----------
+ * Inserted by OutboxService.enqueue(tx, …) in the caller's transaction; sent by the worker per device in
+ * strict id order. branchId/companyId are copied from the device for scoping (no FK, so the device
+ * model stays untouched).
+ */
+model Outbox {
+  id           BigInt    @id @default(autoincrement())
+  companyId    String    @db.Uuid
+  branchId     String    @db.Uuid
+  deviceId     String    @db.Uuid
+  endpoint     String    @db.VarChar(100)
+  payload      Json
+  dependsOn    BigInt?
+  status       String    @default("PENDING") @db.VarChar(10) // PENDING | SENT | FAILED | DEAD
+  attempts     Int       @default(0)
+  lastError    String?
+  lastResultCd String?   @db.VarChar(3)
+  nextTryAt    DateTime? @db.Timestamptz(6)
+  sourceType   String    @db.VarChar(50)
+  sourceId     String    @db.VarChar(100)
+  createdAt    DateTime  @default(now()) @db.Timestamptz(6)
+  sentAt       DateTime? @db.Timestamptz(6)
+  updatedAt    DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@index([deviceId, status, id])
+  @@index([companyId, status])
+  @@index([sourceType, sourceId])
+}
+
+// RRA notice from /notices/selectNotices (CMSR-27). Notices are requested with the company's TIN, so
+// they are stored per company; readAt is shared by the company's users (the inbox's unread badge).
+model Notice {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId     String    @db.Uuid
+  noticeNo      Int
+  title         String
+  content       String // cont
+  detailUrl     String? // dtlUrl
+  registrarName String? // regrNm
+  registeredAt  DateTime  @db.Timestamptz(6) // regDt (yyyyMMddHHmmss, Africa/Kigali)
+  readAt        DateTime? @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+  company       Company   @relation(fields: [companyId], references: [id])
+
+  @@unique([companyId, noticeNo])
+  @@index([companyId, registeredAt(sort: Desc)])
+}
+
+/**
+ * ---------- Item catalogue (CMSR-34) ----------
+ * Products and services of a company with their RRA attributes. itemCd is generated by
+ * itemCode.service (origin + type digit + packaging unit + quantity unit + 7-digit sequence), unique per
+ * company and never edited. Items are deactivated (useYn = N), never deleted.
+ */
+enum ProductType {
+  RAW_MATERIAL // itemTyCd 1
+  FINISHED_PRODUCT // itemTyCd 2
+  SERVICE // itemTyCd 3
+}
+
+enum SyncStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+model Item {
+  id                  String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId           String              @db.Uuid
+  itemCd              String              @db.VarChar(20)
+  itemClsCd           String              @db.VarChar(10)
+  itemTyCd            ProductType
+  name                String              @db.VarChar(200) // itemNm
+  standardName        String?             @db.VarChar(200) // itemStdNm
+  categoryId          String?             @db.Uuid // categories arrive in step 19 (CMSR-36)
+  originCountry       String              @db.VarChar(5) // orgnNatCd
+  pkgUnitCd           String              @db.VarChar(5)
+  qtyUnitCd           String              @db.VarChar(5)
+  taxTyCd             String              @db.Char(1) // A/B/C/D
+  barcode             String?             @db.VarChar(20) // bcd
+  batchNo             String?             @db.VarChar(10) // btchNo
+  defaultPrice        Decimal             @db.Decimal(18, 2) // dftPrc, VAT-inclusive
+  priceL1             Decimal?            @db.Decimal(18, 2)
+  priceL2             Decimal?            @db.Decimal(18, 2)
+  priceL3             Decimal?            @db.Decimal(18, 2)
+  priceL4             Decimal?            @db.Decimal(18, 2)
+  priceL5             Decimal?            @db.Decimal(18, 2)
+  costPrice           Decimal             @default(0) @db.Decimal(18, 2)
+  safetyQty           Decimal?            @db.Decimal(13, 2)
+  trackExpiry         Boolean             @default(false)
+  insuranceApplicable Boolean             @default(false) // isrcAplcbYn
+  active              Boolean             @default(true) // useYn
+  syncStatus          SyncStatus          @default(PENDING)
+  firstSentAt         DateTime?           @db.Timestamptz(6) // first time RRA accepted the item: locks ITEM_LOCKED_FIELDS
+  syncError           String?             @db.VarChar(500) // last VSDC error when syncStatus = FAILED (CMSR-35)
+  createdAt           DateTime            @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime            @default(now()) @updatedAt @db.Timestamptz(6)
+  company             Company             @relation(fields: [companyId], references: [id])
+  category            Category?           @relation(fields: [categoryId], references: [id])
+  components          ItemComponent[]     @relation("BomParent")
+  usedIn              ItemComponent[]     @relation("BomComponent")
+  stockBalances       StockBalance[]
+  stockMovementLines  StockMovementLine[]
+  supplierItemMaps    SupplierItemMap[]
+  salesInvoiceLines   SalesInvoiceLine[]
+
+  @@unique([companyId, itemCd])
+  @@unique([companyId, barcode])
+  @@index([companyId, active, name])
+  @@index([companyId, categoryId])
+}
+
+/**
+ * Item category tree (CMSR-36), per company. parentId null = top level. Names are unique among
+ * siblings (case-insensitive, raw SQL index). Categories are deactivated, never deleted; a move that
+ * would make a category its own ancestor answers 409 CATEGORY_CYCLE.
+ */
+model Category {
+  id        String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String     @db.Uuid
+  name      String     @db.VarChar(100)
+  parentId  String?    @db.Uuid
+  active    Boolean    @default(true)
+  createdAt DateTime   @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime   @default(now()) @updatedAt @db.Timestamptz(6)
+  company   Company    @relation(fields: [companyId], references: [id])
+  parent    Category?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children  Category[] @relation("CategoryTree")
+  items     Item[]
+
+  @@index([companyId, parentId])
+}
+
+/**
+ * Bill of materials (CMSR-37): qty of a component consumed per 1 unit of the parent. Replaced as a
+ * whole by PUT /items/:id/components. No self-reference (CHECK) and no cycles (service DFS under a
+ * per-company lock). Processing stock moves (step 22) use it.
+ */
+model ItemComponent {
+  parentItemId    String   @db.Uuid
+  componentItemId String   @db.Uuid
+  qty             Decimal  @db.Decimal(13, 3)
+  createdAt       DateTime @default(now()) @db.Timestamptz(6)
+  parent          Item     @relation("BomParent", fields: [parentItemId], references: [id])
+  component       Item     @relation("BomComponent", fields: [componentItemId], references: [id])
+
+  @@id([parentItemId, componentItemId])
+  @@index([componentItemId])
+}
+
+// Last itemCd sequence number per company and prefix (e.g. "RW2NTU"), locked with SELECT ... FOR UPDATE.
+model ItemSequence {
+  companyId String @db.Uuid
+  prefix    String @db.VarChar(13)
+  lastNo    Int    @default(0)
+
+  @@id([companyId, prefix])
+}
+
+/**
+ * ---------- Stock ledger (CMSR-43) ----------
+ * StockLedgerService.post(tx, input) is the ONLY writer of StockBalance, StockMovement and
+ * StockMovementLine (ESLint rule + append-only triggers). Each movement queues /stock/saveStockItems and,
+ * depending on it, one /stockMaster/saveStockMaster per item in the outbox, in the same transaction.
+ */
+
+// A stock location of a branch. Every branch has exactly one default warehouse (partial unique index
+// "Warehouse_one_default_per_branch"), created with the branch or on first use.
+model Warehouse {
+  id        String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String          @db.Uuid
+  branchId  String          @db.Uuid
+  name      String          @db.VarChar(100)
+  isDefault Boolean         @default(false)
+  active    Boolean         @default(true)
+  createdAt DateTime        @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime        @default(now()) @updatedAt @db.Timestamptz(6)
+  branch    Branch          @relation(fields: [branchId], references: [id])
+  balances  StockBalance[]
+  movements StockMovement[]
+
+  @@unique([branchId, name])
+  @@index([companyId])
+}
+
+// Live quantity per item and warehouse. Always equals the signed sum of its ledger lines.
+model StockBalance {
+  itemId      String    @db.Uuid
+  warehouseId String    @db.Uuid
+  qty         Decimal   @default(0) @db.Decimal(13, 3)
+  avgCost     Decimal   @default(0) @db.Decimal(18, 2) // weighted average from step 45 (CMSR-48)
+  updatedAt   DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+  item        Item      @relation(fields: [itemId], references: [id])
+  warehouse   Warehouse @relation(fields: [warehouseId], references: [id])
+
+  @@id([itemId, warehouseId])
+  @@index([warehouseId])
+}
+
+// Last stored-and-released number (sarNo) per branch, locked with SELECT ... FOR UPDATE: no gaps.
+model StockSequence {
+  branchId  String @id @db.Uuid
+  lastSarNo Int    @default(0)
+}
+
+model StockMovement {
+  id               String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId        String              @db.Uuid
+  branchId         String              @db.Uuid
+  warehouseId      String              @db.Uuid
+  deviceId         String              @db.Uuid // device whose outbox reports it (tin/bhfId)
+  sarNo            Int // stored-and-released no.
+  orgSarNo         Int
+  sarTyCd          String              @db.VarChar(2) // 01..06 in, 11..16 out (code class 12)
+  registrationType String              @db.Char(1) // A (automatic) / M (manual)
+  occurredAt       DateTime            @db.Timestamptz(6) // ocrnDt
+  sourceType       String              @db.VarChar(20) // SALE, REFUND, PURCHASE, IMPORT, ADJUSTMENT, TRANSFER, COUNT, PROCESSING
+  sourceId         String?             @db.VarChar(100)
+  custTin          String?             @db.VarChar(9)
+  custNm           String?             @db.VarChar(60)
+  custBhfId        String?             @db.VarChar(2)
+  totTaxblAmt      Decimal             @db.Decimal(18, 2)
+  totTaxAmt        Decimal             @db.Decimal(18, 2)
+  totAmt           Decimal             @db.Decimal(18, 2)
+  remark           String?             @db.VarChar(400)
+  syncStatus       SyncStatus          @default(PENDING)
+  syncError        String?             @db.VarChar(500)
+  createdById      String?             @db.Uuid
+  createdAt        DateTime            @default(now()) @db.Timestamptz(6)
+  warehouse        Warehouse           @relation(fields: [warehouseId], references: [id])
+  lines            StockMovementLine[]
+  adjustment       StockAdjustment?
+
+  @@unique([branchId, sarNo])
+  @@index([companyId, branchId, occurredAt])
+  @@index([sourceType, sourceId])
+}
+
+model StockMovementLine {
+  id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  movementId   String        @db.Uuid
+  itemSeq      Int
+  itemId       String        @db.Uuid
+  qty          Decimal       @db.Decimal(13, 3) // positive; direction from sarTyCd
+  unitPrice    Decimal       @db.Decimal(18, 2)
+  taxTyCd      String        @db.Char(1)
+  taxableAmt   Decimal       @db.Decimal(18, 2)
+  taxAmt       Decimal       @db.Decimal(18, 2)
+  totalAmt     Decimal       @db.Decimal(18, 2)
+  batchId      String?       @db.VarChar(100)
+  expiryDate   DateTime?     @db.Date // itemExprDt
+  balanceAfter Decimal       @db.Decimal(13, 3) // sent as rsdQty
+  movement     StockMovement @relation(fields: [movementId], references: [id])
+  item         Item          @relation(fields: [itemId], references: [id])
+
+  @@unique([movementId, itemSeq])
+  @@index([itemId])
+}
+
+/**
+ * Manual stock adjustment / discarding (CMSR-44): sarTyCd 06 (in), 16 (out) or 15 (discarding), with a
+ * mandatory reason. The stock change itself is the linked StockMovement (sourceType ADJUSTMENT).
+ */
+model StockAdjustment {
+  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String        @db.Uuid
+  branchId    String        @db.Uuid
+  warehouseId String        @db.Uuid
+  sarTyCd     String        @db.VarChar(2)
+  reason      String        @db.VarChar(400)
+  movementId  String        @unique @db.Uuid
+  createdById String        @db.Uuid
+  createdAt   DateTime      @default(now()) @db.Timestamptz(6)
+  movement    StockMovement @relation(fields: [movementId], references: [id])
+
+  @@index([companyId, branchId, createdAt])
+}
+
+/**
+ * ---------- Customers (CMSR-38, RRA #62) ----------
+ * Company data. custNo is a 9-digit per-company number from CustomerSequence (no gaps). A TIN is
+ * checked with RRA (/customers/selectCustomer) when it is set or changed; one customer per TIN and
+ * company (partial unique index, raw SQL). Business customers need a TIN (purchase code at sale,
+ * step 32). Customers with a TIN are backed up with /branches/saveBrancheCustomers through the outbox;
+ * syncStatus is null for a customer without a TIN (the spec makes custTin mandatory, so there is
+ * nothing to send). Customers are deactivated (useYn N), never deleted.
+ */
+model Customer {
+  id              String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId       String      @db.Uuid
+  custNo          String      @db.VarChar(9)
+  tin             String?     @db.Char(9)
+  name            String      @db.VarChar(60) // custNm CHAR 60
+  mobile          String?     @db.VarChar(20) // required on receipt when no TIN (step 32)
+  email           String?     @db.VarChar(50)
+  address         String?     @db.VarChar(300)
+  isBusiness      Boolean     @default(false) // business => purchase code required at sale
+  priceGroup      Int? // 1..5
+  creditLimit     Decimal     @default(0) @db.Decimal(18, 2)
+  paymentTermDays Int         @default(0)
+  active          Boolean     @default(true)
+  syncStatus      SyncStatus? @default(PENDING)
+  syncError       String?     @db.VarChar(500)
+  createdAt       DateTime    @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime    @default(now()) @updatedAt @db.Timestamptz(6)
+  company         Company     @relation(fields: [companyId], references: [id])
+
+  @@unique([companyId, custNo])
+  @@index([companyId, active, name])
+  @@index([companyId, mobile])
+}
+
+// Last custNo per company, locked with SELECT ... FOR UPDATE.
+model CustomerSequence {
+  companyId String @id @db.Uuid
+  lastNo    Int    @default(0)
+}
+
+/**
+ * ---------- Suppliers (CMSR-41) ----------
+ * Company data; one supplier per TIN and company (partial unique index, raw SQL), so the RRA purchase
+ * inbox (step 46) can findOrCreateByTin without duplicates. SupplierItemMap remembers which of our
+ * items a supplier's item code (spplrItemCd / bcncItemCd) is, so later purchases map automatically.
+ */
+model Supplier {
+  id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId       String            @db.Uuid
+  tin             String?           @db.Char(9)
+  name            String            @db.VarChar(200)
+  phone           String?           @db.VarChar(20)
+  email           String?           @db.VarChar(100)
+  address         String?           @db.VarChar(300)
+  paymentTermDays Int               @default(0)
+  active          Boolean           @default(true)
+  createdAt       DateTime          @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime          @default(now()) @updatedAt @db.Timestamptz(6)
+  company         Company           @relation(fields: [companyId], references: [id])
+  itemMaps        SupplierItemMap[]
+
+  @@index([companyId, active, name])
+}
+
+model SupplierItemMap {
+  supplierId     String   @db.Uuid
+  supplierItemCd String   @db.VarChar(20)
+  itemId         String   @db.Uuid
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  supplier       Supplier @relation(fields: [supplierId], references: [id])
+  item           Item     @relation(fields: [itemId], references: [id])
+
+  @@id([supplierId, supplierItemCd])
+  @@index([itemId])
+}
+
+/**
+ * ---------- Receipt counters and signatures (CMSR-60, RRA #50, #51) ----------
+ * InvoiceSignature stores the VSDC answer of every signed document, insert-only (trigger), so copies
+ * reprint exactly the stored data. invoiceId is a plain column until SalesInvoice exists (step 33
+ * adds the FK). ReceiptCounter mirrors the VSDC counters per device and label; the VSDC is the
+ * authority (a mismatch keeps the VSDC value and is logged + audited). The total counter is
+ * Device.lastSaleRcptNo.
+ */
+model InvoiceSignature {
+  invoiceId    String       @id @db.Uuid
+  deviceId     String       @db.Uuid
+  label        String       @db.Char(2) // NS, NR, CS, CR, TS, TR, PS
+  rcptNo       Int // counter per receipt type (A in "A/B RT")
+  totRcptNo    Int // total counter (B)
+  internalData String?      @db.VarChar(64) // intrlData
+  receiptSign  String?      @db.VarChar(64) // rcptSign
+  vsdcIssuedAt DateTime     @db.Timestamptz(6) // vsdcRcptPbctDate
+  sdcId        String       @db.VarChar(20)
+  mrcNo        String       @db.VarChar(20)
+  qrPayload    String? // null on TS / TR / PS (no signature)
+  rawResponse  Json
+  createdAt    DateTime     @default(now()) @db.Timestamptz(6)
+  device       Device       @relation(fields: [deviceId], references: [id])
+  invoice      SalesInvoice @relation(fields: [invoiceId], references: [id])
+
+  @@index([deviceId, label, rcptNo])
+}
+
+model ReceiptCounter {
+  deviceId     String    @db.Uuid
+  label        String    @db.Char(2)
+  lastNo       Int       @default(0)
+  mismatchAt   DateTime? @db.Timestamptz(6) // last time the VSDC number differed from lastNo + 1
+  mismatchNote String?   @db.VarChar(200)
+  updatedAt    DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+  device       Device    @relation(fields: [deviceId], references: [id])
+
+  @@id([deviceId, label])
+}
+
+/**
+ * ---------- Electronic journal (CMSR-81, RRA #44, CIS 7.14, Test T19) ----------
+ * The exact text of every printed receipt and X/Z report, append-only (trigger) and hash-chained per
+ * device: hash = sha256(prevHash + text); the first row of a device has prevHash = 64 × "0".
+ * Written in the same transaction that marks the invoice APPROVED: no journal row, no print.
+ */
+model ElectronicJournal {
+  id        BigInt   @id @default(autoincrement())
+  deviceId  String   @db.Uuid
+  invoiceId String?  @db.Uuid
+  label     String   @db.VarChar(2) // NS, NR, CS, CR, TS, TR, PS, X, Z
+  text      String // exact printed text (receipt-renderer)
+  prevHash  String   @db.Char(64)
+  hash      String   @db.Char(64)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  device    Device   @relation(fields: [deviceId], references: [id])
+
+  @@index([deviceId, createdAt])
+  @@index([deviceId, id])
+  @@index([invoiceId])
+}
+
+/**
+ * ---------- Sales (CMSR-50, RRA #8, #14–#16, #69) ----------
+ * Two-transaction pattern (AGENTS §5): Tx A inserts the invoice PENDING_SIGNATURE (lines, payments,
+ * invcNo from Device.lastSaleInvcNo); /trnsSales/saveSales is called with no transaction open; Tx B on
+ * 000 stores the signature, sets APPROVED, appends the journal and posts stock. Any VSDC error or
+ * timeout → FAILED, nothing printed or posted. Approved invoices are locked (CMSR-56 triggers).
+ */
+enum SalesType {
+  NORMAL // salesTyCd N
+  COPY // C
+  TRAINING // T
+  PROFORMA // P
+}
+
+enum ReceiptType {
+  SALE // rcptTyCd S
+  REFUND // R
+}
+
+enum InvoiceStatus {
+  DRAFT
+  PENDING_SIGNATURE
+  APPROVED
+  FAILED
+  CANCELLED
+  REFUNDED
+}
+
+model SalesInvoice {
+  id                 String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId          String             @db.Uuid
+  branchId           String             @db.Uuid
+  deviceId           String             @db.Uuid
+  warehouseId        String             @db.Uuid
+  invcNo             Int
+  salesType          SalesType
+  receiptType        ReceiptType
+  status             InvoiceStatus      @default(DRAFT)
+  originalInvoiceId  String?            @db.Uuid // orgInvcNo
+  customerId         String?            @db.Uuid
+  custTin            String?            @db.Char(9)
+  custName           String?            @db.VarChar(60)
+  custMobile         String?            @db.VarChar(20)
+  purchaseCode       String?            @db.VarChar(6) // prcOrdCd
+  paymentTypeCd      String?            @db.VarChar(5)
+  salesDate          DateTime           @db.Date // salesDt
+  confirmedAt        DateTime?          @db.Timestamptz(6) // cfmDt
+  stockReleasedAt    DateTime?          @db.Timestamptz(6) // stockRlsDt
+  refundedAt         DateTime?          @db.Timestamptz(6) // rfdDt
+  refundReasonCd     String?            @db.VarChar(5) // rfdRsnCd
+  totItemCnt         Int
+  taxblAmtA          Decimal            @db.Decimal(18, 2)
+  taxblAmtB          Decimal            @db.Decimal(18, 2)
+  taxblAmtC          Decimal            @db.Decimal(18, 2)
+  taxblAmtD          Decimal            @db.Decimal(18, 2)
+  taxRtA             Decimal            @db.Decimal(7, 2)
+  taxRtB             Decimal            @db.Decimal(7, 2)
+  taxRtC             Decimal            @db.Decimal(7, 2)
+  taxRtD             Decimal            @db.Decimal(7, 2)
+  taxAmtA            Decimal            @db.Decimal(18, 2)
+  taxAmtB            Decimal            @db.Decimal(18, 2)
+  taxAmtC            Decimal            @db.Decimal(18, 2)
+  taxAmtD            Decimal            @db.Decimal(18, 2)
+  totTaxblAmt        Decimal            @db.Decimal(18, 2)
+  totTaxAmt          Decimal            @db.Decimal(18, 2)
+  totAmt             Decimal            @db.Decimal(18, 2)
+  totDiscount        Decimal            @default(0) @db.Decimal(18, 2)
+  zReportNo          Int? // rptNo
+  remark             String?            @db.VarChar(400)
+  rraResultCd        String?            @db.VarChar(3) // VSDC result of a FAILED signing
+  rraResultMsg       String?            @db.VarChar(500)
+  vsdcResponse       Json? // the 000 answer, saved as soon as it arrives: a failed Tx B is finished later, never re-signed
+  issuedById         String             @db.Uuid // regrId / regrNm
+  idempotencyKey     String?            @unique @db.VarChar(100)
+  // CMSR-61: first print of the original receipt. Once printedAt is set, reprints are CS/CR copies
+  // (step 37) — the original is printed at most once. printClaimedAt is the short lease taken while a
+  // network print is being sent (it never holds a transaction open).
+  printedAt          DateTime?          @db.Timestamptz(6)
+  printedById        String?            @db.Uuid
+  printedOnPrinterId String?            @db.Uuid
+  printClaimedAt     DateTime?          @db.Timestamptz(6)
+  createdAt          DateTime           @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime           @default(now()) @updatedAt @db.Timestamptz(6)
+  company            Company            @relation(fields: [companyId], references: [id])
+  device             Device             @relation(fields: [deviceId], references: [id])
+  printedBy          User?              @relation("InvoicePrintedBy", fields: [printedById], references: [id], onDelete: SetNull)
+  printedOn          Printer?           @relation(fields: [printedOnPrinterId], references: [id], onDelete: SetNull)
+  lines              SalesInvoiceLine[]
+  payments           InvoicePayment[]
+  signature          InvoiceSignature?
+
+  @@unique([branchId, invcNo])
+  @@index([companyId, branchId, createdAt])
+  @@index([branchId, status, salesDate])
+  @@index([customerId])
+}
+
+model SalesInvoiceLine {
+  id           String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  invoiceId    String       @db.Uuid
+  itemSeq      Int
+  itemId       String       @db.Uuid
+  itemCd       String       @db.VarChar(20) // snapshots at sale time
+  itemClsCd    String       @db.VarChar(10)
+  itemName     String       @db.VarChar(200)
+  barcode      String?      @db.VarChar(20)
+  pkgUnitCd    String       @db.VarChar(5)
+  pkg          Decimal      @db.Decimal(13, 2)
+  qtyUnitCd    String       @db.VarChar(5)
+  qty          Decimal      @db.Decimal(13, 3)
+  unitPrice    Decimal      @db.Decimal(18, 2) // prc
+  supplyAmt    Decimal      @db.Decimal(18, 2) // splyAmt
+  discountRate Decimal      @default(0) @db.Decimal(5, 2)
+  discountAmt  Decimal      @default(0) @db.Decimal(18, 2)
+  taxTyCd      String       @db.Char(1)
+  taxableAmt   Decimal      @db.Decimal(18, 2)
+  taxAmt       Decimal      @db.Decimal(18, 2)
+  totalAmt     Decimal      @db.Decimal(18, 2)
+  costAmt      Decimal      @default(0) @db.Decimal(18, 2)
+  refundedQty  Decimal      @default(0) @db.Decimal(13, 3)
+  invoice      SalesInvoice @relation(fields: [invoiceId], references: [id])
+  item         Item         @relation(fields: [itemId], references: [id])
+
+  @@unique([invoiceId, itemSeq])
+  @@index([itemId])
+}
+
+// CMSR-69 shape (split payments UI arrives in step 41).
+model InvoicePayment {
+  id        String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  invoiceId String       @db.Uuid
+  methodCd  String       @db.VarChar(2) // code class 07
+  amount    Decimal      @db.Decimal(18, 2)
+  reference String?      @db.VarChar(50) // MoMo txn id, cheque no., card ref
+  invoice   SalesInvoice @relation(fields: [invoiceId], references: [id])
+
+  @@index([invoiceId])
+}
+
+// Idempotency-Key store (sales, later refunds and payments): same key + same body → the stored
+// success response; same key + other body → 409; a request in progress → 409.
+model IdempotencyKey {
+  companyId      String   @db.Uuid
+  key            String   @db.VarChar(100)
+  userId         String   @db.Uuid
+  requestHash    String   @db.Char(64)
+  status         String   @db.VarChar(10) // PENDING | DONE
+  responseStatus Int?
+  responseBody   Json?
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@id([companyId, key])
+}
+
+// Refund log book entry (CMSR-51, RRA #56, #57, CIS 7.17).
+// One row per NR refund, recording the justification and recipient.
+// linked to the NR invoice (invoiceId) and the approver.
+model RefundLog {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId     String   @db.Uuid
+  invoiceId     String   @db.Uuid
+  justification String
+  recipientName String
+  approvedById  String   @db.Uuid
+  createdAt     DateTime @default(now()) @db.Timestamptz(6)
+  company       Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user          User     @relation(fields: [approvedById], references: [id], onDelete: SetNull)
+
+  @@unique([invoiceId])
+  @@index([invoiceId])
+  @@index([approvedById])
+  @@index([companyId])
+}

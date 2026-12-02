@@ -1,0 +1,59 @@
+{
+  "name": "@cmsr/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "dev:vsdc-mock": "tsx watch src/vsdc-mock/server.ts",
+    "build": "tsc -p tsconfig.json",
+    "lint": "eslint src",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "prisma:generate": "prisma generate --schema prisma/schema.prisma",
+    "prisma:migrate": "prisma migrate dev --schema prisma/schema.prisma",
+    "db:seed": "tsx src/scripts/seed.ts",
+    "db:seed:demo": "tsx src/scripts/seed-demo.ts"
+  },
+  "dependencies": {
+    "@cmsr/receipt-renderer": "workspace:*",
+    "@cmsr/shared": "workspace:*",
+    "@cmsr/tax-engine": "workspace:*",
+    "@cmsr/vsdc-types": "workspace:*",
+    "@asteasolutions/zod-to-openapi": "^7.3.4",
+    "@prisma/client": "^6.1.0",
+    "archiver": "^7.0.1",
+    "argon2": "^0.45.2",
+    "bullmq": "^5",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^5.0.1",
+    "express-validator": "^7.3.2",
+    "helmet": "^8.0.0",
+    "ioredis": "^5.4.2",
+    "jsonwebtoken": "^9.0.3",
+    "nodemailer": "^6",
+    "pdfkit": "^0.17",
+    "pino": "^9.5.0",
+    "pino-http": "^10.3.0",
+    "socket.io": "^4",
+    "swagger-ui-express": "^5",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/archiver": "^6.0.3",
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.1",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/nodemailer": "^6",
+    "@types/pdfkit": "^0.17.7",
+    "@types/supertest": "^6.0.2",
+    "@types/swagger-ui-express": "^4.1.8",
+    "prisma": "^6.1.0",
+    "socket.io-client": "^4",
+    "supertest": "^7.0.0",
+    "tsx": "^4.19.2"
+  },
+  "prisma": {
+    "seed": "tsx src/scripts/seed.ts"
+  }
+}

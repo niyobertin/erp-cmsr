@@ -1,0 +1,12 @@
+node_modules/
+dist/
+build/
+coverage/
+.turbo/
+.env
+.env.local
+*.log
+apps/api/src/generated/
+.dev-mail/
+test-results/
+playwright-report/

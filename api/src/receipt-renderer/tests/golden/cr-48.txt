@@ -1,0 +1,47 @@
+                   [RRA LOGO]
+                   Trade Name
+                 Address, City
+                 TIN: 000000000
+                      COPY
+------------------------------------------------
+                     REFUND
+             REF. NORMAL RECEIPT#:
+                   168/258 NS
+------------------------------------------------
+          REFUND IS APPROVED ONLY FOR
+             ORIGINAL SALES RECEIPT
+Client ID: 000000000
+------------------------------------------------
+Gravel /t
+9000.00x            5.354             -48186.00B
+discount -25%                          -36139.50
+------------------------------------------------
+        THIS IS NOT AN OFFICIAL RECEIPT
+------------------------------------------------
+TOTAL                                  -36139.50
+TOTAL B-18.00%                         -36139.50
+TOTAL TAX B                             -5512.81
+TOTAL TAX                               -5512.81
+------------------------------------------------
+CASH                                   -36139.50
+ITEMS NUMBER                                   1
+------------------------------------------------
+                      COPY
+------------------------------------------------
+                SDC INFORMATION
+Date: 25/5/2012                   Time: 11:49:47
+SDC ID:                             SDC001000001
+RECEIPT NUMBER:                        24/260 CR
+Internal Data:
+        IR84-99TN-FCYY-CE22-4HWE-V5TA-EE
+Receipt Signature:
+              REE4-EGMK-DSA2-PKMM
+                      [QR]
+------------------------------------------------
+RECEIPT NUMBER:                              154
+DATE: 25/5/2012                   TIME: 11:51:44
+MRC:                                 AAACC123456
+CIS VERSION:                      ERP-CMSR 1.0.0
+------------------------------------------------
+                   THANK YOU
+          WE APPRECIATE YOUR BUSINESS

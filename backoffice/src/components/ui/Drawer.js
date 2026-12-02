@@ -1,0 +1,54 @@
+import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
+import clsx from 'clsx';
+import { X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+/** How long the exit animation runs before the drawer unmounts (matches animate-drawer-out). */
+const EXIT_MS = 180;
+/**
+ * Side panel that slides in from the right, for forms and detail views. Confirmations stay in
+ * `Dialog`. Same props as Dialog so a screen can switch with one import. The header stays put and
+ * the body scrolls; a footer marked `drawer-footer` sticks to the bottom (see index.css). Escape and
+ * a click on the backdrop close it; reduced-motion users get no animation (motion-safe:).
+ */
+export function Drawer({ open, onClose, title, children, className, }) {
+    const [mounted, setMounted] = useState(open);
+    const [closing, setClosing] = useState(false);
+    const lastChildren = useRef(children);
+    if (open)
+        lastChildren.current = children;
+    useEffect(() => {
+        if (open) {
+            setMounted(true);
+            setClosing(false);
+            return;
+        }
+        if (!mounted)
+            return;
+        setClosing(true);
+        const timer = setTimeout(() => {
+            setMounted(false);
+            setClosing(false);
+        }, EXIT_MS);
+        return () => clearTimeout(timer);
+    }, [open, mounted]);
+    useEffect(() => {
+        if (!open)
+            return;
+        const onKey = (event) => event.key === 'Escape' && onClose();
+        document.addEventListener('keydown', onKey);
+        // The page behind must not scroll while the drawer is open.
+        const overflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        return () => {
+            document.removeEventListener('keydown', onKey);
+            document.body.style.overflow = overflow;
+        };
+    }, [open, onClose]);
+    if (!mounted && !open)
+        return null;
+    return createPortal(_jsx("div", { className: clsx('fixed inset-0 z-50 flex justify-end bg-slate-950/40 backdrop-blur-sm', closing
+            ? 'pointer-events-none motion-safe:animate-overlay-out'
+            : 'motion-safe:animate-overlay-in'), onMouseDown: onClose, children: _jsxs("aside", { role: "dialog", "aria-modal": "true", "aria-label": title, className: clsx('flex h-full w-full max-w-xl flex-col bg-white shadow-pop', closing ? 'motion-safe:animate-drawer-out' : 'motion-safe:animate-drawer-in', className), onMouseDown: (event) => event.stopPropagation(), children: [title && (_jsxs("div", { className: "flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-4", children: [_jsx("h2", { className: "text-base font-semibold", children: title }), _jsx("button", { type: "button", "aria-label": "Close", onClick: onClose, className: "rounded-md p-1 text-slate-500 transition hover:bg-slate-100", children: _jsx(X, { className: "h-4 w-4" }) })] })), _jsx("div", { className: "drawer-body min-h-0 flex-1 overflow-y-auto", children: open ? children : lastChildren.current })] }) }), document.body);
+}
+//# sourceMappingURL=Drawer.js.map

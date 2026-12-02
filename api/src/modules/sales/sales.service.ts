@@ -1,0 +1,1579 @@
+/**
+ * Sales service module (CMSR-50, CMSR-51).
+ *
+ * Two-transaction pattern (AGENTS §5):
+ *   Tx A (fast, local): validate → prices → stock check → tax engine → invcNo → insert invoice PENDING_SIGNATURE → commit.
+ *   POST /trnsSales/saveSales with no transaction open (timeout VSDC_TIMEOUT_MS).
+ *   000 → Tx B: signature + counters → APPROVED → receipt text → journal → stock out → audit → commit.
+ *   Refund flow (CMSR-51): same pattern, with rcptTyCd 'R', orgInvcNo, salesSttsCd '05', rfdDt, rfdRsnCd.
+ */
+
+import { Prisma } from '@prisma/client';
+import {
+  CODE_CLASSES,
+  Decimal,
+  INVOICES,
+  isVsdcSuccess,
+  money as sharedMoney,
+  resolvePrice,
+  toVsdcDate,
+  toVsdcDateTime,
+  type CreateSale,
+  type CreatedSaleDto,
+  type InvoiceApprovedEvent,
+  type NormalizedSaleClient,
+  type PriceGroup,
+  type SaleQuoteDto,
+  type SalesInvoiceDetailDto,
+  receiptLabel,
+  toKigaliIsoDate,
+} from '@cmsr/shared';
+import {
+  computeLine,
+  computeTotals,
+  toVsdcNumbers,
+  type TaxLineResult,
+  type TaxTotals,
+} from '@cmsr/tax-engine';
+import { renderText, type ReceiptInput } from '@cmsr/receipt-renderer';
+import type { SaveSalesBody, SaveSalesResponse, VsdcResponse } from '@cmsr/vsdc-types';
+import * as auditService from '../../lib/auditService.js';
+import { config } from '../../lib/config.js';
+import { AppError, vsdcResultError } from '../../lib/errors.js';
+import { logger } from '../../lib/logger.js';
+import { prisma } from '../../lib/prisma.js';
+import { getRedis } from '../../lib/redis.js';
+import { VsdcUnavailableError } from '../../lib/vsdc/client.js';
+import * as journal from '../journal/journal.service.js';
+import { saveFromSaveSales } from '../receipts/signature.service.js';
+import { clientFor } from '../rra/rra.service.js';
+import * as codes from '../rra/codes.service.js';
+import { getSettings } from '../settings/settings.service.js';
+import * as ledger from '../stock/stockLedger.service.js';
+import { taxRates } from '../stock/stock.tax.js';
+import { resolveSaleClient } from './clientRules.js';
+import { receiptHtml } from './receiptHtml.js';
+import { assertSellable } from './stockCheck.service.js';
+import { saleWarehouseId } from './warehouse.js';
+
+/* ---------- Context ---------- */
+
+export type SaleContext = {
+  userId: string;
+  companyId: string;
+  branchId: string;
+  deviceId: string;
+  ip?: string;
+  canOverridePrice: boolean;
+};
+
+/* ---------- Accounting hook (step 62) ---------- */
+
+/** Journal entries for a sale arrive in step 62 (CMSR-71); intentionally a no-op until then. */
+export const accountingHook = {
+  async postSale(_tx: Prisma.TransactionClient, _invoiceId: string): Promise<void> {
+    // No-op until STEP 62 (chart of accounts + automatic journal entries).
+  },
+
+  /** Journal entries for a refund arrive in step 62 (CMSR-71); intentionally a no-op until then. */
+  async postRefund(_tx: Prisma.TransactionClient, _refundId: string): Promise<void> {
+    // No-op until STEP 62 (chart of accounts + automatic journal entries).
+  },
+};
+
+/* ---------- Pricing ---------- */
+
+type PricedLine = {
+  item: Prisma.ItemGetPayload<object>;
+  qty: Decimal;
+  unitPrice: Decimal;
+  discountRate: Decimal;
+  tax: TaxLineResult;
+};
+
+type PricedCart = {
+  client: NormalizedSaleClient & { customerId: string | null };
+  warehouseId: string;
+  lines: PricedLine[];
+  totals: TaxTotals;
+  totDiscount: Decimal;
+  rates: Record<string, Decimal>;
+  payments: { methodCd: string; amount: Decimal; reference: string | null }[];
+  paid: Decimal;
+  change: Decimal;
+  due: Decimal;
+};
+
+/** Quote a sale without saving, printing or calling the VSDC. */
+export async function quote(
+  input: CreateSale,
+  ctx: SaleContext,
+): Promise<SaleQuoteDto> {
+  return prisma.$transaction(async (tx) => {
+    const cart = await priceCart(tx, input, ctx, { lock: false, requirePayment: true });
+    return {
+      lines: cart.lines.map((line, index) => ({
+        itemSeq: index + 1,
+        itemId: line.item.id,
+        itemCd: line.item.itemCd,
+        itemName: line.item.name,
+        qty: line.qty.toFixed(3),
+        unitPrice: d2(line.unitPrice),
+        supplyAmt: d2(line.tax.supplyAmt),
+        discountRate: line.discountRate.toFixed(2),
+        discountAmt: d2(line.tax.discountAmt),
+        taxTyCd: line.tax.taxTyCd,
+        taxableAmt: d2(line.tax.taxableAmt),
+        taxAmt: d2(line.tax.taxAmt),
+        totalAmt: d2(line.tax.totalAmt),
+      })),
+      totals: {
+        totItemCnt: cart.lines.length,
+        taxblAmtA: d2(cart.totals.taxblAmtA),
+        taxblAmtB: d2(cart.totals.taxblAmtB),
+        taxblAmtC: d2(cart.totals.taxblAmtC),
+        taxblAmtD: d2(cart.totals.taxblAmtD),
+        taxRtA: d2(cart.totals.taxRtA),
+        taxRtB: d2(cart.totals.taxRtB),
+        taxRtC: d2(cart.totals.taxRtC),
+        taxRtD: d2(cart.totals.taxRtD),
+        taxAmtA: d2(cart.totals.taxAmtA),
+        taxAmtB: d2(cart.totals.taxAmtB),
+        taxAmtC: d2(cart.totals.taxAmtC),
+        taxAmtD: d2(cart.totals.taxAmtD),
+        totTaxblAmt: d2(cart.totals.totTaxblAmt),
+        totTaxAmt: d2(cart.totals.totTaxAmt),
+        totAmt: d2(cart.totals.totAmt),
+        totDiscount: d2(cart.totDiscount),
+      },
+      client: cart.client,
+      change: d2(cart.change),
+      paid: d2(cart.paid),
+      due: d2(cart.due),
+    };
+  });
+}
+
+/** 2-decimal string of any decimal. */
+const d2 = (value: Decimal.Value | Prisma.Decimal) => sharedMoney(String(value)).toFixed(2);
+
+/**
+ * Validates and prices the cart (everything except signing). With `lock`, the stock check takes row
+ * locks (inside Tx A); the quote runs it without locks.
+ */
+async function priceCart(
+  tx: Prisma.TransactionClient,
+  input: CreateSale,
+  ctx: SaleContext,
+  options: { lock: boolean; requirePayment: boolean },
+): Promise<PricedCart> {
+  if (options.requirePayment && input.payments.length === 0) {
+    throw new AppError(422, 'PAYMENT_REQUIRED', 'At least one payment is required', { field: 'payments' });
+  }
+  const client = await resolveSaleClient(tx, input, { companyId: ctx.companyId });
+  const warehouseId = await saleWarehouseId(tx, {
+    branchId: ctx.branchId,
+    companyId: ctx.companyId,
+    warehouseId: input.warehouseId,
+  });
+  const settings = await getSettings({ companyId: ctx.companyId });
+
+  const itemIds = [...new Set(input.lines.map((line) => line.itemId))];
+  const items = new Map(
+    (await tx.item.findMany({ where: { id: { in: itemIds }, companyId: ctx.companyId } })).map(
+      (item) => [item.id, item],
+    ),
+  );
+  const priceGroup = client.customerId
+    ? await tx.customer.findUnique({
+        where: { id: client.customerId },
+        select: { priceGroup: true },
+      })
+    : null;
+  const group = (priceGroup?.priceGroup ?? null) as PriceGroup | null;
+  const rates = await taxRates(tx, ['A', 'B', 'C', 'D']);
+
+  const lines = input.lines.map((line, index): PricedLine => {
+    const item = items.get(line.itemId);
+    if (!item)
+      throw new AppError(404, 'ITEM_NOT_FOUND', 'Item not found', {
+        field: `lines.${index}.itemId`,
+        itemId: line.itemId,
+      });
+    if (!item.active)
+      throw new AppError(422, 'ITEM_INACTIVE', `${item.name} is deactivated and cannot be sold`, {
+        field: `lines.${index}.itemId`,
+      });
+    const listPrice = resolvePrice(item, group);
+    const unitPrice = line.unitPrice !== undefined ? sharedMoney(line.unitPrice) : listPrice;
+    if (!unitPrice.equals(listPrice) && !ctx.canOverridePrice) {
+      throw new AppError(
+        403,
+        'PRICE_OVERRIDE_FORBIDDEN',
+        `Only a manager can change the price of ${item.name}`,
+        { field: `lines.${index}.unitPrice` },
+      );
+    }
+    const discountRate = new Decimal(line.discountRate ?? 0);
+    if (discountRate.greaterThan(settings.maxLineDiscountPct) && !ctx.canOverridePrice) {
+      throw new AppError(
+        403,
+        'DISCOUNT_LIMIT_EXCEEDED',
+        `Discounts above ${settings.maxLineDiscountPct} % need a manager`,
+        { field: `lines.${index}.discountRate` },
+      );
+    }
+    const qty = new Decimal(line.qty);
+    const tax = computeLine({ qty, unitPrice, discountRate, taxTyCd: item.taxTyCd }, rates);
+    return { item, qty, unitPrice, discountRate, tax };
+  });
+
+  const stockInput = {
+    companyId: ctx.companyId,
+    warehouseId,
+    lines: lines.map((line) => ({ itemId: line.item.id, qty: line.qty })),
+  };
+  if (options.lock) await assertSellable(tx, stockInput);
+  const totals = computeTotals(
+    lines.map((line) => line.tax),
+    rates,
+  );
+  const totDiscount = lines.reduce((sum, line) => sum.plus(line.tax.discountAmt), new Decimal(0));
+
+  // Payments: Σ must cover the total; only cash may exceed it (change is given back).
+  for (const [index, payment] of input.payments.entries())
+    await codes.assertValid(
+      CODE_CLASSES.PAYMENT_METHOD,
+      payment.methodCd,
+      `payments.${index}.methodCd`,
+      tx,
+    );
+  const paid = input.payments.reduce((sum, payment) => sum.plus(payment.amount), new Decimal(0));
+  const total = new Decimal(totals.totAmt.toString());
+  const excess = paid.minus(total);
+  const cashPaid = input.payments
+    .filter((payment) => payment.methodCd === '01')
+    .reduce((sum, payment) => sum.plus(payment.amount), new Decimal(0));
+  if (excess.isNegative())
+    throw new AppError(422, 'PAYMENT_TOO_LOW', `${d2(excess.abs())} RWF still to pay`, {
+      field: 'payments',
+      due: d2(excess.abs()),
+    });
+  if (excess.greaterThan(0) && excess.greaterThan(cashPaid)) {
+    throw new AppError(
+      422,
+      'PAYMENT_TOO_HIGH',
+      'Only cash can be more than the total (the difference is the change)',
+      { field: 'payments' },
+    );
+  }
+  const change = excess.greaterThan(0) ? Decimal.min(excess, cashPaid) : new Decimal(0);
+  // Stored payments are net of change: the cash line is reduced by the change given back.
+  let toReduce = change;
+  const payments = input.payments.map((payment) => {
+    let amountPaid = new Decimal(payment.amount);
+    if (payment.methodCd === '01' && toReduce.greaterThan(0)) {
+      const cut = Decimal.min(toReduce, amountPaid);
+      amountPaid = amountPaid.minus(cut);
+      toReduce = toReduce.minus(cut);
+    }
+    return {
+      methodCd: payment.methodCd,
+      amount: sharedMoney(amountPaid),
+      reference: payment.reference ?? null,
+    };
+  });
+  return {
+    client,
+    warehouseId,
+    lines,
+    totals,
+    totDiscount,
+    rates,
+    payments: payments.filter((payment) => payment.amount.greaterThan(0)),
+    paid,
+    change,
+    due: excess.isNegative() ? excess.abs() : new Decimal(0),
+  };
+}
+
+/* ---------- saveSales payload ---------- */
+
+type InvoiceWithLines = Prisma.SalesInvoiceGetPayload<{
+  include: { lines: true; payments: true };
+}>;
+
+export const SAVE_SALES_PATH = '/trnsSales/saveSales';
+
+/** saveSales body without tin / bhfId (the client adds the device's), exactly as the issue sample. */
+export function toSaveSalesBody(
+  invoice: InvoiceWithLines,
+  context: {
+    company: { tradeName: string; addressLine1: string };
+    branch: { topMessage: string | null; bottomMessage: string | null };
+    user: { username: string; fullName: string | null };
+  },
+): Omit<SaveSalesBody, 'tin' | 'bhfId'> {
+  const cfmDt = toVsdcDateTime(invoice.confirmedAt!);
+  const user = context.user.fullName || context.user.username;
+  return {
+    invcNo: invoice.invcNo,
+    orgInvcNo: 0,
+    custTin: invoice.custTin,
+    prcOrdCd: invoice.purchaseCode,
+    custNm: invoice.custName,
+    salesTyCd: 'N',
+    rcptTyCd: 'S',
+    pmtTyCd: invoice.paymentTypeCd ?? '01',
+    salesSttsCd: '02',
+    cfmDt,
+    salesDt: toVsdcDate(invoice.confirmedAt!),
+    stockRlsDt: invoice.stockReleasedAt ? toVsdcDateTime(invoice.stockReleasedAt) : null,
+    cnclReqDt: null,
+    cnclDt: null,
+    rfdDt: null,
+    rfdRsnCd: null,
+    totItemCnt: invoice.totItemCnt,
+    ...toVsdcNumbers({
+      taxblAmtA: new Decimal(invoice.taxblAmtA.toString()),
+      taxblAmtB: new Decimal(invoice.taxblAmtB.toString()),
+      taxblAmtC: new Decimal(invoice.taxblAmtC.toString()),
+      taxblAmtD: new Decimal(invoice.taxblAmtD.toString()),
+      taxRtA: new Decimal(invoice.taxRtA.toString()),
+      taxRtB: new Decimal(invoice.taxRtB.toString()),
+      taxRtC: new Decimal(invoice.taxRtC.toString()),
+      taxRtD: new Decimal(invoice.taxRtD.toString()),
+      taxAmtA: new Decimal(invoice.taxAmtA.toString()),
+      taxAmtB: new Decimal(invoice.taxAmtB.toString()),
+      taxAmtC: new Decimal(invoice.taxAmtC.toString()),
+      taxAmtD: new Decimal(invoice.taxAmtD.toString()),
+      totTaxblAmt: new Decimal(invoice.totTaxblAmt.toString()),
+      totTaxAmt: new Decimal(invoice.totTaxAmt.toString()),
+      totAmt: new Decimal(invoice.totAmt.toString()),
+    }),
+    prchrAcptcYn: 'N',
+    remark: invoice.remark,
+    regrId: context.user.username,
+    regrNm: user,
+    modrId: context.user.username,
+    modrNm: user,
+    receipt: {
+      custTin: invoice.custTin,
+      custMblNo: invoice.custMobile,
+      rptNo: invoice.zReportNo ?? 1,
+      trdeNm: context.company.tradeName,
+      adrs: context.company.addressLine1,
+      topMsg: context.branch.topMessage,
+      btmMsg: context.branch.bottomMessage,
+      prchrAcptcYn: 'N',
+    },
+    itemList: [...invoice.lines]
+      .sort((a, b) => a.itemSeq - b.itemSeq)
+      .map((line, index) => ({
+        itemSeq: index + 1,
+        itemCd: line.itemCd,
+        itemClsCd: line.itemClsCd,
+        itemNm: line.itemName,
+        bcd: line.barcode,
+        pkgUnitCd: line.pkgUnitCd,
+        pkg: Number(line.pkg.toString()),
+        qtyUnitCd: line.qtyUnitCd,
+        qty: Number(line.qty.toString()),
+        prc: Number(d2(line.unitPrice)),
+        splyAmt: Number(d2(line.supplyAmt)),
+        dcRt: Number(line.discountRate.toString()),
+        dcAmt: Number(d2(line.discountAmt)),
+        isrccCd: null,
+        isrccNm: null,
+        isrcRt: null,
+        isrcAmt: null,
+        taxTyCd: line.taxTyCd,
+        taxblAmt: Number(d2(line.taxableAmt)),
+        taxAmt: Number(d2(line.taxAmt)),
+        totAmt: Number(d2(line.totalAmt)),
+      })),
+  };
+}
+
+/** saveSales body for Normal Refund (NR), differing from toSaveSalesBody in: rcptTyCd, orgInvcNo, salesSttsCd, rfdDt, rfdRsnCd. */
+export function toSaveSalesBodyNR(
+  invoice: InvoiceWithLines,
+  context: {
+    company: { tradeName: string; addressLine1: string };
+    branch: { topMessage: string | null; bottomMessage: string | null };
+    user: { username: string; fullName: string | null };
+    originalInvcNo: number;
+    originalRfdRsnCd: string | null;
+  },
+): Omit<SaveSalesBody, 'tin' | 'bhfId'> {
+  const cfmDt = toVsdcDateTime(invoice.confirmedAt!);
+  const user = context.user.fullName || context.user.username;
+  return {
+    invcNo: invoice.invcNo,
+    orgInvcNo: context.originalInvcNo,
+    custTin: invoice.custTin,
+    prcOrdCd: invoice.purchaseCode,
+    custNm: invoice.custName,
+    salesTyCd: 'N',
+    rcptTyCd: 'R',
+    pmtTyCd: invoice.paymentTypeCd ?? '01',
+    salesSttsCd: '05',
+    cfmDt,
+    salesDt: toVsdcDate(invoice.confirmedAt!),
+    stockRlsDt: invoice.stockReleasedAt ? toVsdcDateTime(invoice.stockReleasedAt) : null,
+    cnclReqDt: null,
+    cnclDt: null,
+    rfdDt: toVsdcDateTime(new Date()),
+    rfdRsnCd: context.originalRfdRsnCd,
+    totItemCnt: invoice.totItemCnt,
+    ...toVsdcNumbers({
+      taxblAmtA: new Decimal(invoice.taxblAmtA.toString()),
+      taxblAmtB: new Decimal(invoice.taxblAmtB.toString()),
+      taxblAmtC: new Decimal(invoice.taxblAmtC.toString()),
+      taxblAmtD: new Decimal(invoice.taxblAmtD.toString()),
+      taxRtA: new Decimal(invoice.taxRtA.toString()),
+      taxRtB: new Decimal(invoice.taxRtB.toString()),
+      taxRtC: new Decimal(invoice.taxRtC.toString()),
+      taxRtD: new Decimal(invoice.taxRtD.toString()),
+      taxAmtA: new Decimal(invoice.taxAmtA.toString()),
+      taxAmtB: new Decimal(invoice.taxAmtB.toString()),
+      taxAmtC: new Decimal(invoice.taxAmtC.toString()),
+      taxAmtD: new Decimal(invoice.taxAmtD.toString()),
+      totTaxblAmt: new Decimal(invoice.totTaxblAmt.toString()),
+      totTaxAmt: new Decimal(invoice.totTaxAmt.toString()),
+      totAmt: new Decimal(invoice.totAmt.toString()),
+    }),
+    prchrAcptcYn: 'N',
+    remark: invoice.remark,
+    regrId: context.user.username,
+    regrNm: user,
+    modrId: context.user.username,
+    modrNm: user,
+    receipt: {
+      custTin: invoice.custTin,
+      custMblNo: invoice.custMobile,
+      rptNo: invoice.zReportNo ?? 1,
+      trdeNm: context.company.tradeName,
+      adrs: context.company.addressLine1,
+      topMsg: context.branch.topMessage,
+      btmMsg: context.branch.bottomMessage,
+      prchrAcptcYn: 'N',
+    },
+    itemList: [...invoice.lines]
+      .sort((a, b) => a.itemSeq - b.itemSeq)
+      .map((line, index) => ({
+        itemSeq: index + 1,
+        itemCd: line.itemCd,
+        itemClsCd: line.itemClsCd,
+        itemNm: line.itemName,
+        bcd: line.barcode,
+        pkgUnitCd: line.pkgUnitCd,
+        pkg: Number(line.pkg.toString()),
+        qtyUnitCd: line.qtyUnitCd,
+        qty: Number(line.qty.toString()),
+        prc: Number(d2(line.unitPrice)),
+        splyAmt: Number(d2(line.supplyAmt)),
+        dcRt: Number(line.discountRate.toString()),
+        dcAmt: Number(d2(line.discountAmt)),
+        isrccCd: null,
+        isrccNm: null,
+        isrcRt: null,
+        isrcAmt: null,
+        taxTyCd: line.taxTyCd,
+        taxblAmt: Number(d2(line.taxableAmt)),
+        taxAmt: Number(d2(line.taxAmt)),
+        totAmt: Number(d2(line.totalAmt)),
+      })),
+  };
+}
+
+/* ---------- Receipt ---------- */
+
+type ReceiptContext = Awaited<ReturnType<typeof loadReceiptContext>>;
+
+async function loadReceiptContext(
+  db: Prisma.TransactionClient,
+  invoice: { companyId: string; branchId: string; deviceId: string },
+) {
+  const [company, branch, device, rates, paymentCodes, settings] = await Promise.all([
+    db.company.findUniqueOrThrow({ where: { id: invoice.companyId } }),
+    db.branch.findUniqueOrThrow({ where: { id: invoice.branchId } }),
+    db.device.findUniqueOrThrow({ where: { id: invoice.deviceId } }),
+    db.taxRate.findMany({ orderBy: { sortOrder: 'asc' } }),
+    db.code.findMany({ where: { cls: CODE_CLASSES.PAYMENT_METHOD } }),
+    getSettings({ companyId: invoice.companyId }),
+  ]);
+  return { company, branch, device, rates, paymentCodes, settings };
+}
+
+/** Short tax designation printed on items and totals: "A-EX" for the exempt type, else the letter. */
+function rateShortName(rate: { code: string; name: string; rate: Prisma.Decimal }): string {
+  if (new Decimal(rate.rate.toString()).greaterThan(0)) return `${rate.rate.toFixed(2)}%`;
+  return rate.code === 'A' ? 'EX' : '';
+}
+
+/** The receipt exactly as printed and journaled, from the stored invoice and its stored signature. */
+export function buildReceiptInput(
+  invoice: InvoiceWithLines,
+  signature: Prisma.InvoiceSignatureGetPayload<object>,
+  context: ReceiptContext,
+): ReceiptInput {
+  const label = receiptLabel(invoice.salesType, invoice.receiptType);
+  const rateByCode = new Map(context.rates.map((rate) => [rate.code, rate]));
+  const itemLabel = (code: string) =>
+    code === 'A' &&
+    rateByCode.get('A') &&
+    new Decimal(rateByCode.get('A')!.rate.toString()).isZero()
+      ? 'A-EX'
+      : code;
+  const paymentName = (cd: string) =>
+    context.paymentCodes.find((code) => code.cd === cd)?.name ?? cd;
+  const d = (value: Prisma.Decimal) => value.toString();
+  return {
+    label,
+    company: {
+      tradeName: context.company.tradeName,
+      legalName: context.company.legalName,
+      address: [
+        context.company.addressLine1,
+        context.company.addressLine2 ?? '',
+        context.company.addressLine3 ?? '',
+      ],
+      tin: context.company.tin,
+      phone: context.company.phone,
+      email: context.company.email,
+      logoUrl: context.company.logoUrl,
+    },
+    branch: { topMessage: context.branch.topMessage, bottomMessage: context.branch.bottomMessage },
+    client: { tin: invoice.custTin, name: invoice.custName, mobile: invoice.custMobile },
+    lines: [...invoice.lines]
+      .sort((a, b) => a.itemSeq - b.itemSeq)
+      .map((line, _index) => ({
+        name: line.itemName,
+        itemCd: line.itemCd,
+        unitPrice: d(line.unitPrice),
+        qty: d(line.qty),
+        total: d(line.totalAmt),
+        supplyAmt: d(line.supplyAmt),
+        discountRate: d(line.discountRate),
+        taxLabel: itemLabel(line.taxTyCd),
+      })),
+    totals: {
+      taxblAmtA: new Decimal(d(invoice.taxblAmtA)),
+      taxblAmtB: new Decimal(d(invoice.taxblAmtB)),
+      taxblAmtC: new Decimal(d(invoice.taxblAmtC)),
+      taxblAmtD: new Decimal(d(invoice.taxblAmtD)),
+      taxRtA: new Decimal(d(invoice.taxRtA)),
+      taxRtB: new Decimal(d(invoice.taxRtB)),
+      taxRtC: new Decimal(d(invoice.taxRtC)),
+      taxRtD: new Decimal(d(invoice.taxRtD)),
+      taxAmtA: new Decimal(d(invoice.taxAmtA)),
+      taxAmtB: new Decimal(d(invoice.taxAmtB)),
+      taxAmtC: new Decimal(d(invoice.taxAmtC)),
+      taxAmtD: new Decimal(d(invoice.taxAmtD)),
+      totTaxblAmt: new Decimal(d(invoice.totTaxblAmt)),
+      totTaxAmt: new Decimal(d(invoice.totTaxAmt)),
+      totAmt: new Decimal(d(invoice.totAmt)),
+    },
+    activeRates: context.rates
+      .filter((rate) => rate.active)
+      .map((rate) => ({ code: rate.code, name: rateShortName(rate), rate: d(rate.rate) })),
+    payments: invoice.payments.map((payment) => ({
+      label: paymentName(payment.methodCd),
+      amount: d(payment.amount),
+    })),
+    sdc: {
+      date: signature.vsdcIssuedAt,
+      sdcId: signature.sdcId,
+      rcptNo: signature.rcptNo,
+      totRcptNo: signature.totRcptNo,
+      internalData: signature.internalData,
+      signature: signature.receiptSign,
+      qr: signature.qrPayload,
+    },
+    cis: {
+      receiptNo: invoice.invcNo,
+      date: invoice.confirmedAt!,
+      mrc: signature.mrcNo,
+      version: `${config.CIS_NAME} ${context.settings.softwareVersion}`,
+    },
+    width: context.settings.receiptWidth === 58 ? 40 : 48,
+  };
+}
+
+/* ---------- Create (two transactions) ---------- */
+
+async function nextSaleInvcNo(tx: Prisma.TransactionClient, deviceId: string): Promise<number> {
+  const [row] = await tx.$queryRaw<{ lastSaleInvcNo: number }[]>`
+    UPDATE "Device" SET "lastSaleInvcNo" = "lastSaleInvcNo" + 1 WHERE "id" = ${deviceId}::uuid RETURNING "lastSaleInvcNo"`;
+  if (!row) throw new AppError(404, 'DEVICE_NOT_FOUND', 'Device not found');
+  return row.lastSaleInvcNo;
+}
+
+async function markFailed(invoiceId: string, resultCd: string | null, resultMsg: string) {
+  // The key is released so the same cart can be sent again (as a new invoice) once fixed.
+  await prisma.salesInvoice.update({
+    where: { id: invoiceId },
+    data: {
+      status: 'FAILED',
+      rraResultCd: resultCd,
+      rraResultMsg: resultMsg?.slice(0, 500),
+      idempotencyKey: null,
+    },
+  });
+}
+
+function publishApproved(event: InvoiceApprovedEvent) {
+  try {
+    void getRedis()
+      .publish(INVOICES.channel, JSON.stringify(event))
+      .catch((error: unknown) => logger.warn({ err: error }, 'invoice.approved not published'));
+  } catch (error) {
+    logger.warn({ err: error }, 'invoice.approved not published');
+  }
+}
+
+/** Change of a cart: what the buyer gave above the total (only cash can exceed it). */
+function changeOf(input: CreateSale, totAmt: Decimal): Decimal {
+  const paid = input.payments.reduce((sum, payment) => sum.plus(payment.amount), new Decimal(0));
+  const excess = paid.minus(totAmt.toString());
+  return excess.greaterThan(0) ? excess : new Decimal(0);
+}
+
+/**
+ * Everything Tx B needs that could fail is checked in Tx A, before signing: once the VSDC has signed,
+ * finishing the sale must not depend on data that might be missing.
+ */
+async function preflight(tx: Prisma.TransactionClient, ctx: SaleContext, cart: PricedCart) {
+  if (cart.lines.some((line) => line.item.itemTyCd !== 'SERVICE')) {
+    await codes.assertValid(CODE_CLASSES.STOCK_IO_TYPE, '11', 'sarTyCd', tx);
+  }
+  const company = await tx.company.findUniqueOrThrow({
+    where: { id: ctx.companyId },
+    select: { tin: true, tradeName: true, addressLine1: true },
+  });
+  if (!/^\d{9}$/.test(company.tin) || !company.tradeName.trim() || !company.addressLine1.trim()) {
+    throw new AppError(
+      422,
+      'COMPANY_RECEIPT_DATA_MISSING',
+      'The company TIN, trade name and address are needed on every receipt. Complete them in Settings.',
+    );
+  }
+}
+
+/* ---------- Save Sale (two transactions) ---------- */
+
+export async function createSale(
+  input: CreateSale,
+  ctx: SaleContext,
+  idempotencyKey: string,
+): Promise<CreatedSaleDto> {
+  // A sale the VSDC already signed but whose second transaction failed: finish it, never sign again.
+  // (The idempotency middleware only lets the same key through with the same body.)
+  const signedBefore = await prisma.salesInvoice.findUnique({
+    where: { idempotencyKey },
+    select: { id: true, companyId: true, status: true, vsdcResponse: true, totAmt: true },
+  });
+  if (
+    signedBefore &&
+    signedBefore.companyId === ctx.companyId &&
+    signedBefore.status === 'PENDING_SIGNATURE' &&
+    signedBefore.vsdcResponse
+  ) {
+    logger.warn({ invoiceId: signedBefore.id }, 'Finishing a sale the VSDC already signed');
+    return completeSignedInvoice(
+      signedBefore.id,
+      signedBefore.vsdcResponse as unknown as VsdcResponse<SaveSalesResponse>,
+      ctx,
+      changeOf(input, signedBefore.totAmt),
+    );
+  }
+
+  // ---- Tx A: validate, price, lock stock, number and store the invoice (PENDING_SIGNATURE) ----
+  const draft = await prisma.$transaction(async (tx) => {
+    const cart = await priceCart(tx, input, ctx, { lock: true, requirePayment: true });
+    await preflight(tx, ctx, cart);
+    const invcNo = await nextSaleInvcNo(tx, ctx.deviceId);
+    const now = new Date();
+    const largest = [...cart.payments].sort((a, b) => b.amount.comparedTo(a.amount))[0]!;
+    const t = cart.totals;
+    const invoice = await tx.salesInvoice.create({
+      data: {
+        companyId: ctx.companyId,
+        branchId: ctx.branchId,
+        deviceId: ctx.deviceId,
+        warehouseId: cart.warehouseId,
+        invcNo,
+        salesType: 'NORMAL',
+        receiptType: 'SALE',
+        status: 'PENDING_SIGNATURE',
+        customerId: cart.client.customerId,
+        custTin: cart.client.custTin,
+        custName: cart.client.custNm,
+        custMobile: cart.client.custMobile,
+        purchaseCode: cart.client.prcOrdCd,
+        paymentTypeCd: largest.methodCd,
+        // DATE column: the Kigali calendar day at UTC midnight (Prisma stores the UTC date part).
+        salesDate: new Date(`${toKigaliIsoDate(now)}T00:00:00Z`),
+        confirmedAt: now,
+        stockReleasedAt: now,
+        totItemCnt: cart.lines.length,
+        taxblAmtA: t.taxblAmtA.toFixed(2),
+        taxblAmtB: t.taxblAmtB.toFixed(2),
+        taxblAmtC: t.taxblAmtC.toFixed(2),
+        taxblAmtD: t.taxblAmtD.toFixed(2),
+        taxRtA: t.taxRtA.toFixed(2),
+        taxRtB: t.taxRtB.toFixed(2),
+        taxRtC: t.taxRtC.toFixed(2),
+        taxRtD: t.taxRtD.toFixed(2),
+        taxAmtA: t.taxAmtA.toFixed(2),
+        taxAmtB: t.taxAmtB.toFixed(2),
+        taxAmtC: t.taxAmtC.toFixed(2),
+        taxAmtD: t.taxAmtD.toFixed(2),
+        totTaxblAmt: t.totTaxblAmt.toFixed(2),
+        totTaxAmt: t.totTaxAmt.toFixed(2),
+        totAmt: t.totAmt.toFixed(2),
+        totDiscount: d2(cart.totDiscount),
+        remark: input.remark ?? null,
+        issuedById: ctx.userId,
+        idempotencyKey,
+        lines: {
+          create: cart.lines.map((line, index) => ({
+            itemSeq: index + 1,
+            itemId: line.item.id,
+            itemCd: line.item.itemCd,
+            itemClsCd: line.item.itemClsCd,
+            itemName: line.item.name,
+            barcode: line.item.barcode,
+            pkgUnitCd: line.item.pkgUnitCd,
+            pkg: line.qty.toDecimalPlaces(2).toFixed(2),
+            qtyUnitCd: line.item.qtyUnitCd,
+            qty: line.qty.toFixed(3),
+            unitPrice: d2(line.unitPrice),
+            supplyAmt: d2(line.tax.supplyAmt),
+            discountRate: line.discountRate.toFixed(2),
+            discountAmt: d2(line.tax.discountAmt),
+            taxTyCd: line.tax.taxTyCd,
+            taxableAmt: d2(line.tax.taxableAmt),
+            taxAmt: d2(line.tax.taxAmt),
+            totalAmt: d2(line.tax.totalAmt),
+            costAmt: d2(line.qty.times(line.item.costPrice.toString())),
+          })),
+        },
+        payments: {
+          create: cart.payments.map((payment) => ({
+            methodCd: payment.methodCd,
+            amount: d2(payment.amount),
+            reference: payment.reference,
+          })),
+        },
+      },
+      include: { lines: true, payments: true },
+    });
+    return { invoice, change: cart.change };
+  });
+
+  // ---- Sign with the VSDC: no transaction is open here ----
+  const [company, branch, user, device] = await Promise.all([
+    prisma.company.findUniqueOrThrow({ where: { id: ctx.companyId } }),
+    prisma.branch.findUniqueOrThrow({ where: { id: ctx.branchId } }),
+    prisma.user.findUniqueOrThrow({
+      where: { id: ctx.userId },
+      select: { username: true, fullName: true },
+    }),
+    prisma.device.findUniqueOrThrow({
+      where: { id: ctx.deviceId },
+      select: { id: true, vsdcBaseUrl: true },
+    }),
+  ]);
+  const body = toSaveSalesBody(draft.invoice, { company, branch, user });
+  let response: VsdcResponse<SaveSalesResponse>;
+  try {
+    response = await clientFor({
+      id: device.id,
+      vsdcBaseUrl: device.vsdcBaseUrl,
+      tin: company.tin,
+      bhfId: branch.bhfId,
+    }).call<SaveSalesResponse>(SAVE_SALES_PATH, body as unknown as Record<string, unknown>);
+  } catch (error) {
+    if (error instanceof VsdcUnavailableError) {
+      await markFailed(draft.invoice.id, null, error.message);
+      throw new AppError(
+        503,
+        'VSDC_UNAVAILABLE',
+        'The VSDC did not answer, so the sale was not signed and nothing was printed. Try again when the VSDC is back.',
+        { invoiceId: draft.invoice.id },
+      );
+    }
+    await markFailed(
+      draft.invoice.id,
+      null,
+      error instanceof Error ? error.message : 'Signing failed',
+    );
+    throw error;
+  }
+  if (!isVsdcSuccess(response.resultCd) || response.resultCd !== '000' || !response.data) {
+    await markFailed(draft.invoice.id, response.resultCd, response.resultMsg);
+    const mapped = vsdcResultError(response.resultCd, response.resultMsg);
+    throw new AppError(mapped.status, mapped.code, mapped.message, {
+      ...(mapped.details as object),
+      invoiceId: draft.invoice.id,
+    });
+  }
+
+  // The answer is stored at once: if anything below fails, the same Idempotency-Key finishes this invoice.
+  await prisma.salesInvoice.update({
+    where: { id: draft.invoice.id },
+    data: { vsdcResponse: response as unknown as Prisma.InputJsonValue },
+  });
+  return completeSignedInvoice(draft.invoice.id, response, ctx, draft.change);
+}
+
+export function toDetailDto(
+  invoice: Prisma.SalesInvoiceGetPayload<{ include: { lines: true; payments: true; signature: true } }>,
+  signature: Prisma.InvoiceSignatureGetPayload<object> | null,
+  journalEntryId: string | null,
+  receiptText: string | null,
+  issuedBy: string,
+): SalesInvoiceDetailDto {
+  return {
+    id: invoice.id,
+    invcNo: invoice.invcNo,
+    branchId: invoice.branchId,
+    deviceId: invoice.deviceId,
+    salesType: invoice.salesType,
+    receiptType: invoice.receiptType,
+    label: receiptLabel(invoice.salesType, invoice.receiptType),
+    status: invoice.status,
+    customerId: invoice.customerId,
+    custTin: invoice.custTin,
+    custName: invoice.custName,
+    custMobile: invoice.custMobile,
+    purchaseCode: invoice.purchaseCode,
+    paymentTypeCd: invoice.paymentTypeCd,
+    salesDate: toKigaliIsoDate(invoice.salesDate),
+    confirmedAt: invoice.confirmedAt?.toISOString() ?? null,
+    totals: {
+      totItemCnt: invoice.totItemCnt,
+      taxblAmtA: invoice.taxblAmtA.toFixed(2),
+      taxblAmtB: invoice.taxblAmtB.toFixed(2),
+      taxblAmtC: invoice.taxblAmtC.toFixed(2),
+      taxblAmtD: invoice.taxblAmtD.toFixed(2),
+      taxRtA: invoice.taxRtA.toFixed(2),
+      taxRtB: invoice.taxRtB.toFixed(2),
+      taxRtC: invoice.taxRtC.toFixed(2),
+      taxRtD: invoice.taxRtD.toFixed(2),
+      taxAmtA: invoice.taxAmtA.toFixed(2),
+      taxAmtB: invoice.taxAmtB.toFixed(2),
+      taxAmtC: invoice.taxAmtC.toFixed(2),
+      taxAmtD: invoice.taxAmtD.toFixed(2),
+      totTaxblAmt: invoice.totTaxblAmt.toFixed(2),
+      totTaxAmt: invoice.totTaxAmt.toFixed(2),
+      totAmt: invoice.totAmt.toFixed(2),
+      totDiscount: invoice.totDiscount.toFixed(2),
+    },
+    rraResultCd: invoice.rraResultCd,
+    rraResultMsg: invoice.rraResultMsg,
+    remark: invoice.remark,
+    issuedBy,
+    printedAt: invoice.printedAt?.toISOString() ?? null,
+    createdAt: invoice.createdAt.toISOString(),
+    lines: invoice.lines.map((line) => ({
+      itemSeq: line.itemSeq,
+      itemId: line.itemId,
+      itemCd: line.itemCd,
+      itemName: line.itemName,
+      qty: line.qty.toFixed(3),
+      unitPrice: line.unitPrice.toFixed(2),
+      supplyAmt: line.supplyAmt.toFixed(2),
+      discountRate: line.discountRate.toFixed(2),
+      discountAmt: line.discountAmt.toFixed(2),
+      taxTyCd: line.taxTyCd,
+      taxableAmt: line.taxableAmt.toFixed(2),
+      taxAmt: line.taxAmt.toFixed(2),
+      totalAmt: line.totalAmt.toFixed(2),
+    })),
+    payments: invoice.payments.map((payment) => ({
+      methodCd: payment.methodCd,
+      amount: payment.amount.toFixed(2),
+      reference: payment.reference,
+    })),
+    signature: signature
+      ? {
+          rcptNo: signature.rcptNo,
+          totRcptNo: signature.totRcptNo,
+          label: signature.label,
+          sdcId: signature.sdcId,
+          mrcNo: signature.mrcNo,
+          internalData: signature.internalData,
+          receiptSign: signature.receiptSign,
+          vsdcIssuedAt: signature.vsdcIssuedAt.toISOString(),
+          qrPayload: signature.qrPayload,
+        }
+      : null,
+    journalEntryId,
+    receiptText,
+  };
+}
+
+export async function getInvoiceDetail(
+  invoiceId: string,
+  ctx: { companyId: string; branchIds: string[] },
+): Promise<SalesInvoiceDetailDto> {
+  const invoice = await prisma.salesInvoice.findFirst({
+    where: { id: invoiceId, companyId: ctx.companyId, branchId: { in: ctx.branchIds } },
+    include: { lines: { orderBy: { itemSeq: 'asc' } }, payments: true, signature: true },
+  });
+  if (!invoice) throw new AppError(404, 'INVOICE_NOT_FOUND', 'Invoice not found');
+  const [user, journalEntry] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: invoice.issuedById },
+      select: { username: true, fullName: true },
+    }),
+    prisma.electronicJournal.findFirst({
+      where: { invoiceId: invoice.id },
+      orderBy: { id: 'desc' },
+      select: { id: true, text: true },
+    }),
+  ]);
+  return toDetailDto(
+    invoice,
+    invoice.signature,
+    journalEntry?.id.toString() ?? null,
+    journalEntry?.text ?? null,
+    user?.fullName || user?.username || '',
+  );
+}
+
+/* ---------- Tx B: signature + counters, APPROVED, receipt text, journal, stock out 11, accounting hook, audit. ---------- */
+
+async function completeSignedInvoice(
+  invoiceId: string,
+  response: VsdcResponse<SaveSalesResponse>,
+  ctx: SaleContext,
+  change: Decimal,
+): Promise<CreatedSaleDto> {
+  let approved;
+  try {
+    approved = await prisma.$transaction(async (tx) => {
+      const pending = await tx.salesInvoice.findUniqueOrThrow({
+        where: { id: invoiceId },
+        include: { lines: true, payments: true, signature: true },
+      });
+      const { signature } = await saveFromSaveSales(tx, {
+        invoiceId,
+        deviceId: pending.deviceId,
+        label: 'NS',
+        response,
+        userId: ctx.userId,
+      });
+      const invoice = await tx.salesInvoice.update({
+        where: { id: invoiceId },
+        data: { status: 'APPROVED' },
+        include: { lines: true, payments: true, signature: true },
+      });
+      const receiptContext = await loadReceiptContext(tx, invoice);
+      const text = renderText(buildReceiptInput(invoice, signature, receiptContext));
+      const entry = await journal.append(tx, {
+        deviceId: invoice.deviceId,
+        invoiceId: invoice.id,
+        label: 'NS',
+        text,
+      });
+      await ledger.post(tx, {
+        branchId: invoice.branchId,
+        deviceId: invoice.deviceId,
+        warehouseId: invoice.warehouseId,
+        sarTyCd: '11',
+        registrationType: 'A',
+        occurredAt: invoice.confirmedAt!,
+        sourceType: 'SALE',
+        sourceId: invoice.id,
+        custTin: invoice.custTin,
+        custNm: invoice.custName,
+        userId: ctx.userId,
+        allowNegative: true,
+        lines: invoice.lines.map((line) => ({
+          itemId: line.itemId,
+          qty: line.qty.toString(),
+          unitPrice: line.unitPrice.toString(),
+        })),
+      });
+      await accountingHook.postSale(tx, invoice.id);
+      await auditService.record(tx, {
+        userId: ctx.userId,
+        action: 'CREATE',
+        entity: 'SalesInvoice',
+        entityId: invoice.id,
+        after: {
+          invcNo: invoice.invcNo,
+          label: 'NS',
+          totAmt: invoice.totAmt.toFixed(2),
+          rcptNo: signature.rcptNo,
+          totRcptNo: signature.totRcptNo,
+        },
+        ip: ctx.ip,
+      });
+      return { invoice, signature, text, journalEntryId: entry.id.toString() };
+    });
+  } catch (error) {
+    logger.error(
+      { err: error, invoiceId },
+      'A signed sale could not be finished; it waits for a retry with the same Idempotency-Key',
+    );
+    throw new AppError(
+      500,
+      'SALE_NOT_COMPLETED',
+      'The VSDC signed the sale but it could not be finished. Send it again (same cart) to finish it: it will not be signed twice. Nothing has been printed.',
+      { invoiceId, cause: error instanceof Error ? error.message : String(error) },
+    );
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { id: approved.invoice.issuedById },
+    select: { username: true, fullName: true },
+  });
+  publishApproved({
+    branchId: approved.invoice.branchId,
+    invoiceId: approved.invoice.id,
+    invcNo: approved.invoice.invcNo,
+    label: 'NS',
+    totAmt: approved.invoice.totAmt.toFixed(2),
+  });
+  return {
+    invoice: toDetailDto(
+      approved.invoice,
+      approved.signature,
+      approved.journalEntryId,
+      approved.text,
+      user?.fullName || user?.username || '',
+    ),
+    receiptText: approved.text,
+    receiptHtml: await receiptHtml(approved.text, approved.signature?.qrPayload),
+    change: d2(change),
+  };
+}
+
+/* ---------- Normal Refund (NR) ---------- */
+
+export async function refundSale(
+  invoiceId: string,
+  ctx: SaleContext,
+  idempotencyKey: string,
+  lines: { lineId: string; qty: number }[],
+  refundReasonCd: string,
+  justification: string,
+  recipientName: string,
+  payments: { methodCd: string; amount: number }[],
+): Promise<CreatedSaleDto> {
+  // ---- Tx A: validate, price (using original invoice totals), number and store the NR invoice (PENDING_SIGNATURE) ----
+  const draft = await prisma.$transaction(async (tx) => {
+    const original = await tx.salesInvoice.findUniqueOrThrow({
+      where: { id: invoiceId },
+      include: { lines: true, payments: true },
+    });
+
+    // Validate original is APPROVED NS (not training, not copy, not proforma)
+    if (original.salesType !== 'NORMAL' || original.receiptType !== 'SALE') {
+      throw new AppError(422, 'INVALID_ORIGINAL', 'Refund can only be issued for an approved Normal Sale invoice', {
+        field: 'invoiceId',
+      });
+    }
+    if (original.status !== 'APPROVED') {
+      throw new AppError(422, 'INVALID_ORIGINAL_STATUS', 'Only approved invoices can be refunded', {
+        field: 'invoiceId',
+      });
+    }
+
+    // Validate refundReasonCd is in class 32 (RRA refund reasons)
+    await codes.assertValid(CODE_CLASSES.REFUND_REASON, refundReasonCd, `refundReasonCd`, tx);
+
+    // Validate justification and recipientName are provided
+    if (!justification?.trim()) {
+      throw new AppError(422, 'JUSTIFICATION_REQUIRED', 'Justification is required for the refund', {
+        field: 'justification',
+      });
+    }
+    if (!recipientName?.trim()) {
+      throw new AppError(422, 'RECIPIENT_NAME_REQUIRED', 'Recipient name is required for the refund', {
+        field: 'recipientName',
+      });
+    }
+
+    // Validate each line qty ≤ sold − refundedQty
+    for (const line of lines) {
+      const originalLine = original.lines.find((l) => l.itemId === line.lineId);
+      if (!originalLine) {
+        throw new AppError(422, 'LINE_NOT_FOUND', `Line item ${line.lineId} not found on original invoice`, {
+          field: `lines.${line.lineId}.lineId`,
+        });
+      }
+      const sold = new Decimal(originalLine.qty);
+      const alreadyRefunded = new Decimal(originalLine.refundedQty ?? '0');
+      const available = sold.minus(alreadyRefunded);
+      if (new Decimal(line.qty).greaterThan(available)) {
+        throw new AppError(
+          422,
+          'REFUND_EXCEEDS_AVAILABLE',
+          `Refund qty ${line.qty} exceeds available ${available.toString()} for item ${originalLine.itemName}`,
+          { field: `lines.${line.lineId}.qty` },
+        );
+      }
+    }
+
+    // Validate payments Σ = refund total
+    const refundTotal = new Decimal(original.totAmt); // total is VAT-inclusive
+      const paymentsSum = payments.reduce((sum, payment) => sum.plus(new Decimal(payment.amount)), new Decimal(0));
+    if (paymentsSum.lessThan(refundTotal)) {
+      throw new AppError(
+        422,
+        'PAYMENT_TOO_LOW',
+        `${d2(refundTotal.minus(paymentsSum))} RWF still to pay`,
+        { field: 'payments' },
+      );
+    }
+    if (paymentsSum.greaterThan(refundTotal)) {
+      // Only cash may exceed; for refunds we typically require exact match
+      const cashPayments = payments.filter((p) => p.methodCd === '01');
+      const nonCashExcess = paymentsSum.minus(refundTotal).minus(
+        cashPayments.reduce((sum, a) => sum.plus(a.amount), new Decimal(0)),
+      );
+      if (nonCashExcess.greaterThan(0)) {
+        throw new AppError(
+          422,
+          'PAYMENT_TOO_HIGH',
+          'Only cash can exceed the refund total',
+          { field: 'payments' },
+        );
+      }
+    }
+
+    // Generate NR invoice number from device counter
+    const invcNo = await nextSaleInvcNo(tx, ctx.deviceId);
+    const now = new Date();
+
+    // Create the NR invoice (PENDING_SIGNATURE) with receiptType REFUND and originalInvoiceId
+    const invoice = await tx.salesInvoice.create({
+      data: {
+        companyId: ctx.companyId,
+        branchId: ctx.branchId,
+        deviceId: ctx.deviceId,
+        warehouseId: original.warehouseId,
+        invcNo,
+        salesType: 'NORMAL',
+        receiptType: 'REFUND',
+        status: 'PENDING_SIGNATURE',
+        customerId: original.customerId,
+        custTin: original.custTin,
+        custName: original.custName,
+        custMobile: original.custMobile,
+        purchaseCode: original.purchaseCode,
+        paymentTypeCd: '01',
+        salesDate: new Date(`${toKigaliIsoDate(now)}T00:00:00Z`),
+        confirmedAt: now,
+        stockReleasedAt: now,
+        originalInvoiceId: original.id,
+        totItemCnt: lines.length,
+        taxblAmtA: '0',
+        taxblAmtB: '0',
+        taxblAmtC: '0',
+        taxblAmtD: '0',
+        taxRtA: '0',
+        taxRtB: '18',
+        taxRtC: '0',
+        taxRtD: '0',
+        taxAmtA: '0',
+        taxAmtB: '0',
+        taxAmtC: '0',
+        taxAmtD: '0',
+        totTaxblAmt: '0',
+        totTaxAmt: '0',
+        totAmt: refundTotal.toFixed(2),
+        totDiscount: '0',
+        remark: null,
+        issuedById: ctx.userId,
+        idempotencyKey,
+        lines: {
+          create: lines.map((line, index) => {
+            const originalLine = original.lines.find((l) => l.itemId === line.lineId);
+            if (!originalLine) {
+              throw new AppError(422, 'LINE_NOT_FOUND', `Line item ${line.lineId} not found`, {
+                field: `lines.${line.lineId}.lineId`,
+              });
+            }
+            return {
+              itemSeq: index + 1,
+              itemId: originalLine.itemId,
+              itemCd: originalLine.itemCd,
+              itemClsCd: originalLine.itemClsCd,
+              itemName: originalLine.itemName,
+              barcode: originalLine.barcode,
+              pkgUnitCd: originalLine.pkgUnitCd,
+              pkg: originalLine.pkg,
+              qtyUnitCd: originalLine.qtyUnitCd,
+              qty: new Decimal(line.qty).toFixed(3),
+              unitPrice: originalLine.unitPrice,
+              supplyAmt: originalLine.supplyAmt,
+              discountRate: originalLine.discountRate,
+              discountAmt: originalLine.discountAmt,
+              taxTyCd: originalLine.taxTyCd,
+              taxableAmt: originalLine.taxableAmt,
+              taxAmt: originalLine.taxAmt,
+              totalAmt: new Decimal(line.qty).times(originalLine.unitPrice).toFixed(2),
+              costAmt: originalLine.costAmt,
+              refundedQty: '0',
+            };
+          }),
+        },
+        payments: {
+          create: payments.map((payment) => ({
+            methodCd: payment.methodCd,
+            amount: sharedMoney(new Decimal(payment.amount)),
+            reference: null,
+          })),
+        },
+      },
+      include: { lines: true, payments: true },
+    });
+
+    // Create RefundLog row
+    await tx.refundLog.create({
+      data: {
+        companyId: ctx.companyId,
+        invoiceId: invoice.id,
+        justification: justification.trim(),
+        recipientName: recipientName.trim(),
+        approvedById: ctx.userId,
+      },
+    });
+
+    return { invoice, original, refundTotal };
+  });
+
+  // ---- Sign with the VSDC: no transaction is open here ----
+  const [company, branch, user, device] = await Promise.all([
+    prisma.company.findUniqueOrThrow({ where: { id: ctx.companyId } }),
+    prisma.branch.findUniqueOrThrow({ where: { id: ctx.branchId } }),
+    prisma.user.findUniqueOrThrow({
+      where: { id: ctx.userId },
+      select: { username: true, fullName: true },
+    }),
+    prisma.device.findUniqueOrThrow({
+      where: { id: ctx.deviceId },
+      select: { id: true, vsdcBaseUrl: true },
+    }),
+  ]);
+
+  const body = toSaveSalesBodyNR(draft.invoice, { company, branch, user, originalInvcNo: draft.original.invcNo, originalRfdRsnCd: draft.original.refundReasonCd ?? null });
+  let response: VsdcResponse<SaveSalesResponse>;
+  try {
+    response = await clientFor({
+      id: device.id,
+      vsdcBaseUrl: device.vsdcBaseUrl,
+      tin: company.tin,
+      bhfId: branch.bhfId,
+    }).call<SaveSalesResponse>(SAVE_SALES_PATH, body as unknown as Record<string, unknown>);
+  } catch (error) {
+    if (error instanceof VsdcUnavailableError) {
+      await markFailed(draft.invoice.id, null, error.message);
+      throw new AppError(
+        503,
+        'VSDC_UNAVAILABLE',
+        'The VSDC did not answer, so the refund was not signed and nothing was printed. Try again when the VSDC is back.',
+        { invoiceId: draft.invoice.id },
+      );
+    }
+    await markFailed(
+      draft.invoice.id,
+      null,
+      error instanceof Error ? error.message : 'Signing failed',
+    );
+    throw error;
+  }
+  if (!isVsdcSuccess(response.resultCd) || response.resultCd !== '000' || !response.data) {
+    await markFailed(draft.invoice.id, response.resultCd, response.resultMsg);
+    const mapped = vsdcResultError(response.resultCd, response.resultMsg);
+    throw new AppError(mapped.status, mapped.code, mapped.message, {
+      ...(mapped.details as object),
+      invoiceId: draft.invoice.id,
+    });
+  }
+
+  // The answer is stored at once: if anything below fails, the same Idempotency-Key finishes this invoice.
+  await prisma.salesInvoice.update({
+    where: { id: draft.invoice.id },
+    data: { vsdcResponse: response as unknown as Prisma.InputJsonValue },
+  });
+  return completeSignedInvoiceNR(draft.invoice.id, response, ctx, draft.refundTotal);
+}
+
+/* ---------- Tx B: complete NR refund ---------- */
+
+async function completeSignedInvoiceNR(
+  invoiceId: string,
+  response: VsdcResponse<SaveSalesResponse>,
+  ctx: SaleContext,
+  refundTotal: Decimal,
+): Promise<CreatedSaleDto> {
+  let approved;
+  try {
+    approved = await prisma.$transaction(async (tx) => {
+      const pending = await tx.salesInvoice.findUniqueOrThrow({
+        where: { id: invoiceId },
+        include: { lines: true, payments: true, signature: true },
+      });
+      const { signature } = await saveFromSaveSales(tx, {
+        invoiceId,
+        deviceId: pending.deviceId,
+        label: 'NR',
+        response,
+        userId: ctx.userId,
+      });
+      const invoice = await tx.salesInvoice.update({
+        where: { id: invoiceId },
+        data: { status: 'APPROVED' },
+        include: { lines: true, payments: true, signature: true },
+      });
+
+      // Update original invoice: increase refundedQty, track cumulative refund
+      for (const line of pending.lines) {
+        const nrLine = invoice.lines.find((l) => l.itemId === line.itemId);
+        if (nrLine) {
+          const newRefunded = new Decimal(line.refundedQty ?? '0').plus(nrLine.qty);
+          // Update the original line's refundedQty
+          await tx.salesInvoiceLine.update({
+            where: { id: line.id },
+            data: { refundedQty: newRefunded.toString() },
+          });
+        }
+      }
+
+      // Build receipt context and render text (amounts printed negative for refunds)
+      const receiptContext = await loadReceiptContext(tx, invoice);
+      const text = renderText(buildReceiptInputNR(invoice, signature, receiptContext));
+
+      // Append to electronic journal
+      const entry = await journal.append(tx, {
+        deviceId: invoice.deviceId,
+        invoiceId: invoice.id,
+        label: 'NR',
+        text,
+      });
+
+      // Stock ledger: incoming return (sarTyCd 03)
+      await ledger.post(tx, {
+        branchId: invoice.branchId,
+        deviceId: invoice.deviceId,
+        warehouseId: invoice.warehouseId,
+        sarTyCd: '03',
+        registrationType: 'A',
+        occurredAt: invoice.confirmedAt!,
+        sourceType: 'REFUND',
+        sourceId: invoice.id,
+        custTin: invoice.custTin,
+        custNm: invoice.custName,
+        userId: ctx.userId,
+        allowNegative: true,
+        lines: invoice.lines.map((line) => ({
+          itemId: line.itemId,
+          qty: line.qty.toString(),
+          unitPrice: line.unitPrice.toString(),
+        })),
+      });
+
+      // Accounting hook (no-op until STEP 62)
+      await accountingHook.postRefund(tx, invoice.id);
+
+      // Audit
+      await auditService.record(tx, {
+        userId: ctx.userId,
+        action: 'CREATE',
+        entity: 'SalesInvoice',
+        entityId: invoice.id,
+        after: {
+          invcNo: invoice.invcNo,
+          label: 'NR',
+          totAmt: invoice.totAmt.toFixed(2),
+          rcptNo: signature.rcptNo,
+          totRcptNo: signature.totRcptNo,
+        },
+        ip: ctx.ip,
+      });
+
+      return { invoice, signature, text, journalEntryId: entry.id.toString() };
+    });
+  } catch (error) {
+    logger.error(
+      { err: error, invoiceId },
+      'A signed NR refund could not be finished; it waits for a retry with the same Idempotency-Key',
+    );
+    throw new AppError(
+      500,
+      'REFUND_NOT_COMPLETED',
+      'The VSDC signed the refund but it could not be finished. Send it again (same cart) to finish it: it will not be signed twice. Nothing has been printed.',
+      { invoiceId, cause: error instanceof Error ? error.message : String(error) },
+    );
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { id: approved.invoice.issuedById },
+    select: { username: true, fullName: true },
+  });
+
+  publishApproved({
+    branchId: approved.invoice.branchId,
+    invoiceId: approved.invoice.id,
+    invcNo: approved.invoice.invcNo,
+    label: 'NR',
+    totAmt: approved.invoice.totAmt.toFixed(2),
+  });
+  return {
+    invoice: toDetailDto(
+      approved.invoice,
+      approved.signature,
+      approved.journalEntryId,
+      approved.text,
+      user?.fullName || user?.username || '',
+    ),
+    receiptText: approved.text,
+    receiptHtml: await receiptHtml(approved.text, approved.signature?.qrPayload),
+    change: d2(refundTotal.minus(approved.invoice.totAmt)), // excess if any
+  };
+}
+
+/* ---------- Receipt input for NR ---------- */
+
+function buildReceiptInputNR(
+  invoice: InvoiceWithLines,
+  signature: Prisma.InvoiceSignatureGetPayload<object>,
+  context: ReceiptContext,
+): ReceiptInput {
+  const label = receiptLabel(invoice.salesType, invoice.receiptType);
+  const rateByCode = new Map(context.rates.map((rate) => [rate.code, rate]));
+  const itemLabel = (code: string) =>
+    code === 'A' &&
+    rateByCode.get('A') &&
+    new Decimal(rateByCode.get('A')!.rate.toString()).isZero()
+      ? 'A-EX'
+      : code;
+  const paymentName = (cd: string) =>
+    context.paymentCodes.find((code) => code.cd === cd)?.name ?? cd;
+  const d = (value: Prisma.Decimal) => value.toString();
+
+  return {
+    label,
+    company: {
+      tradeName: context.company.tradeName,
+      legalName: context.company.legalName,
+      address: [
+        context.company.addressLine1,
+        context.company.addressLine2 ?? '',
+        context.company.addressLine3 ?? '',
+      ],
+      tin: context.company.tin,
+      phone: context.company.phone,
+      email: context.company.email,
+      logoUrl: context.company.logoUrl,
+    },
+    branch: { topMessage: context.branch.topMessage, bottomMessage: context.branch.bottomMessage },
+    client: { tin: invoice.custTin, name: invoice.custName, mobile: invoice.custMobile },
+    lines: [...invoice.lines]
+      .sort((a, b) => a.itemSeq - b.itemSeq)
+      .map((line: any) => ({
+        name: line.itemName,
+        itemCd: line.itemCd,
+        unitPrice: d(line.unitPrice),
+        qty: d(line.qty),
+        total: d(line.totalAmt),
+        supplyAmt: d(line.supplyAmt),
+        discountRate: d(line.discountRate),
+        taxLabel: itemLabel(line.taxTyCd),
+      })),
+    totals: {
+      taxblAmtA: new Decimal(d(invoice.taxblAmtA)),
+      taxblAmtB: new Decimal(d(invoice.taxblAmtB)),
+      taxblAmtC: new Decimal(d(invoice.taxblAmtC)),
+      taxblAmtD: new Decimal(d(invoice.taxblAmtD)),
+      taxRtA: new Decimal(d(invoice.taxRtA)),
+      taxRtB: new Decimal(d(invoice.taxRtB)),
+      taxRtC: new Decimal(d(invoice.taxRtC)),
+      taxRtD: new Decimal(d(invoice.taxRtD)),
+      taxAmtA: new Decimal(d(invoice.taxAmtA)),
+      taxAmtB: new Decimal(d(invoice.taxAmtB)),
+      taxAmtC: new Decimal(d(invoice.taxAmtC)),
+      taxAmtD: new Decimal(d(invoice.taxAmtD)),
+      totTaxblAmt: new Decimal(d(invoice.totTaxblAmt)),
+      totTaxAmt: new Decimal(d(invoice.totTaxAmt)),
+      totAmt: new Decimal(d(invoice.totAmt)),
+    },
+    activeRates: (context.rates || []).filter((rate: any) => rate.active).map((rate: any) => ({ code: rate.code, name: rateShortName(rate), rate: d(rate.rate) })),
+    payments: invoice.payments.map((payment: any) => ({ 
+      label: paymentName(payment.methodCd),
+      amount: d(payment.amount),
+    })),
+    sdc: {
+      date: signature.vsdcIssuedAt,
+      sdcId: signature.sdcId,
+      rcptNo: signature.rcptNo,
+      totRcptNo: signature.totRcptNo,
+      internalData: signature.internalData,
+      signature: signature.receiptSign,
+      qr: signature.qrPayload,
+    },
+    cis: {
+      receiptNo: invoice.invcNo,
+      date: invoice.confirmedAt!,
+      mrc: signature.mrcNo,
+      version: `${config.CIS_NAME} ${context.settings.softwareVersion}`,
+    },
+    width: context.settings.receiptWidth === 58 ? 40 : 48,
+  };
+}
+
+/* ---------- Invoice template for browser printing ---------- */
+
+/**
+ * Build a ReceiptInput from an invoice ID, for use with renderInvoiceHtml
+ * in browser/PDF printing (CMSR-61). This is the "first print" template.
+ * Used by Print › POS › Print (browser) button.
+ */
+export async function invoiceTemplate(
+  invoiceId: string,
+  ctx: { companyId: string; branchIds: string[] },
+): Promise<{ input: ReceiptInput }> {
+  const invoice = await prisma.salesInvoice.findFirst({
+    where: { id: invoiceId, companyId: ctx.companyId, branchId: ctx.branchIds[0] },
+    include: { lines: { orderBy: { itemSeq: 'asc' } }, payments: true, signature: true },
+  });
+  if (!invoice) throw new AppError(404, 'INVOICE_NOT_FOUND', 'Invoice not found');
+  if (invoice.status !== 'APPROVED')
+    throw new AppError(
+      409,
+      'RECEIPT_NOT_AVAILABLE',
+      'Only a signed invoice has an official receipt',
+    );
+
+  const entry = await prisma.electronicJournal.findFirst({
+    where: { invoiceId: invoice.id },
+    orderBy: { id: 'asc' },
+    select: { text: true },
+  });
+  if (!entry?.text || !invoice.signature)
+    throw new AppError(409, 'RECEIPT_NOT_AVAILABLE', 'The receipt has not been journaled yet');
+
+  const receiptContext = await loadReceiptContext(prisma, {
+    companyId: invoice.companyId,
+    branchId: invoice.branchId,
+    deviceId: invoice.deviceId,
+  });
+
+  const input = buildReceiptInput(invoice, invoice.signature, receiptContext);
+  return { input };
+}
+
+/* ---------- Router ---------- */
+
+/* ---------- Exported types ---------- */
+
+
+/* ---------- Exported constants ---------- */
