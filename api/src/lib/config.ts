@@ -23,6 +23,12 @@ const environmentSchema = z.object({
   VSDC_DEVICE_SERIAL: z.string().min(1),
   VSDC_OFFLINE_MAX_HOURS: z.coerce.number().positive(),
   VSDC_STOCK_IO_PATH: z.string().startsWith('/'),
+  // Worker (CMSR-30 / CMSR-31): VSDC health checks and outbox polling. 45 s keeps a stopped VSDC within
+  // the 60 s "blocked" target even when the first failed check waits for its timeout.
+  VSDC_HEALTH_INTERVAL_MS: z.coerce.number().int().positive().default(45_000),
+  VSDC_HEALTH_TIMEOUT_MS: z.coerce.number().int().positive().default(5_000),
+  VSDC_HEALTH_RETRY_MS: z.coerce.number().int().positive().default(5_000),
+  OUTBOX_POLL_MS: z.coerce.number().int().positive().default(5_000),
   // Receipt printing (CMSR-61): time to connect and flush a network print job.
   PRINT_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
   CIS_NAME: z.string().min(1),

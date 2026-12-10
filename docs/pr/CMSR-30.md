@@ -69,3 +69,24 @@ RRA #16, #22 · Test T11 · Depends on STEP 07 (CMSR-28) and STEP 08 (CMSR-29)
 - **STEP 07 not built:** the typed `VsdcClient` (CMSR-28) is still a stub, so the health job makes its own small `fetch`. Switch it to the client and `VsdcCallLog` when CMSR-28 lands.
 - **No receipt routes yet:** `requireVsdcAvailable` is ready but nothing uses it.
 - **Token expiry:** sockets authenticate at connect time only, so an open socket stays connected after its token expires. It only receives status events for its branches.
+
+## Update (10 Dec 2026): worker restored
+
+The worker described above was not in the repository: `apps/worker` and `infra/` are missing from every commit. Nothing updated `lastHealthOkAt`, so every till went BLOCKED 3 minutes after device initialization, and outbox rows were never sent.
+
+- `api/src/worker/health.ts`: `checkDevice()` / `checkAllDevices()`. It pings `/code/selectCodes` with `lastReqDt = now` (000/001 = healthy) through the typed `VsdcClient`, with no retries inside one ping. It retries up to the block threshold in the same run, after which it checks once per run. It stores the failure count, status, since and checkedAt in Redis, stamps `Device.lastHealthOkAt`, and publishes status changes on `vsdc.status`.
+- `api/src/worker/index.ts` (`pnpm --filter @cmsr/api worker`) runs:
+  - health checks every `VSDC_HEALTH_INTERVAL_MS` (default 45 s)
+  - outbox delivery every `OUTBOX_POLL_MS` (with on-sent / on-dead handlers and dead-row notifications)
+  - the `rra-sync` BullMQ queue, plus daily codes / item-class syncs
+  - hourly notices and branch syncs
+  - proforma expiry after each Kigali midnight
+- Tests (`api/src/worker/health.test.ts`, real Redis, fake VSDC):
+  - 001 is healthy and stamps `lastHealthOkAt`.
+  - A stopped VSDC is BLOCKED after 3 checks in one run, and a sale gets 423 `VSDC_BLOCKED`.
+  - While still down, the device is checked once per run and nothing is published.
+  - Recovery gives OK and sales work again.
+  - An error result code is retried in the same run.
+- Smoke run against the development mock and a seeded database: the worker started, the device went OK in Redis, and the outbox loop picked up the queued stock rows.
+
+Detection time with the 45 s default: a refused connection is BLOCKED within about 45 s plus the retries. A hanging VSDC adds up to 3 × 5 s of timeouts, about 60 s in total.

@@ -11,7 +11,7 @@ CMSR ERP infrastructure and application shells. This repository currently contai
 
 The reverse proxy serves the back office at `http://localhost:8080/`, POS at `http://localhost:8080/pos/`, and API at `http://localhost:8080/api/v1/health`.
 
-For host development, run `pnpm dev`. Before submitting changes run `pnpm lint && pnpm typecheck && pnpm test && pnpm build`.
+For host development, run `pnpm dev`, and in another terminal run the background worker with `pnpm --filter @cmsr/api worker`. The worker handles VSDC health checks, outbox delivery to RRA, RRA syncs and proforma expiry. Without it, tills go BLOCKED 3 minutes after the last successful health check. Before submitting changes run `pnpm lint && pnpm typecheck && pnpm test && pnpm build`.
 
 ## Database
 

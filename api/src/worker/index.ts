@@ -1,0 +1,147 @@
+/**
+ * Background worker (`pnpm --filter @cmsr/api worker`). Same environment as the API.
+ *  - VSDC health checks every VSDC_HEALTH_INTERVAL_MS (CMSR-30)
+ *  - ordered outbox delivery every OUTBOX_POLL_MS (CMSR-31): saveItems, saveStockItems → saveStockMaster…
+ *  - RRA syncs: on request (BullMQ queue "rra-sync"), codes + item classes daily, notices + branches hourly
+ *  - proforma expiry after each Kigali midnight (CMSR-54)
+ * Each loop waits for its previous run to finish, so runs never overlap within a process; the outbox
+ * also holds a per-device advisory lock, so several workers can run side by side.
+ */
+import { JOB_QUEUES, NOTICES, OUTBOX, addDaysIso, kigaliDayStart, toKigaliIsoDate, type RraSyncJob } from '@cmsr/shared';
+import { Worker } from 'bullmq';
+import { Redis } from 'ioredis';
+import { config } from '../lib/config.js';
+import { logger } from '../lib/logger.js';
+import { prisma } from '../lib/prisma.js';
+import {
+  CUSTOMER_SOURCE_TYPE,
+  ITEM_SOURCE_TYPE,
+  STOCK_MOVEMENT_SOURCE_TYPE,
+  USER_SOURCE_TYPE,
+  VsdcClient,
+  createPrismaOutboxDeps,
+  devicesWithDueRows,
+  expireOpenProformas,
+  findSyncDevice,
+  listCompanySyncDevices,
+  markCustomerFailed,
+  markCustomerSent,
+  markItemFailed,
+  markItemSent,
+  markStockMovementFailed,
+  markStockMovementSent,
+  markUserSyncedToRra,
+  processDeviceOutbox,
+  registerOnDead,
+  registerOnSent,
+  syncBranchesFromRra,
+  syncCodes,
+  syncItemClasses,
+  syncNotices,
+  type SyncDevice,
+} from '../jobs.js';
+import { checkAllDevices } from './health.js';
+
+const HOUR = 60 * 60_000;
+const redis = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
+redis.on('error', (error) => logger.warn({ err: error }, 'Worker Redis error'));
+const timers = new Set<NodeJS.Timeout>();
+let stopping = false;
+
+/** Runs `task` now and then `delay()` ms after each run ends. Errors are logged, never fatal. */
+function loop(name: string, delay: () => number, task: () => Promise<unknown>): void {
+  const run = async () => {
+    try {
+      await task();
+    } catch (error) {
+      logger.error({ err: error, job: name }, 'worker job failed');
+    }
+    if (stopping) return;
+    const timer = setTimeout(() => {
+      timers.delete(timer);
+      void run();
+    }, Math.max(1_000, delay()));
+    timers.add(timer);
+  };
+  void run();
+}
+
+const client = (device: SyncDevice) =>
+  new VsdcClient({ baseUrl: device.vsdcBaseUrl, tin: device.tin, bhfId: device.bhfId, timeoutMs: config.VSDC_TIMEOUT_MS });
+
+registerOnSent(USER_SOURCE_TYPE, markUserSyncedToRra);
+registerOnSent(ITEM_SOURCE_TYPE, markItemSent);
+registerOnDead(ITEM_SOURCE_TYPE, markItemFailed);
+registerOnSent(STOCK_MOVEMENT_SOURCE_TYPE, markStockMovementSent);
+registerOnDead(STOCK_MOVEMENT_SOURCE_TYPE, markStockMovementFailed);
+registerOnSent(CUSTOMER_SOURCE_TYPE, markCustomerSent);
+registerOnDead(CUSTOMER_SOURCE_TYPE, markCustomerFailed);
+
+const outboxDeps = createPrismaOutboxDeps(prisma, {
+  timeoutMs: config.VSDC_TIMEOUT_MS,
+  notifyDead: async (event) => {
+    await redis.publish(OUTBOX.deadChannel, JSON.stringify(event));
+  },
+});
+
+async function runOutbox(): Promise<void> {
+  for (const deviceId of await devicesWithDueRows(prisma)) {
+    const result = await processDeviceOutbox(deviceId, outboxDeps);
+    if (result.sent || result.failed || result.dead) logger.info({ deviceId, ...result }, 'outbox run');
+  }
+}
+
+async function runRraSync(job: RraSyncJob): Promise<void> {
+  const device = await findSyncDevice(prisma, job.deviceId ? { deviceId: job.deviceId } : {});
+  if (!device) return;
+  if (job.kind === 'codes') await syncCodes(prisma, client(device));
+  else await syncItemClasses(prisma, client(device));
+}
+
+async function runCompanySyncs(): Promise<void> {
+  for (const device of await listCompanySyncDevices(prisma)) {
+    try {
+      await syncNotices(prisma, client(device), {
+        companyId: device.companyId,
+        onNewNotice: async (event) => {
+          await redis.publish(NOTICES.channel, JSON.stringify(event));
+        },
+      });
+      await syncBranchesFromRra(prisma, client(device), { companyId: device.companyId, tin: device.tin });
+    } catch (error) {
+      logger.warn({ err: error, companyId: device.companyId }, 'company sync failed');
+    }
+  }
+}
+
+const rraWorker = new Worker<RraSyncJob>(JOB_QUEUES.rraSync, (job) => runRraSync(job.data), {
+  connection: new Redis(config.REDIS_URL, { maxRetriesPerRequest: null }),
+});
+rraWorker.on('failed', (job, error) => logger.warn({ err: error, job: job?.data }, 'RRA sync job failed'));
+
+loop('vsdc-health', () => config.VSDC_HEALTH_INTERVAL_MS, () =>
+  checkAllDevices({ db: prisma, redis, timeoutMs: config.VSDC_HEALTH_TIMEOUT_MS, retryMs: config.VSDC_HEALTH_RETRY_MS }),
+);
+loop('outbox', () => config.OUTBOX_POLL_MS, runOutbox);
+loop('rra-company-sync', () => HOUR, runCompanySyncs);
+loop('rra-daily-sync', () => 24 * HOUR, async () => {
+  await runRraSync({ kind: 'codes', reason: 'schedule' });
+  await runRraSync({ kind: 'itemClasses', reason: 'schedule' });
+});
+loop('proforma-expiry', () => kigaliDayStart(addDaysIso(toKigaliIsoDate(), 1)).getTime() - Date.now(), async () => {
+  const expired = await expireOpenProformas(prisma);
+  if (expired > 0) logger.info({ count: expired }, 'expired proformas');
+});
+
+logger.info('worker started');
+
+async function stop(): Promise<void> {
+  if (stopping) return;
+  stopping = true;
+  for (const timer of timers) clearTimeout(timer);
+  await rraWorker.close().catch(() => undefined);
+  redis.disconnect();
+  await prisma.$disconnect().catch(() => undefined);
+}
+process.once('SIGINT', () => void stop());
+process.once('SIGTERM', () => void stop());
