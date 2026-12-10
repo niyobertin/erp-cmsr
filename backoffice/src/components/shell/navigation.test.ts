@@ -84,6 +84,15 @@ describe('Reports > Electronic journal (CMSR-81)', () => {
   });
 });
 
+describe('Reports > Stock valuation and Margin (CMSR-48)', () => {
+  it('shows the costing reports to report readers and the Auditor, not to cashiers', () => {
+    for (const permission of [PERMISSIONS.REPORTS_ALL, PERMISSIONS.AUDIT_VIEW]) {
+      expect(pages([permission])).toEqual(expect.arrayContaining(['/reports/stock-valuation', '/reports/margin']));
+    }
+    expect(pages([PERMISSIONS.SALES_CREATE, PERMISSIONS.REPORTS_XZ])).not.toContain('/reports/margin');
+  });
+});
+
 describe('Sales (CMSR-50 / CMSR-49)', () => {
   it('shows POS, Invoices and Proformas to the permitted sales and audit roles', () => {
     expect(pages([PERMISSIONS.SALES_CREATE])).toEqual(

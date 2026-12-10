@@ -28,8 +28,10 @@ import {
   UserCog,
   History,
   type LucideIcon,
+  Scale,
+  TrendingUp,
 } from 'lucide-react';
-import { CUSTOMER_READ_PERMISSIONS, INVOICE_READ_PERMISSIONS, JOURNAL_PERMISSIONS, SALE_PERMISSIONS, SUPPLIER_READ_PERMISSIONS, ITEM_READ_PERMISSIONS, PERMISSIONS as P, STOCK_READ_PERMISSIONS, type PermissionCode } from '@cmsr/shared';
+import { CUSTOMER_READ_PERMISSIONS, INVOICE_READ_PERMISSIONS, JOURNAL_PERMISSIONS, REPORT_READ_PERMISSIONS, SALE_PERMISSIONS, SUPPLIER_READ_PERMISSIONS, ITEM_READ_PERMISSIONS, PERMISSIONS as P, STOCK_READ_PERMISSIONS, type PermissionCode } from '@cmsr/shared';
 import { en } from '../../i18n/en.js';
 
 export type NavItem = {
@@ -110,6 +112,8 @@ export const NAVIGATION: NavItem[] = [
     icon: BarChart3,
     children: [
       // X/Z, PLU and detailed reports arrive in steps 55–57.
+      { label: en.nav.stockValuation, icon: Scale, to: '/reports/stock-valuation', permission: REPORT_READ_PERMISSIONS },
+      { label: en.nav.margin, icon: TrendingUp, to: '/reports/margin', permission: REPORT_READ_PERMISSIONS },
       { label: en.nav.journal, icon: BookLock, to: '/reports/journal', permission: JOURNAL_PERMISSIONS },
     ],
   },

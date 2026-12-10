@@ -10,6 +10,8 @@
  *  4. movement + lines (balanceAfter per line) are inserted and the balances updated
  *  5. outbox: /stock/saveStockItems (VSDC_STOCK_IO_PATH), then one /stockMaster/saveStockMaster per item
  *     with its final balance, each dependsOn the stock I/O row, so RRA receives them in that order
+ *  6. weighted-average cost (CMSR-48): every IN line moves StockBalance.avgCost with nextAverageCost(); every
+ *     line stores its unitCost and the avgCost after it, so valuation at any date can be read from the ledger
  */
 import { Decimal, quantity, stockDirection, CODE_CLASSES, type StockRegistrationType, type StockSourceType } from '@cmsr/shared';
 import type { Item, Prisma, StockMovement, StockMovementLine } from '@prisma/client';
@@ -31,6 +33,12 @@ export type StockLedgerLineInput = {
   qty: Decimal.Value;
   /** VAT-inclusive unit price (cost for adjustments, selling price for sales). */
   unitPrice: Decimal.Value;
+  /**
+   * Cost per unit of stock coming in (CMSR-48). Defaults by sarTyCd when omitted: purchases (02), imports
+   * (01), transfers (04) and processing (05) use unitPrice; returns (03) and adjustments (06) use the
+   * current average. Ignored for OUT lines, which always leave at the current average.
+   */
+  unitCost?: Decimal.Value;
   batchId?: string | null;
   expiryDate?: Date | null;
 };
@@ -60,6 +68,8 @@ export type StockLedgerInput = {
 
 export type PostedStockMovement = {
   movement: StockMovement & { lines: StockMovementLine[] };
+  /** unitCost per input line, in input order; null for service lines (they post nothing). */
+  lineCosts: (Decimal | null)[];
   stockIoOutboxId: bigint;
   stockMasterOutboxIds: bigint[];
 };
@@ -67,11 +77,25 @@ export type PostedStockMovement = {
 export type StockShortage = { itemId: string; itemCd: string; name: string; available: string; requested: string };
 
 /**
- * Hook called for every IN line after its balance is updated. Empty for now: step 45 (CMSR-48) adds the
- * weighted-average cost here.
+ * Weighted-average cost after a stock-in (CMSR-48):
+ *   newAvg = (oldQty × oldAvg + qty × unitCost) / (oldQty + qty), rounded half-up to 2 decimals.
+ * When there was no stock (oldQty ≤ 0) the new average is the incoming unit cost.
  */
-export async function onStockIn(_tx: Tx, _line: { itemId: string; warehouseId: string; qty: Decimal; unitPrice: Decimal; balanceBefore: Decimal }): Promise<void> {
-  // Intentionally empty until STEP 45 (weighted-average cost).
+export function nextAverageCost(oldQty: Decimal.Value, oldAvg: Decimal.Value, qty: Decimal.Value, unitCost: Decimal.Value): Decimal {
+  const before = new Decimal(oldQty);
+  const cost = new Decimal(unitCost);
+  if (!before.greaterThan(0)) return round2(cost);
+  const value = before.times(oldAvg).plus(new Decimal(qty).times(cost));
+  return round2(value.dividedBy(before.plus(qty)));
+}
+
+/** Inbound cost per unit when the caller gives none (see StockLedgerLineInput.unitCost). */
+function defaultInboundCost(sarTyCd: string, currentAvg: Decimal, unitPrice: Decimal, costPrice: Decimal): Decimal {
+  if (sarTyCd === '03' || sarTyCd === '06') {
+    if (currentAvg.greaterThan(0)) return currentAvg;
+    return sarTyCd === '06' ? unitPrice : costPrice;
+  }
+  return unitPrice;
 }
 
 export function insufficientStock(shortages: StockShortage[]): AppError {
@@ -106,10 +130,16 @@ export async function lockBalances(tx: Tx, warehouseId: string, itemIds: string[
   return new Map(rows.map((row) => [row.itemId, new Decimal(row.qty.toString())]));
 }
 
-async function writeBalance(tx: Tx, warehouseId: string, itemId: string, qty: Decimal): Promise<void> {
+async function writeBalance(tx: Tx, warehouseId: string, itemId: string, qty: Decimal, avgCost: Decimal): Promise<void> {
   await tx.$executeRaw`
-    UPDATE "StockBalance" SET "qty" = ${qty.toFixed(3)}::numeric, "updatedAt" = now()
+    UPDATE "StockBalance" SET "qty" = ${qty.toFixed(3)}::numeric, "avgCost" = ${avgCost.toFixed(2)}::numeric, "updatedAt" = now()
     WHERE "itemId" = ${itemId}::uuid AND "warehouseId" = ${warehouseId}::uuid`;
+}
+
+/** Current average cost per item of the warehouse (rows already locked by lockBalances). */
+async function averageCosts(tx: Tx, warehouseId: string, itemIds: string[]): Promise<Map<string, Decimal>> {
+  const rows = await tx.stockBalance.findMany({ where: { warehouseId, itemId: { in: itemIds } }, select: { itemId: true, avgCost: true } });
+  return new Map(rows.map((row) => [row.itemId, new Decimal(row.avgCost.toString())]));
 }
 
 /** Posts one movement (see the file header). Returns null when every line is a service (nothing to post). */
@@ -141,19 +171,23 @@ export async function post(tx: Tx, input: StockLedgerInput): Promise<PostedStock
 
   // Services hold no stock: no ledger rows, no RRA stock messages.
   const lines = input.lines
+    .map((line, inputIndex) => ({ ...line, inputIndex }))
     .filter((line) => items.get(line.itemId)!.itemTyCd !== 'SERVICE')
     .map((line) => {
       const qty = quantity(line.qty);
       const unitPrice = round2(line.unitPrice);
       if (!qty.greaterThan(0)) throw new AppError(422, 'STOCK_QTY_INVALID', 'Quantities must be greater than 0', { itemId: line.itemId });
       if (unitPrice.isNegative()) throw new AppError(422, 'STOCK_PRICE_INVALID', 'Unit prices cannot be negative', { itemId: line.itemId });
-      return { ...line, qty, unitPrice, item: items.get(line.itemId)! };
+      const unitCost = line.unitCost === undefined ? null : round2(line.unitCost);
+      if (unitCost?.isNegative()) throw new AppError(422, 'STOCK_COST_INVALID', 'Unit costs cannot be negative', { itemId: line.itemId });
+      return { ...line, qty, unitPrice, unitCost, item: items.get(line.itemId)! };
     });
   if (lines.length === 0) return null;
 
   const rates = await taxRates(tx, lines.map((line) => line.item.taxTyCd));
   const sarNo = await nextSarNo(tx, branch.id);
   const balances = await lockBalances(tx, warehouse.id, [...new Set(lines.map((line) => line.itemId))]);
+  const averages = await averageCosts(tx, warehouse.id, [...balances.keys()]);
 
   const running = new Map(balances);
   const requested = new Map<string, Decimal>();
@@ -172,12 +206,27 @@ export async function post(tx: Tx, input: StockLedgerInput): Promise<PostedStock
       });
     }
     running.set(line.itemId, after);
+    const currentAvg = averages.get(line.itemId) ?? new Decimal(0);
+    const costPrice = new Decimal(line.item.costPrice.toString());
+    let unitCost: Decimal;
+    let avgAfter: Decimal;
+    if (direction === 'IN') {
+      unitCost = line.unitCost ?? defaultInboundCost(input.sarTyCd, currentAvg, line.unitPrice, costPrice);
+      avgAfter = nextAverageCost(before, currentAvg, line.qty, unitCost);
+    } else {
+      // Stock leaves at the current average (the item's cost price while none has been built up yet).
+      unitCost = currentAvg.greaterThan(0) ? currentAvg : round2(costPrice);
+      avgAfter = currentAvg;
+    }
+    averages.set(line.itemId, avgAfter);
     const tax = computeLine({ qty: line.qty, unitPrice: line.unitPrice, taxTyCd: line.item.taxTyCd }, rates);
     return {
       itemSeq: index + 1,
       line,
       before,
       after,
+      unitCost,
+      avgAfter,
       taxableAmt: tax.taxableAmt,
       taxAmt: tax.taxAmt,
       totalAmt: tax.totalAmt,
@@ -226,18 +275,15 @@ export async function post(tx: Tx, input: StockLedgerInput): Promise<PostedStock
           batchId: row.line.batchId ?? null,
           expiryDate: row.line.expiryDate ?? null,
           balanceAfter: row.after.toFixed(3),
+          unitCost: row.unitCost.toFixed(2),
+          avgCostAfter: row.avgAfter.toFixed(2),
         })),
       },
     },
     include: { lines: { orderBy: { itemSeq: 'asc' } } },
   });
 
-  for (const [itemId, qty] of running) await writeBalance(tx, warehouse.id, itemId, qty);
-  if (direction === 'IN') {
-    for (const row of computed) {
-      await onStockIn(tx, { itemId: row.line.itemId, warehouseId: warehouse.id, qty: row.line.qty, unitPrice: row.line.unitPrice, balanceBefore: row.before });
-    }
-  }
+  for (const [itemId, qty] of running) await writeBalance(tx, warehouse.id, itemId, qty, averages.get(itemId) ?? new Decimal(0));
 
   const actor = await tx.user.findUniqueOrThrow({ where: { id: input.userId }, select: { username: true, fullName: true } });
   const stockIoOutboxId = await enqueue(tx, {
@@ -280,7 +326,9 @@ export async function post(tx: Tx, input: StockLedgerInput): Promise<PostedStock
     );
   }
 
-  return { movement, stockIoOutboxId, stockMasterOutboxIds };
+  const lineCosts: (Decimal | null)[] = input.lines.map(() => null);
+  for (const row of computed) lineCosts[row.line.inputIndex] = row.unitCost;
+  return { movement, lineCosts, stockIoOutboxId, stockMasterOutboxIds };
 }
 
 /**

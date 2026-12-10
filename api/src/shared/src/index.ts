@@ -27,3 +27,4 @@ export * from './journal.js';
 export * from './sales.js';
 export * from './printers.js';
 export * from './pos.js';
+export * from './reports.js';

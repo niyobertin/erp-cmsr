@@ -1149,6 +1149,22 @@ export async function getInvoiceDetail(
   );
 }
 
+/** Stores costAmt = qty × unitCost on lines that moved stock (services keep their cost-price estimate). */
+async function recordLineCosts(
+  tx: Prisma.TransactionClient,
+  lines: { id: string; qty: Prisma.Decimal }[],
+  costs: (Decimal | null)[],
+): Promise<void> {
+  for (const [index, line] of lines.entries()) {
+    const unitCost = costs[index];
+    if (!unitCost) continue;
+    await tx.salesInvoiceLine.update({
+      where: { id: line.id },
+      data: { costAmt: d2(new Decimal(line.qty.toString()).times(unitCost)) },
+    });
+  }
+}
+
 /* ---------- Tx B: signature + counters, APPROVED, receipt text, journal, stock out 11, accounting hook, audit. ---------- */
 
 async function completeSignedInvoice(
@@ -1172,6 +1188,31 @@ async function completeSignedInvoice(
         response,
         userId: ctx.userId,
       });
+      if (pending.salesType === 'NORMAL') {
+        // Stock out (11) before APPROVED: approved lines are locked, and each line records its cost
+        // (qty × weighted average at signing, CMSR-48) for COGS and margin.
+        const saleLines = [...pending.lines].sort((a, b) => a.itemSeq - b.itemSeq);
+        const posted = await ledger.post(tx, {
+          branchId: pending.branchId,
+          deviceId: pending.deviceId,
+          warehouseId: pending.warehouseId,
+          sarTyCd: '11',
+          registrationType: 'A',
+          occurredAt: pending.confirmedAt!,
+          sourceType: 'SALE',
+          sourceId: pending.id,
+          custTin: pending.custTin,
+          custNm: pending.custName,
+          userId: ctx.userId,
+          allowNegative: true,
+          lines: saleLines.map((line) => ({
+            itemId: line.itemId,
+            qty: line.qty.toString(),
+            unitPrice: line.unitPrice.toString(),
+          })),
+        });
+        await recordLineCosts(tx, saleLines, posted?.lineCosts ?? []);
+      }
       const invoice = await tx.salesInvoice.update({
         where: { id: invoiceId },
         data: { status: 'APPROVED' },
@@ -1186,25 +1227,6 @@ async function completeSignedInvoice(
         text,
       });
       if (invoice.salesType === 'NORMAL') {
-        await ledger.post(tx, {
-          branchId: invoice.branchId,
-          deviceId: invoice.deviceId,
-          warehouseId: invoice.warehouseId,
-          sarTyCd: '11',
-          registrationType: 'A',
-          occurredAt: invoice.confirmedAt!,
-          sourceType: 'SALE',
-          sourceId: invoice.id,
-          custTin: invoice.custTin,
-          custNm: invoice.custName,
-          userId: ctx.userId,
-          allowNegative: true,
-          lines: invoice.lines.map((line) => ({
-            itemId: line.itemId,
-            qty: line.qty.toString(),
-            unitPrice: line.unitPrice.toString(),
-          })),
-        });
         await accountingHook.postSale(tx, invoice.id);
       }
       await auditService.record(tx, {
@@ -1783,10 +1805,13 @@ async function completeSignedInvoiceNR(
           custNm: invoice.custName,
           userId: ctx.userId,
           allowNegative: true,
+          // Returned goods come back at what they cost when sold (CMSR-48): the refund line's costAmt is
+          // the original line's cost for the refunded quantity.
           lines: invoice.lines.map((line) => ({
             itemId: line.itemId,
             qty: line.qty.toString(),
             unitPrice: line.unitPrice.toString(),
+            unitCost: new Decimal(line.costAmt.toString()).dividedBy(line.qty.toString()).toString(),
           })),
         });
         await accountingHook.postRefund(tx, invoice.id);

@@ -205,19 +205,26 @@ export async function createProcessing(input: CreateStockProcessing, ctx: StockC
       allowNegative: false,
       userId: ctx.userId,
     };
+    const componentLines = bom.components.map((component) => ({
+      itemId: component.componentItemId,
+      qty: quantity(new Prisma.Decimal(component.qty).times(runs).toString()),
+      unitPrice: component.costPrice,
+    }));
     const consumed = await ledger.post(tx, {
       ...common,
       sarTyCd: PROCESSING_OUT_SAR_TYPE,
-      lines: bom.components.map((component) => ({
-        itemId: component.componentItemId,
-        qty: quantity(new Prisma.Decimal(component.qty).times(runs).toString()),
-        unitPrice: component.costPrice,
-      })),
+      lines: componentLines,
     });
+    // The produced item enters at what its components cost from stock (weighted averages, CMSR-48).
+    const consumedValue = componentLines.reduce((sum, line, index) => {
+      const cost = consumed?.lineCosts[index];
+      return cost ? sum.plus(cost.times(line.qty)) : sum;
+    }, new Prisma.Decimal(0));
+    const producedUnitCost = consumedValue.greaterThan(0) ? consumedValue.dividedBy(runs) : new Prisma.Decimal(bom.unitCost);
     const produced = await ledger.post(tx, {
       ...common,
       sarTyCd: PROCESSING_IN_SAR_TYPE,
-      lines: [{ itemId: parent.id, qty: runs, unitPrice: bom.unitCost }],
+      lines: [{ itemId: parent.id, qty: runs, unitPrice: bom.unitCost, unitCost: producedUnitCost.toString() }],
     });
     if (!consumed || !produced) throw new Error('Processing posted no stock movement');
 

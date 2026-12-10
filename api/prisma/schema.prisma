@@ -717,6 +717,8 @@ model StockMovementLine {
   batchId      String?       @db.VarChar(100)
   expiryDate   DateTime?     @db.Date // itemExprDt
   balanceAfter Decimal       @db.Decimal(13, 3) // sent as rsdQty
+  unitCost     Decimal       @default(0) @db.Decimal(18, 2) // CMSR-48: inbound cost (in) or weighted average (out)
+  avgCostAfter Decimal       @default(0) @db.Decimal(18, 2) // CMSR-48: StockBalance.avgCost after this line
   movement     StockMovement @relation(fields: [movementId], references: [id])
   item         Item          @relation(fields: [itemId], references: [id])
 
