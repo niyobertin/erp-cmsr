@@ -463,21 +463,33 @@ describe('POST /sales/invoices: normal sale (CMSR-50)', () => {
     expect(await prisma.electronicJournal.count({ where: { invoiceId: pending.id } })).toBe(1);
   });
 
-  it('VSDC down mid-request: FAILED, 503, nothing queued or printed', async () => {
+  it('VSDC gives no answer: the sale keeps its number, blocks the next receipt, and the same request finishes it', async () => {
     const item = await createSaleItem(setup.company.id, { defaultPrice: '500' });
     await stockIn(setup, [{ itemId: item.id, qty: 3 }]);
     vsdc.down(SAVE_SALES_PATH);
-    const response = await post({
-      lines: [{ itemId: item.id, qty: 1 }],
-      payments: [{ methodCd: '01', amount: '500' }],
-    }).expect(503);
-    expect(response.body.error.code).toBe('VSDC_UNAVAILABLE');
-    const invoice = await prisma.salesInvoice.findUniqueOrThrow({
-      where: { id: response.body.error.details.invoiceId },
-    });
-    expect(invoice.status).toBe('FAILED');
-    expect(await prisma.outbox.count({ where: { endpoint: SAVE_SALES_PATH } })).toBe(0);
+    const key = randomUUID();
+    const body = { lines: [{ itemId: item.id, qty: 1 }], payments: [{ methodCd: '01', amount: '500' }] };
+    const response = await post(body, setup.admin.auth, key).expect(503);
+    expect(response.body.error).toMatchObject({ code: 'VSDC_NO_ANSWER', details: { retryable: true } });
+    const invoice = await prisma.salesInvoice.findUniqueOrThrow({ where: { id: response.body.error.details.invoiceId } });
+    expect(invoice).toMatchObject({ status: 'PENDING_SIGNATURE', idempotencyKey: key });
+    expect(invoice.vsdcUnansweredAt).not.toBeNull();
     expect(await prisma.stockMovement.count({ where: { sourceId: invoice.id } })).toBe(0);
+    expect(await prisma.electronicJournal.count({ where: { invoiceId: invoice.id } })).toBe(0);
+
+    // Counter order: no new receipt on this device while that one waits.
+    const blocked = await post(body).expect(409);
+    expect(blocked.body.error).toMatchObject({ code: 'VSDC_UNCONFIRMED_RECEIPT', details: { invoiceId: invoice.id } });
+
+    // VSDC back: the same request re-sends the stored saveSales and finishes the same invoice.
+    vsdc.reply(SAVE_SALES_PATH, signing());
+    const sentBefore = vsdc.bodies(SAVE_SALES_PATH).length;
+    const finished = await post(body, setup.admin.auth, key).expect(201);
+    expect(finished.body.invoice).toMatchObject({ id: invoice.id, invcNo: invoice.invcNo, status: 'APPROVED' });
+    expect(vsdc.bodies(SAVE_SALES_PATH).at(-1)).toStrictEqual(invoice.vsdcRequest && { ...(invoice.vsdcRequest as object), tin: setup.company.tin, bhfId: '00' });
+    expect(vsdc.bodies(SAVE_SALES_PATH).length).toBe(sentBefore + 1);
+    expect((await prisma.salesInvoice.findUniqueOrThrow({ where: { id: invoice.id } })).vsdcUnansweredAt).toBeNull();
+    await post(body).expect(201);
   });
 
   it('blocks over-stock goods before anything is saved; services sell without stock', async () => {

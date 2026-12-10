@@ -15,7 +15,8 @@
     "prisma:generate": "pnpm --filter @cmsr/api prisma:generate",
     "prisma:migrate": "pnpm --filter @cmsr/api prisma:migrate",
     "db:seed": "pnpm --filter @cmsr/api db:seed",
-    "db:seed:demo": "pnpm --filter @cmsr/api db:seed:demo"
+    "db:seed:demo": "pnpm --filter @cmsr/api db:seed:demo",
+    "harness": "pnpm --filter @cmsr/api harness"
   },
   "devDependencies": {
     "@eslint/js": "^9.18.0",

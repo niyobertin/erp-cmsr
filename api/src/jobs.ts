@@ -15,6 +15,7 @@ export {
 } from './lib/outbox/outbox.processor.js';
 export { syncBranchesFromRra, syncNotices } from './modules/rra-data/rraData.sync.js';
 export { expireOpenProformas } from './modules/sales/proforma.service.js';
+export { reconcileUnansweredReceipts } from './modules/sales/sales.service.js';
 export { listCompanySyncDevices } from './modules/rra-data/companyDevices.js';
 export { USER_SOURCE_TYPE, markUserSyncedToRra } from './modules/users/users.onSent.js';
 export { ITEM_SOURCE_TYPE, markItemFailed, markItemSent } from './modules/items/items.onSent.js';

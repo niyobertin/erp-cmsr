@@ -1,7 +1,8 @@
 /**
  * Background worker (`pnpm --filter @cmsr/api worker`). Same environment as the API.
  *  - VSDC health checks every VSDC_HEALTH_INTERVAL_MS (CMSR-30)
- *  - ordered outbox delivery every OUTBOX_POLL_MS (CMSR-31): saveItems, saveStockItems → saveStockMaster…
+ *  - every OUTBOX_POLL_MS: re-send receipts the VSDC did not answer (same number, stored request), then
+ *    ordered outbox delivery (CMSR-31): saveItems, saveStockItems → saveStockMaster…
  *  - RRA syncs: on request (BullMQ queue "rra-sync"), codes + item classes daily, notices + branches hourly
  *  - proforma expiry after each Kigali midnight (CMSR-54)
  * Each loop waits for its previous run to finish, so runs never overlap within a process; the outbox
@@ -32,6 +33,7 @@ import {
   markStockMovementSent,
   markUserSyncedToRra,
   processDeviceOutbox,
+  reconcileUnansweredReceipts,
   registerOnDead,
   registerOnSent,
   syncBranchesFromRra,
@@ -85,6 +87,9 @@ const outboxDeps = createPrismaOutboxDeps(prisma, {
 });
 
 async function runOutbox(): Promise<void> {
+  // Receipts the VSDC did not answer come first: they hold the device's counter order.
+  const receipts = await reconcileUnansweredReceipts();
+  if (receipts.finished || receipts.failed) logger.info(receipts, 'unanswered receipts re-sent');
   for (const deviceId of await devicesWithDueRows(prisma)) {
     const result = await processDeviceOutbox(deviceId, outboxDeps);
     if (result.sent || result.failed || result.dead) logger.info({ deviceId, ...result }, 'outbox run');

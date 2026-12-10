@@ -668,6 +668,130 @@ async function markFailed(
   });
 }
 
+/** saveSales got no answer: keep the invoice (number, request and key) so it is re-sent, never re-numbered. */
+async function markUnanswered(invoiceId: string): Promise<void> {
+  await prisma.salesInvoice.update({ where: { id: invoiceId }, data: { vsdcUnansweredAt: new Date() } });
+}
+
+function unansweredError(invoiceId: string, what: 'sale' | 'refund'): AppError {
+  return new AppError(
+    503,
+    'VSDC_NO_ANSWER',
+    `The VSDC did not answer, so it is not known whether the ${what} was signed. Nothing was printed. Send it again (same request) to finish it: it keeps its number and will not be signed twice.`,
+    { invoiceId, retryable: true },
+  );
+}
+
+/**
+ * Receipts are signed in counter order (AGENTS §5.13): while one of the device's receipts got no answer
+ * from the VSDC, no new receipt may be numbered on that device.
+ */
+async function assertNoUnansweredReceipt(tx: Prisma.TransactionClient, deviceId: string): Promise<void> {
+  const waiting = await tx.salesInvoice.findFirst({
+    where: { deviceId, status: 'PENDING_SIGNATURE', vsdcUnansweredAt: { not: null } },
+    orderBy: { invcNo: 'asc' },
+    select: { id: true, invcNo: true },
+  });
+  if (waiting) {
+    throw new AppError(
+      409,
+      'VSDC_UNCONFIRMED_RECEIPT',
+      `Receipt ${waiting.invcNo} is still waiting for the VSDC's answer. Send it again, or wait for the automatic retry, before issuing a new receipt.`,
+      { invoiceId: waiting.id, invcNo: waiting.invcNo },
+    );
+  }
+}
+
+/** Re-sends an unanswered invoice's stored saveSales request exactly as it was. */
+async function resendStored(invoiceId: string): Promise<VsdcResponse<SaveSalesResponse>> {
+  const invoice = await prisma.salesInvoice.findUniqueOrThrow({
+    where: { id: invoiceId },
+    select: { vsdcRequest: true, deviceId: true, branchId: true },
+  });
+  const [device, branch] = await Promise.all([
+    prisma.device.findUniqueOrThrow({ where: { id: invoice.deviceId }, select: { id: true, vsdcBaseUrl: true } }),
+    prisma.branch.findUniqueOrThrow({ where: { id: invoice.branchId }, select: { bhfId: true, company: { select: { tin: true } } } }),
+  ]);
+  return clientFor({
+    id: device.id,
+    vsdcBaseUrl: device.vsdcBaseUrl,
+    tin: branch.company.tin,
+    bhfId: branch.bhfId,
+  }).call<SaveSalesResponse>(SAVE_SALES_PATH, invoice.vsdcRequest as Record<string, unknown>);
+}
+
+/**
+ * Finishes an unanswered invoice by re-sending its stored request: 000 → stored and completed (the VSDC
+ * answers a request it already signed with the same signature, see docs/dev/vsdc-simulator.md); any other
+ * result → FAILED; still no answer → stays unanswered.
+ */
+async function recoverUnanswered(
+  invoiceId: string,
+  ctx: SaleContext,
+  change: Decimal,
+  kind: 'sale' | 'refund',
+  convertedProformaId?: string,
+): Promise<CreatedSaleDto> {
+  let response: VsdcResponse<SaveSalesResponse>;
+  try {
+    response = await resendStored(invoiceId);
+  } catch (error) {
+    if (error instanceof VsdcUnavailableError) {
+      await markUnanswered(invoiceId);
+      throw unansweredError(invoiceId, kind);
+    }
+    throw error;
+  }
+  if (!isVsdcSuccess(response.resultCd) || response.resultCd !== '000' || !response.data) {
+    await markFailed(invoiceId, response.resultCd, response.resultMsg, convertedProformaId);
+    const mapped = vsdcResultError(response.resultCd, response.resultMsg);
+    throw new AppError(mapped.status, mapped.code, mapped.message, { ...(mapped.details as object), invoiceId });
+  }
+  await prisma.salesInvoice.update({
+    where: { id: invoiceId },
+    data: { vsdcResponse: response as unknown as Prisma.InputJsonValue, vsdcUnansweredAt: null },
+  });
+  if (kind === 'refund') {
+    const invoice = await prisma.salesInvoice.findUniqueOrThrow({ where: { id: invoiceId }, select: { totAmt: true } });
+    return completeSignedInvoiceNR(invoiceId, response, ctx, new Decimal(invoice.totAmt.toString()));
+  }
+  return completeSignedInvoice(invoiceId, response, ctx, change);
+}
+
+/**
+ * Worker step: re-sends every unanswered receipt, oldest number first per device, and stops at a device
+ * whose VSDC still does not answer (counter order). Returns how many were finished or failed.
+ */
+export async function reconcileUnansweredReceipts(): Promise<{ finished: number; failed: number; waiting: number }> {
+  const pending = await prisma.salesInvoice.findMany({
+    where: { status: 'PENDING_SIGNATURE', vsdcUnansweredAt: { not: null }, vsdcRequest: { not: Prisma.DbNull } },
+    orderBy: [{ deviceId: 'asc' }, { invcNo: 'asc' }],
+    select: { id: true, deviceId: true, companyId: true, branchId: true, issuedById: true, receiptType: true, convertedProforma: { select: { invoiceId: true } } },
+  });
+  const blocked = new Set<string>();
+  const result = { finished: 0, failed: 0, waiting: 0 };
+  for (const invoice of pending) {
+    if (blocked.has(invoice.deviceId)) {
+      result.waiting += 1;
+      continue;
+    }
+    const ctx: SaleContext = { userId: invoice.issuedById, companyId: invoice.companyId, branchId: invoice.branchId, deviceId: invoice.deviceId, canOverridePrice: false };
+    try {
+      await recoverUnanswered(invoice.id, ctx, new Decimal(0), invoice.receiptType === 'REFUND' ? 'refund' : 'sale', invoice.convertedProforma?.invoiceId);
+      result.finished += 1;
+    } catch (error) {
+      if (error instanceof AppError && error.code === 'VSDC_NO_ANSWER') {
+        blocked.add(invoice.deviceId);
+        result.waiting += 1;
+      } else {
+        result.failed += 1;
+        logger.warn({ err: error, invoiceId: invoice.id }, 'unanswered receipt could not be finished');
+      }
+    }
+  }
+  return result;
+}
+
 export function publishApproved(event: InvoiceApprovedEvent) {
   try {
     void getRedis()
@@ -798,9 +922,22 @@ async function createSaleWithType(
       salesType: true,
       status: true,
       vsdcResponse: true,
+      vsdcUnansweredAt: true,
       totAmt: true,
     },
   });
+  if (
+    signedBefore &&
+    signedBefore.companyId === ctx.companyId &&
+    signedBefore.branchId === ctx.branchId &&
+    signedBefore.salesType === salesType &&
+    signedBefore.status === 'PENDING_SIGNATURE' &&
+    !signedBefore.vsdcResponse &&
+    signedBefore.vsdcUnansweredAt
+  ) {
+    logger.warn({ invoiceId: signedBefore.id }, 'Re-sending a sale the VSDC did not answer');
+    return recoverUnanswered(signedBefore.id, ctx, changeOf(input, signedBefore.totAmt), 'sale', options.convertedProformaId);
+  }
   if (
     signedBefore &&
     signedBefore.companyId === ctx.companyId &&
@@ -868,6 +1005,7 @@ async function createSaleWithType(
       }
     }
     await preflight(tx, ctx, cart, { validateStockMovement: isFiscalSale });
+    await assertNoUnansweredReceipt(tx, ctx.deviceId);
     const invcNo = await nextSaleInvcNo(tx, ctx.deviceId);
     const now = new Date();
     const largest = [...cart.payments].sort((a, b) => b.amount.comparedTo(a.amount))[0];
@@ -993,13 +1131,8 @@ async function createSaleWithType(
     }).call<SaveSalesResponse>(SAVE_SALES_PATH, body as unknown as Record<string, unknown>);
   } catch (error) {
     if (error instanceof VsdcUnavailableError) {
-      await markFailed(draft.invoice.id, null, error.message, options.convertedProformaId);
-      throw new AppError(
-        503,
-        'VSDC_UNAVAILABLE',
-        'The VSDC did not answer, so the sale was not signed and nothing was printed. Try again when the VSDC is back.',
-        { invoiceId: draft.invoice.id },
-      );
+      await markUnanswered(draft.invoice.id);
+      throw unansweredError(draft.invoice.id, 'sale');
     }
     await markFailed(
       draft.invoice.id,
@@ -1356,9 +1489,23 @@ async function refundSaleWithType(
       receiptType: true,
       status: true,
       vsdcResponse: true,
+      vsdcUnansweredAt: true,
       totAmt: true,
     },
   });
+  if (
+    signedBefore &&
+    signedBefore.companyId === ctx.companyId &&
+    signedBefore.branchId === ctx.branchId &&
+    signedBefore.salesType === salesType &&
+    signedBefore.receiptType === 'REFUND' &&
+    signedBefore.status === 'PENDING_SIGNATURE' &&
+    !signedBefore.vsdcResponse &&
+    signedBefore.vsdcUnansweredAt
+  ) {
+    logger.warn({ invoiceId: signedBefore.id }, 'Re-sending a refund the VSDC did not answer');
+    return recoverUnanswered(signedBefore.id, ctx, new Decimal(0), 'refund');
+  }
   if (
     signedBefore &&
     signedBefore.companyId === ctx.companyId &&
@@ -1539,7 +1686,8 @@ async function refundSaleWithType(
       }
     }
 
-    // Generate a new invoice number for the refund.
+    // Generate a new invoice number for the refund (never past a receipt the VSDC did not answer).
+    await assertNoUnansweredReceipt(tx, ctx.deviceId);
     const invcNo = await nextSaleInvcNo(tx, ctx.deviceId);
     const now = new Date();
 
@@ -1679,13 +1827,8 @@ async function refundSaleWithType(
     }).call<SaveSalesResponse>(SAVE_SALES_PATH, body as unknown as Record<string, unknown>);
   } catch (error) {
     if (error instanceof VsdcUnavailableError) {
-      await markFailed(draft.invoice.id, null, error.message);
-      throw new AppError(
-        503,
-        'VSDC_UNAVAILABLE',
-        'The VSDC did not answer, so the refund was not signed and nothing was printed. Try again when the VSDC is back.',
-        { invoiceId: draft.invoice.id },
-      );
+      await markUnanswered(draft.invoice.id);
+      throw unansweredError(draft.invoice.id, 'refund');
     }
     await markFailed(
       draft.invoice.id,

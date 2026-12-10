@@ -181,13 +181,13 @@ documentRoute({
     },
     400: { description: 'Client rule broken, IDEMPOTENCY_KEY_REQUIRED' },
     403: { description: 'PRICE_OVERRIDE_FORBIDDEN or DISCOUNT_LIMIT_EXCEEDED' },
-    409: { description: 'IDEMPOTENCY_KEY_REUSED or IDEMPOTENCY_IN_PROGRESS' },
+    409: { description: 'IDEMPOTENCY_KEY_REUSED, IDEMPOTENCY_IN_PROGRESS, or VSDC_UNCONFIRMED_RECEIPT (an earlier receipt of this device still waits for the VSDC answer)' },
     422: {
       description:
         'INSUFFICIENT_STOCK, PAYMENT_TOO_LOW, a VSDC refusal (881–884…): the invoice is FAILED, nothing printed',
     },
     423: { description: 'DEVICE_NOT_INITIALIZED or VSDC_BLOCKED' },
-    503: { description: 'VSDC_UNAVAILABLE: the invoice is FAILED, nothing printed or queued' },
+    503: { description: 'VSDC_NO_ANSWER: not known whether the VSDC signed it; nothing printed. The invoice keeps its number; send the same request again (or let the worker retry) to finish it' },
   },
 });
 

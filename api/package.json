@@ -15,7 +15,8 @@
     "db:seed:demo": "tsx src/scripts/seed-demo.ts",
     "worker:proforma-expiry": "tsx src/scripts/proforma-expiry-worker.ts",
     "worker": "tsx src/worker/index.ts",
-    "dev:worker": "tsx watch src/worker/index.ts"
+    "dev:worker": "tsx watch src/worker/index.ts",
+    "harness": "tsx src/scripts/harness.ts"
   },
   "dependencies": {
     "@cmsr/receipt-renderer": "workspace:*",

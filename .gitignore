@@ -16,3 +16,5 @@ backoffice/src/**/*.js
 backoffice/src/**/*.js.map
 backoffice/src/**/*.d.ts
 !backoffice/src/vite-env.d.ts
+# VSDC simulator state kept by `pnpm harness`
+api/.vsdc-sim-*.json

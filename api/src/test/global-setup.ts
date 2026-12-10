@@ -7,9 +7,11 @@ import { fileURLToPath } from 'node:url';
 import { PrismaClient } from '@prisma/client';
 import { seedRolesAndPermissions } from '../modules/roles/roles.seed.js';
 import { seedTaxRates } from '../modules/settings/settings.seed.js';
+import { assertSafeHarnessEnv } from './harness/guard.js';
 
 export default async function setup() {
   const url = process.env.TEST_DATABASE_URL ?? 'postgresql://erp:erp@localhost:5432/erp_cmsr_test';
+  assertSafeHarnessEnv({ DATABASE_URL: url, VSDC_MODE: process.env.VSDC_MODE, NODE_ENV: process.env.NODE_ENV });
   const target = new URL(url);
   const dbName = target.pathname.slice(1);
   if (!/^[a-z0-9_]+$/i.test(dbName)) throw new Error(`Unexpected test database name: ${dbName}`);

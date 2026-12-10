@@ -1,0 +1,11 @@
+# API, worker and VSDC simulator image (same code, different command).
+FROM node:20-bookworm-slim
+RUN corepack enable && apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY pnpm-lock.yaml pnpm-workspace.yaml package.json tsconfig.base.json ./
+COPY api ./api
+COPY backoffice/package.json ./backoffice/package.json
+RUN pnpm install --frozen-lockfile --filter @cmsr/api... && pnpm --filter @cmsr/api prisma:generate
+WORKDIR /app/api
+EXPOSE 3000 8089
+CMD ["sh", "-c", "pnpm exec prisma migrate deploy --schema prisma/schema.prisma && pnpm exec tsx src/server.ts"]
