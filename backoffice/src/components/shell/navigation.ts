@@ -29,9 +29,10 @@ import {
   History,
   type LucideIcon,
   Scale,
+  Inbox,
   TrendingUp,
 } from 'lucide-react';
-import { CUSTOMER_READ_PERMISSIONS, INVOICE_READ_PERMISSIONS, JOURNAL_PERMISSIONS, REPORT_READ_PERMISSIONS, SALE_PERMISSIONS, SUPPLIER_READ_PERMISSIONS, ITEM_READ_PERMISSIONS, PERMISSIONS as P, STOCK_READ_PERMISSIONS, type PermissionCode } from '@cmsr/shared';
+import { CUSTOMER_READ_PERMISSIONS, INVOICE_READ_PERMISSIONS, JOURNAL_PERMISSIONS, REPORT_READ_PERMISSIONS, PURCHASE_READ_PERMISSIONS, SALE_PERMISSIONS, SUPPLIER_READ_PERMISSIONS, ITEM_READ_PERMISSIONS, PERMISSIONS as P, STOCK_READ_PERMISSIONS, type PermissionCode } from '@cmsr/shared';
 import { en } from '../../i18n/en.js';
 
 export type NavItem = {
@@ -97,7 +98,8 @@ export const NAVIGATION: NavItem[] = [
     label: en.nav.purchases,
     icon: Truck,
     children: [
-      // Purchases, the RRA purchase inbox and imports arrive in steps 46–52.
+      // Manual purchases, orders and imports arrive in steps 47–52.
+      { label: en.nav.incomingPurchases, icon: Inbox, to: '/purchases/incoming', permission: PURCHASE_READ_PERMISSIONS },
       { label: en.nav.suppliers, icon: Handshake, to: '/purchases/suppliers', permission: SUPPLIER_READ_PERMISSIONS },
     ],
   },

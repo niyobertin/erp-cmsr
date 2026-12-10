@@ -3,6 +3,7 @@
  *  - VSDC health checks every VSDC_HEALTH_INTERVAL_MS (CMSR-30)
  *  - every OUTBOX_POLL_MS: re-send receipts the VSDC did not answer (same number, stored request), then
  *    ordered outbox delivery (CMSR-31): saveItems, saveStockItems → saveStockMaster…
+ *  - incoming purchases from RRA every 15 minutes per branch (CMSR-62)
  *  - RRA syncs: on request (BullMQ queue "rra-sync"), codes + item classes daily, notices + branches hourly
  *  - proforma expiry after each Kigali midnight (CMSR-54)
  * Each loop waits for its previous run to finish, so runs never overlap within a process; the outbox
@@ -17,6 +18,7 @@ import { prisma } from '../lib/prisma.js';
 import {
   CUSTOMER_SOURCE_TYPE,
   ITEM_SOURCE_TYPE,
+  PURCHASE_SOURCE_TYPE,
   STOCK_MOVEMENT_SOURCE_TYPE,
   USER_SOURCE_TYPE,
   VsdcClient,
@@ -29,6 +31,8 @@ import {
   markCustomerSent,
   markItemFailed,
   markItemSent,
+  markPurchaseFailed,
+  markPurchaseSent,
   markStockMovementFailed,
   markStockMovementSent,
   markUserSyncedToRra,
@@ -40,6 +44,7 @@ import {
   syncCodes,
   syncItemClasses,
   syncNotices,
+  syncIncomingPurchases,
   type SyncDevice,
 } from '../jobs.js';
 import { checkAllDevices } from './health.js';
@@ -78,6 +83,8 @@ registerOnSent(STOCK_MOVEMENT_SOURCE_TYPE, markStockMovementSent);
 registerOnDead(STOCK_MOVEMENT_SOURCE_TYPE, markStockMovementFailed);
 registerOnSent(CUSTOMER_SOURCE_TYPE, markCustomerSent);
 registerOnDead(CUSTOMER_SOURCE_TYPE, markCustomerFailed);
+registerOnSent(PURCHASE_SOURCE_TYPE, markPurchaseSent);
+registerOnDead(PURCHASE_SOURCE_TYPE, markPurchaseFailed);
 
 const outboxDeps = createPrismaOutboxDeps(prisma, {
   timeoutMs: config.VSDC_TIMEOUT_MS,
@@ -129,6 +136,26 @@ loop('vsdc-health', () => config.VSDC_HEALTH_INTERVAL_MS, () =>
 );
 loop('outbox', () => config.OUTBOX_POLL_MS, runOutbox);
 loop('rra-company-sync', () => HOUR, runCompanySyncs);
+// Incoming purchases from other VSDC taxpayers, per initialized branch device, every 15 minutes (CMSR-62).
+loop('rra-incoming-purchases', () => 15 * 60_000, async () => {
+  const devices = await prisma.device.findMany({
+    where: { active: true, initializedAt: { not: null }, branch: { active: true } },
+    select: { id: true, vsdcBaseUrl: true, branchId: true, branch: { select: { bhfId: true, companyId: true, company: { select: { tin: true } } } } },
+  });
+  const seen = new Set<string>();
+  for (const device of devices) {
+    if (seen.has(device.branchId)) continue;
+    seen.add(device.branchId);
+    try {
+      await syncIncomingPurchases(prisma, client({ id: device.id, vsdcBaseUrl: device.vsdcBaseUrl, tin: device.branch.company.tin, bhfId: device.branch.bhfId }), {
+        companyId: device.branch.companyId,
+        branchId: device.branchId,
+      });
+    } catch (error) {
+      logger.warn({ err: error, branchId: device.branchId }, 'incoming purchases sync failed');
+    }
+  }
+});
 loop('rra-daily-sync', () => 24 * HOUR, async () => {
   await runRraSync({ kind: 'codes', reason: 'schedule' });
   await runRraSync({ kind: 'itemClasses', reason: 'schedule' });

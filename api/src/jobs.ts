@@ -21,3 +21,5 @@ export { USER_SOURCE_TYPE, markUserSyncedToRra } from './modules/users/users.onS
 export { ITEM_SOURCE_TYPE, markItemFailed, markItemSent } from './modules/items/items.onSent.js';
 export { STOCK_MOVEMENT_SOURCE_TYPE, markStockMovementFailed, markStockMovementSent } from './modules/stock/stock.onSent.js';
 export { CUSTOMER_SOURCE_TYPE, markCustomerFailed, markCustomerSent } from './modules/customers/customers.onSent.js';
+export { PURCHASE_SOURCE_TYPE, markPurchaseFailed, markPurchaseSent } from './modules/purchases/purchases.onSent.js';
+export { syncIncomingPurchases } from './modules/purchases/incoming.service.js';

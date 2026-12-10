@@ -195,11 +195,11 @@ model Company {
 // A sales point linked to a Company. bhfId is 2 digits, unique per company; the HQ branch is "00".
 // One HQ per company is enforced by the partial unique index "Branch_one_hq_per_company" (raw SQL).
 model Branch {
-  id            String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  companyId     String      @db.Uuid
-  bhfId         String      @db.Char(2)
+  id            String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId     String         @db.Uuid
+  bhfId         String         @db.Char(2)
   name          String
-  isHq          Boolean     @default(false)
+  isHq          Boolean        @default(false)
   province      String?
   district      String?
   sector        String?
@@ -207,17 +207,17 @@ model Branch {
   managerName   String?
   managerTel    String?
   managerEmail  String?
-  topMessage    String?     @db.VarChar(20) // topMsg
-  bottomMessage String?     @db.VarChar(20) // btmMsg
-  active        Boolean     @default(true)
+  topMessage    String?        @db.VarChar(20) // topMsg
+  bottomMessage String?        @db.VarChar(20) // btmMsg
+  active        Boolean        @default(true)
   // RRA branch list sync (CMSR-27): last time /branches/selectBranches reported this branch, its RRA
   // status (bhfSttsCd) and whether the local record disagrees with RRA. Never deactivated automatically.
-  rraSyncedAt   DateTime?   @db.Timestamptz(6)
-  rraStatusCode String?     @db.VarChar(2)
-  rraMismatch   Boolean     @default(false)
-  createdAt     DateTime    @default(now()) @db.Timestamptz(6)
-  updatedAt     DateTime    @default(now()) @updatedAt @db.Timestamptz(6)
-  company       Company     @relation(fields: [companyId], references: [id])
+  rraSyncedAt   DateTime?      @db.Timestamptz(6)
+  rraStatusCode String?        @db.VarChar(2)
+  rraMismatch   Boolean        @default(false)
+  createdAt     DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime       @default(now()) @updatedAt @db.Timestamptz(6)
+  company       Company        @relation(fields: [companyId], references: [id])
   devices       Device[]
   warehouses    Warehouse[]
   printers      Printer[]
@@ -356,18 +356,126 @@ model DashboardSale {
   @@index([branchId, issuedAt])
 }
 
+// Purchases (CMSR-62 incoming from RRA; CMSR-63 manual and returns). purchaseNo / supplierName /
+// totalAmount / purchasedAt are kept for the dashboard; invcNo is the gap-free purchase number of the
+// device (Device.lastPchsInvcNo) sent to the VSDC with savePurchases.
+enum PurchaseStatus {
+  WAITING
+  APPROVED
+  CANCEL_REQUESTED
+  CANCELLED
+  REFUNDED
+}
+
 model Purchase {
-  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  companyId    String   @db.Uuid
-  branchId     String   @db.Uuid
-  purchaseNo   String   @db.VarChar(30)
-  supplierName String
-  totalAmount  Decimal  @db.Decimal(18, 2)
-  purchasedAt  DateTime @db.Timestamptz(6)
-  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+  id               String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId        String               @db.Uuid
+  branchId         String               @db.Uuid
+  purchaseNo       String               @db.VarChar(30)
+  supplierName     String
+  totalAmount      Decimal              @db.Decimal(18, 2)
+  purchasedAt      DateTime             @db.Timestamptz(6)
+  createdAt        DateTime             @default(now()) @db.Timestamptz(6)
+  deviceId         String?              @db.Uuid
+  warehouseId      String?              @db.Uuid
+  invcNo           Int?
+  orgInvcNo        Int                  @default(0)
+  registrationType String               @default("M") @db.Char(1) // regTyCd: A from RRA, M manual
+  purchaseTypeCd   String               @default("N") @db.Char(1) // pchsTyCd
+  receiptTypeCd    String               @default("P") @db.Char(1) // rcptTyCd: P purchase, R return
+  paymentTypeCd    String               @default("01") @db.VarChar(2)
+  status           PurchaseStatus       @default(APPROVED)
+  supplierId       String?              @db.Uuid
+  spplrTin         String?              @db.Char(9)
+  spplrBhfId       String?              @db.Char(2)
+  spplrInvcNo      Int?
+  spplrSdcId       String?              @db.VarChar(20)
+  purchaseCode     String?              @db.VarChar(6)
+  warehousedAt     DateTime?            @db.Timestamptz(6)
+  taxblAmtA        Decimal              @default(0) @db.Decimal(18, 2)
+  taxblAmtB        Decimal              @default(0) @db.Decimal(18, 2)
+  taxblAmtC        Decimal              @default(0) @db.Decimal(18, 2)
+  taxblAmtD        Decimal              @default(0) @db.Decimal(18, 2)
+  taxRtA           Decimal              @default(0) @db.Decimal(5, 2)
+  taxRtB           Decimal              @default(0) @db.Decimal(5, 2)
+  taxRtC           Decimal              @default(0) @db.Decimal(5, 2)
+  taxRtD           Decimal              @default(0) @db.Decimal(5, 2)
+  taxAmtA          Decimal              @default(0) @db.Decimal(18, 2)
+  taxAmtB          Decimal              @default(0) @db.Decimal(18, 2)
+  taxAmtC          Decimal              @default(0) @db.Decimal(18, 2)
+  taxAmtD          Decimal              @default(0) @db.Decimal(18, 2)
+  totTaxblAmt      Decimal              @default(0) @db.Decimal(18, 2)
+  totTaxAmt        Decimal              @default(0) @db.Decimal(18, 2)
+  remark           String?              @db.VarChar(400)
+  createdById      String?              @db.Uuid
+  syncStatus       SyncStatus           @default(PENDING)
+  syncError        String?              @db.VarChar(500)
+  lines            PurchaseLine[]
+  rraIncoming      RraIncomingPurchase?
 
   @@unique([branchId, purchaseNo])
+  @@unique([deviceId, invcNo])
   @@index([branchId, purchasedAt])
+}
+
+model PurchaseLine {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  purchaseId     String    @db.Uuid
+  itemSeq        Int
+  itemId         String?   @db.Uuid // null only on a rejected RRA purchase line that was never mapped
+  spplrItemCd    String?   @db.VarChar(20)
+  spplrItemClsCd String?   @db.VarChar(10)
+  spplrItemNm    String?   @db.VarChar(200)
+  pkgUnitCd      String?   @db.VarChar(5)
+  pkg            Decimal   @default(0) @db.Decimal(13, 2)
+  qtyUnitCd      String?   @db.VarChar(5)
+  qty            Decimal   @db.Decimal(13, 3)
+  unitPrice      Decimal   @db.Decimal(18, 2)
+  supplyAmt      Decimal   @db.Decimal(18, 2)
+  discountRate   Decimal   @default(0) @db.Decimal(5, 2)
+  discountAmt    Decimal   @default(0) @db.Decimal(18, 2)
+  taxTyCd        String    @db.Char(1)
+  taxableAmt     Decimal   @db.Decimal(18, 2)
+  taxAmt         Decimal   @db.Decimal(18, 2)
+  totalAmt       Decimal   @db.Decimal(18, 2)
+  expiryDate     DateTime? @db.Date
+  purchase       Purchase  @relation(fields: [purchaseId], references: [id])
+  item           Item?     @relation(fields: [itemId], references: [id])
+
+  @@unique([purchaseId, itemSeq])
+  @@index([itemId])
+}
+
+enum IncomingPurchaseStatus {
+  NEW
+  ACCEPTED
+  REJECTED
+}
+
+// Sales other VSDC taxpayers made to our TIN (/trnsPurchase/selectTrnsPurchaseSales), waiting for the
+// stock keeper to accept (stock in, cost, AP) or reject. One row per supplier invoice: duplicates from a
+// later sync are ignored by the unique key.
+model RraIncomingPurchase {
+  id          String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String                 @db.Uuid
+  branchId    String                 @db.Uuid
+  spplrTin    String                 @db.Char(9)
+  spplrBhfId  String                 @db.Char(2)
+  spplrInvcNo Int
+  spplrNm     String?                @db.VarChar(200)
+  salesDate   String?                @db.Char(8)
+  totAmt      Decimal                @db.Decimal(18, 2)
+  payload     Json
+  status      IncomingPurchaseStatus @default(NEW)
+  receivedAt  DateTime               @default(now()) @db.Timestamptz(6)
+  decidedAt   DateTime?              @db.Timestamptz(6)
+  decidedById String?                @db.Uuid
+  reason      String?                @db.VarChar(400)
+  purchaseId  String?                @unique @db.Uuid
+  purchase    Purchase?              @relation(fields: [purchaseId], references: [id])
+
+  @@unique([branchId, spplrTin, spplrBhfId, spplrInvcNo])
+  @@index([companyId, branchId, status, receivedAt])
 }
 
 model Expense {
@@ -570,6 +678,7 @@ model Item {
   stockMovementLines  StockMovementLine[]
   supplierItemMaps    SupplierItemMap[]
   salesInvoiceLines   SalesInvoiceLine[]
+  purchaseLines       PurchaseLine[]
 
   @@unique([companyId, itemCd])
   @@unique([companyId, barcode])

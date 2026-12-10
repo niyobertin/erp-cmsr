@@ -15,6 +15,7 @@ import { requestId } from './middleware/requestId.js';
 import { authRouter } from './modules/auth.routes.js';
 import { dashboardRouter } from './modules/dashboard/dashboard.routes.js';
 import { reportsRouter } from './modules/reports/reports.routes.js';
+import { purchasesRouter } from './modules/purchases/purchases.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
 import { branchDeviceRouter, deviceRouter } from './modules/device/device.routes.js';
 import { vsdcRouter } from './modules/vsdc/vsdc.routes.js';
@@ -87,6 +88,7 @@ export function createApp(): Express {
   app.use('/api/v1/version', versionRouter);
   app.use('/api/v1/dashboard', dashboardRouter);
   app.use('/api/v1/reports', reportsRouter);
+  app.use('/api/v1/purchases', purchasesRouter);
   app.use('/api/v1/rra/taxpayers', taxpayersRouter);
   app.use('/api/v1/rra', rraRouter);
   app.use('/api/v1/rra', rraDataRouter);
