@@ -214,3 +214,21 @@ describe('demo business seed', () => {
     expect(await seedDemoBusiness(prisma, target, { now, reset: true })).toBe('seeded');
   });
 });
+
+describe('dashboard purchases (CMSR-63)', () => {
+  it('counts purchases net of returns and leaves out rejected RRA purchases', async () => {
+    const company = await createTestCompany('NET PURCHASES LTD');
+    const user = await createTestUser({ role: 'Manager', branchIds: [company.hq.id] });
+    const now = new Date();
+    const base = { companyId: company.company.id, branchId: company.hq.id, supplierName: 'Supplier', purchasedAt: now };
+    await prisma.purchase.create({ data: { ...base, purchaseNo: 'N1', totalAmount: '1000.00' } });
+    await prisma.purchase.create({ data: { ...base, purchaseNo: 'N2', totalAmount: '300.00', receiptTypeCd: 'R', status: 'REFUNDED' } });
+    await prisma.purchase.create({ data: { ...base, purchaseNo: 'N3', totalAmount: '500.00', status: 'CANCELLED' } });
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kigali' }).format(now);
+    const summary = await request(app).get(`/api/v1/dashboard/summary?from=${today}&to=${today}`).set(user.auth).set('x-branch-id', company.hq.id).expect(200);
+    expect(summary.body.kpis.purchases.amount).toBe('700.00');
+    expect(summary.body.performance.at(-1).purchases).toBe('700.00');
+    const refs = summary.body.recentTransactions.filter((row: { type: string }) => row.type === 'PURCHASE').map((row: { reference: string; amount: string }) => `${row.reference} ${row.amount}`).sort();
+    expect(refs).toEqual(['N1 1000.00', 'Return N2 -300.00']);
+  });
+});

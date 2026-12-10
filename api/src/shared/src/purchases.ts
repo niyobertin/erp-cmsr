@@ -80,3 +80,95 @@ export type IncomingPurchaseDetailDto = IncomingPurchaseRowDto & {
 export type IncomingPurchaseListDto = { data: IncomingPurchaseRowDto[]; page: number; pageSize: number; total: number };
 
 export type IncomingPurchaseSyncDto = { resultCd: string; message: string; received: number; duplicates: number; lastReqDt: string };
+
+/* ---------- Manual purchases and returns (CMSR-63) ---------- */
+
+const qty = z.coerce.number({ invalid_type_error: 'Enter a quantity' }).positive('Quantity must be more than 0').max(9_999_999_999);
+const price = z.coerce.number({ invalid_type_error: 'Enter a price' }).nonnegative('Price cannot be negative').max(99_999_999_999.99);
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2026-12-10');
+
+/** POST /purchases: a purchase from a supplier without EBM (registration type M). Prices are VAT-inclusive. */
+export const createPurchaseSchema = z
+  .object({
+    supplierId: z.string({ required_error: 'Choose the supplier' }).uuid('Choose the supplier'),
+    purchaseDate: isoDate,
+    paymentTypeCd: z.string().regex(/^\d{2}$/, 'Choose the payment method'),
+    supplierInvoiceNo: z.preprocess(blank, z.coerce.number().int().positive().optional()),
+    purchaseCode: z.preprocess(blank, z.string().trim().regex(/^[A-Za-z0-9]{1,6}$/, 'At most 6 letters or digits').optional()),
+    warehouseId: z.preprocess(blank, z.string().uuid().optional()),
+    remark: z.preprocess(blank, z.string().trim().max(400).optional()),
+    lines: z
+      .array(
+        z
+          .object({
+            itemId: z.string().uuid('Choose an item'),
+            qty,
+            unitPrice: price,
+            discountRate: z.coerce.number().min(0).max(100).default(0),
+            expiryDate: z.preprocess(blank, isoDate.optional()),
+          })
+          .strict(),
+      )
+      .min(1, 'Add at least one item')
+      .max(500),
+  })
+  .strict();
+export type CreatePurchaseInput = z.input<typeof createPurchaseSchema>;
+export type CreatePurchase = z.output<typeof createPurchaseSchema>;
+
+/** POST /purchases/:id/return: goods sent back to the supplier (rcptTyCd R, stock out 12). */
+export const purchaseReturnSchema = z
+  .object({
+    reason: z.string().trim().min(3, 'Give a reason (at least 3 characters)').max(400),
+    lines: z.array(z.object({ itemSeq: z.number().int().positive(), qty }).strict()).min(1, 'Return at least one line').max(500),
+  })
+  .strict();
+export type PurchaseReturnInput = z.input<typeof purchaseReturnSchema>;
+export type PurchaseReturn = z.output<typeof purchaseReturnSchema>;
+
+export const PURCHASE_KINDS = ['purchase', 'return'] as const;
+export const listPurchasesQuerySchema = z.object({
+  kind: z.preprocess(blank, z.enum(PURCHASE_KINDS).optional()),
+  q: z.preprocess(blank, z.string().trim().max(60).optional()),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+});
+export type ListPurchasesQuery = z.output<typeof listPurchasesQuerySchema>;
+
+export type PurchaseRowDto = {
+  id: string;
+  invcNo: number | null;
+  receiptTypeCd: 'P' | 'R';
+  registrationType: 'A' | 'M';
+  status: 'WAITING' | 'APPROVED' | 'CANCEL_REQUESTED' | 'CANCELLED' | 'REFUNDED';
+  supplierId: string | null;
+  supplierName: string;
+  spplrTin: string | null;
+  spplrInvcNo: number | null;
+  purchaseDate: string;
+  totalAmount: string;
+  totTaxAmt: string;
+  syncStatus: 'PENDING' | 'SENT' | 'FAILED';
+  syncError: string | null;
+  orgInvcNo: number;
+  originalPurchaseId: string | null;
+};
+
+export type PurchaseLineDto = {
+  itemSeq: number;
+  itemId: string | null;
+  itemCd: string | null;
+  itemName: string;
+  qty: string;
+  unitPrice: string;
+  discountRate: string;
+  taxTyCd: string;
+  taxableAmt: string;
+  taxAmt: string;
+  totalAmt: string;
+  /** Purchases only: quantity that can still be returned. */
+  returnableQty: string | null;
+};
+
+export type PurchaseDetailDto = PurchaseRowDto & { paymentTypeCd: string; purchaseCode: string | null; remark: string | null; lines: PurchaseLineDto[] };
+export type PurchaseListDto = { data: PurchaseRowDto[]; page: number; pageSize: number; total: number };

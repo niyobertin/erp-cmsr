@@ -52,10 +52,11 @@ async function totals(branchId: string, period: Range) {
     }),
     prisma.salesInvoice.aggregate({ where: signedSales(branchId, period), _sum: { totAmt: true } }),
     prisma.salesInvoiceLine.aggregate({ where: { invoice: signedSales(branchId, period) }, _sum: { costAmt: true } }),
-    prisma.purchase.aggregate({
-      where: { branchId, purchasedAt: { gte: period.start, lt: period.end } },
-      _sum: { totalAmount: true },
-    }),
+    // Purchases net of returns to suppliers (CMSR-63); rejected RRA purchases (CANCELLED) do not count.
+    prisma.$queryRaw<{ total: Prisma.Decimal | null }[]>`
+      SELECT SUM(CASE WHEN "receiptTypeCd" = 'R' THEN -"totalAmount" ELSE "totalAmount" END) AS total
+      FROM "Purchase"
+      WHERE "branchId" = ${branchId}::uuid AND status <> 'CANCELLED' AND "purchasedAt" >= ${period.start} AND "purchasedAt" < ${period.end}`,
     prisma.expense.aggregate({
       where: { branchId, spentAt: { gte: period.start, lt: period.end } },
       _sum: { amount: true },
@@ -65,7 +66,7 @@ async function totals(branchId: string, period: Range) {
   const cost = new Decimal(sales._sum.costAmount ?? 0).plus(signedCost._sum.costAmt ?? 0);
   return {
     sales: salesTotal,
-    purchases: new Decimal(purchases._sum.totalAmount ?? 0),
+    purchases: new Decimal(purchases[0]?.total?.toString() ?? 0),
     // Gross profit = sales minus the cost of the goods sold.
     grossProfit: salesTotal.minus(cost),
     expenses: new Decimal(expenses._sum.amount ?? 0),
@@ -89,9 +90,10 @@ async function dailyTotals(branchId: string, period: Range) {
       ) AS sales
       GROUP BY 1`,
     prisma.$queryRaw<DayTotal[]>`
-      SELECT to_char("purchasedAt" AT TIME ZONE 'Africa/Kigali', 'YYYY-MM-DD') AS day, SUM("totalAmount") AS total
+      SELECT to_char("purchasedAt" AT TIME ZONE 'Africa/Kigali', 'YYYY-MM-DD') AS day,
+             SUM(CASE WHEN "receiptTypeCd" = 'R' THEN -"totalAmount" ELSE "totalAmount" END) AS total
       FROM "Purchase"
-      WHERE "branchId" = ${branchId}::uuid AND "purchasedAt" >= ${period.start} AND "purchasedAt" < ${period.end}
+      WHERE "branchId" = ${branchId}::uuid AND status <> 'CANCELLED' AND "purchasedAt" >= ${period.start} AND "purchasedAt" < ${period.end}
       GROUP BY 1`,
   ]);
   const salesByDay = new Map(sales.map((row) => [row.day, row.total]));
@@ -155,7 +157,7 @@ async function recentTransactions(
       select: { id: true, invcNo: true, custName: true, totAmt: true, confirmedAt: true },
     }),
     prisma.purchase.findMany({
-      where: { branchId },
+      where: { branchId, status: { not: 'CANCELLED' } },
       orderBy: { purchasedAt: 'desc' },
       take: RECENT,
     }),
@@ -181,9 +183,9 @@ async function recentTransactions(
     ...purchases.map((p) => ({
       id: p.id,
       type: 'PURCHASE' as const,
-      reference: p.purchaseNo,
+      reference: p.receiptTypeCd === 'R' ? `Return ${p.purchaseNo}` : p.purchaseNo,
       description: p.supplierName,
-      amount: fmt(p.totalAmount),
+      amount: p.receiptTypeCd === 'R' ? fmt(new Decimal(p.totalAmount.toString()).negated()) : fmt(p.totalAmount),
       at: p.purchasedAt,
     })),
     ...expenses.map((e) => ({

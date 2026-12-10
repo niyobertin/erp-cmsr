@@ -368,54 +368,56 @@ enum PurchaseStatus {
 }
 
 model Purchase {
-  id               String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  companyId        String               @db.Uuid
-  branchId         String               @db.Uuid
-  purchaseNo       String               @db.VarChar(30)
-  supplierName     String
-  totalAmount      Decimal              @db.Decimal(18, 2)
-  purchasedAt      DateTime             @db.Timestamptz(6)
-  createdAt        DateTime             @default(now()) @db.Timestamptz(6)
-  deviceId         String?              @db.Uuid
-  warehouseId      String?              @db.Uuid
-  invcNo           Int?
-  orgInvcNo        Int                  @default(0)
-  registrationType String               @default("M") @db.Char(1) // regTyCd: A from RRA, M manual
-  purchaseTypeCd   String               @default("N") @db.Char(1) // pchsTyCd
-  receiptTypeCd    String               @default("P") @db.Char(1) // rcptTyCd: P purchase, R return
-  paymentTypeCd    String               @default("01") @db.VarChar(2)
-  status           PurchaseStatus       @default(APPROVED)
-  supplierId       String?              @db.Uuid
-  spplrTin         String?              @db.Char(9)
-  spplrBhfId       String?              @db.Char(2)
-  spplrInvcNo      Int?
-  spplrSdcId       String?              @db.VarChar(20)
-  purchaseCode     String?              @db.VarChar(6)
-  warehousedAt     DateTime?            @db.Timestamptz(6)
-  taxblAmtA        Decimal              @default(0) @db.Decimal(18, 2)
-  taxblAmtB        Decimal              @default(0) @db.Decimal(18, 2)
-  taxblAmtC        Decimal              @default(0) @db.Decimal(18, 2)
-  taxblAmtD        Decimal              @default(0) @db.Decimal(18, 2)
-  taxRtA           Decimal              @default(0) @db.Decimal(5, 2)
-  taxRtB           Decimal              @default(0) @db.Decimal(5, 2)
-  taxRtC           Decimal              @default(0) @db.Decimal(5, 2)
-  taxRtD           Decimal              @default(0) @db.Decimal(5, 2)
-  taxAmtA          Decimal              @default(0) @db.Decimal(18, 2)
-  taxAmtB          Decimal              @default(0) @db.Decimal(18, 2)
-  taxAmtC          Decimal              @default(0) @db.Decimal(18, 2)
-  taxAmtD          Decimal              @default(0) @db.Decimal(18, 2)
-  totTaxblAmt      Decimal              @default(0) @db.Decimal(18, 2)
-  totTaxAmt        Decimal              @default(0) @db.Decimal(18, 2)
-  remark           String?              @db.VarChar(400)
-  createdById      String?              @db.Uuid
-  syncStatus       SyncStatus           @default(PENDING)
-  syncError        String?              @db.VarChar(500)
-  lines            PurchaseLine[]
-  rraIncoming      RraIncomingPurchase?
+  id                 String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId          String               @db.Uuid
+  branchId           String               @db.Uuid
+  purchaseNo         String               @db.VarChar(30)
+  supplierName       String
+  totalAmount        Decimal              @db.Decimal(18, 2)
+  purchasedAt        DateTime             @db.Timestamptz(6)
+  createdAt          DateTime             @default(now()) @db.Timestamptz(6)
+  deviceId           String?              @db.Uuid
+  warehouseId        String?              @db.Uuid
+  invcNo             Int?
+  orgInvcNo          Int                  @default(0)
+  registrationType   String               @default("M") @db.Char(1) // regTyCd: A from RRA, M manual
+  purchaseTypeCd     String               @default("N") @db.Char(1) // pchsTyCd
+  receiptTypeCd      String               @default("P") @db.Char(1) // rcptTyCd: P purchase, R return
+  paymentTypeCd      String               @default("01") @db.VarChar(2)
+  status             PurchaseStatus       @default(APPROVED)
+  supplierId         String?              @db.Uuid
+  spplrTin           String?              @db.Char(9)
+  spplrBhfId         String?              @db.Char(2)
+  spplrInvcNo        Int?
+  spplrSdcId         String?              @db.VarChar(20)
+  purchaseCode       String?              @db.VarChar(6)
+  warehousedAt       DateTime?            @db.Timestamptz(6)
+  taxblAmtA          Decimal              @default(0) @db.Decimal(18, 2)
+  taxblAmtB          Decimal              @default(0) @db.Decimal(18, 2)
+  taxblAmtC          Decimal              @default(0) @db.Decimal(18, 2)
+  taxblAmtD          Decimal              @default(0) @db.Decimal(18, 2)
+  taxRtA             Decimal              @default(0) @db.Decimal(5, 2)
+  taxRtB             Decimal              @default(0) @db.Decimal(5, 2)
+  taxRtC             Decimal              @default(0) @db.Decimal(5, 2)
+  taxRtD             Decimal              @default(0) @db.Decimal(5, 2)
+  taxAmtA            Decimal              @default(0) @db.Decimal(18, 2)
+  taxAmtB            Decimal              @default(0) @db.Decimal(18, 2)
+  taxAmtC            Decimal              @default(0) @db.Decimal(18, 2)
+  taxAmtD            Decimal              @default(0) @db.Decimal(18, 2)
+  totTaxblAmt        Decimal              @default(0) @db.Decimal(18, 2)
+  totTaxAmt          Decimal              @default(0) @db.Decimal(18, 2)
+  remark             String?              @db.VarChar(400)
+  createdById        String?              @db.Uuid
+  syncStatus         SyncStatus           @default(PENDING)
+  syncError          String?              @db.VarChar(500)
+  originalPurchaseId String?              @db.Uuid // a return (rcptTyCd R) points at the purchase it returns
+  lines              PurchaseLine[]
+  rraIncoming        RraIncomingPurchase?
 
   @@unique([branchId, purchaseNo])
   @@unique([deviceId, invcNo])
   @@index([branchId, purchasedAt])
+  @@index([originalPurchaseId])
 }
 
 model PurchaseLine {

@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import type { AcceptIncomingPurchase, ListIncomingPurchasesQuery, RejectIncomingPurchase } from '@cmsr/shared';
+import type { AcceptIncomingPurchase, CreatePurchase, ListIncomingPurchasesQuery, ListPurchasesQuery, PurchaseReturn, RejectIncomingPurchase } from '@cmsr/shared';
 import { AppError } from '../../lib/errors.js';
 import { prisma } from '../../lib/prisma.js';
 import { requireCompany, tenantContext } from '../../lib/tenant.js';
@@ -7,6 +7,7 @@ import { VsdcUnavailableError } from '../../lib/vsdc/client.js';
 import { clientFor } from '../rra/rra.service.js';
 import { findSyncDevice } from '../rra/rra.sync.js';
 import * as service from './incoming.service.js';
+import * as manual from './manual.service.js';
 
 const context = (req: Request): service.PurchaseContext => ({
   userId: req.user!.id,
@@ -44,4 +45,20 @@ export async function acceptIncoming(req: Request, res: Response) {
 
 export async function rejectIncoming(req: Request, res: Response) {
   res.json(await service.rejectIncoming(String(req.params.id), req.body as RejectIncomingPurchase, context(req)));
+}
+
+export async function listPurchases(req: Request, res: Response) {
+  res.json(await manual.listPurchases(req.query as unknown as ListPurchasesQuery, context(req)));
+}
+
+export async function getPurchase(req: Request, res: Response) {
+  res.json(await manual.getPurchase(String(req.params.id), context(req)));
+}
+
+export async function createPurchase(req: Request, res: Response) {
+  res.status(201).json(await manual.createPurchase(req.body as CreatePurchase, context(req)));
+}
+
+export async function createReturn(req: Request, res: Response) {
+  res.status(201).json(await manual.createPurchaseReturn(String(req.params.id), req.body as PurchaseReturn, context(req)));
 }

@@ -1,3 +1,4 @@
+import type { CreatePurchaseInput, PurchaseDetailDto, PurchaseListDto, PurchaseReturnInput } from '@cmsr/shared';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AcceptIncomingPurchaseInput,
@@ -52,6 +53,44 @@ export function useRejectIncoming(id: string) {
   const invalidate = useInvalidate();
   return useMutation({
     mutationFn: (reason: string) => api.post<IncomingPurchaseDetailDto>(`/api/v1/purchases/incoming/${id}/reject`, { reason }),
+    onSuccess: invalidate,
+  });
+}
+
+/* ---------- Manual purchases and returns (CMSR-63) ---------- */
+
+export function usePurchases(kind: '' | 'purchase' | 'return', q: string, page: number) {
+  const branch = useBranch();
+  return useQuery({
+    queryKey: ['purchases', branch, 'list', kind, q, page],
+    queryFn: () => api.get<PurchaseListDto>(`/api/v1/purchases?kind=${kind}&q=${encodeURIComponent(q)}&page=${page}&pageSize=25`),
+    placeholderData: keepPreviousData,
+    enabled: branch !== '',
+  });
+}
+
+export function usePurchase(id: string | null) {
+  const branch = useBranch();
+  return useQuery({
+    queryKey: ['purchases', branch, 'detail', id],
+    queryFn: () => api.get<PurchaseDetailDto>(`/api/v1/purchases/${id}`),
+    enabled: branch !== '' && Boolean(id),
+  });
+}
+
+/** The Idempotency-Key is made once per opened form, so a double submit books the purchase once. */
+export function useCreatePurchase(idempotencyKey: string) {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (input: CreatePurchaseInput) => api.postWithHeaders<PurchaseDetailDto>('/api/v1/purchases', input, { 'Idempotency-Key': idempotencyKey }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useReturnPurchase(id: string, idempotencyKey: string) {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (input: PurchaseReturnInput) => api.postWithHeaders<PurchaseDetailDto>(`/api/v1/purchases/${id}/return`, input, { 'Idempotency-Key': idempotencyKey }),
     onSuccess: invalidate,
   });
 }

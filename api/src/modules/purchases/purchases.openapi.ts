@@ -110,3 +110,111 @@ documentRoute({
   body: z.object({ reason: z.string() }),
   responses: { 200: { description: 'Rejected', schema: detailSchema }, 409: { description: 'INCOMING_PURCHASE_DECIDED' } },
 });
+
+const purchaseRow = z.object({
+  id: z.string().uuid(),
+  invcNo: z.number().int().nullable(),
+  receiptTypeCd: z.enum(['P', 'R']),
+  registrationType: z.enum(['A', 'M']),
+  status: z.enum(['WAITING', 'APPROVED', 'CANCEL_REQUESTED', 'CANCELLED', 'REFUNDED']),
+  supplierId: z.string().uuid().nullable(),
+  supplierName: z.string(),
+  spplrTin: z.string().nullable(),
+  spplrInvcNo: z.number().int().nullable(),
+  purchaseDate: z.string().openapi({ example: '2026-12-10' }),
+  totalAmount: money('35000.00'),
+  totTaxAmt: money('5338.98'),
+  syncStatus: z.enum(['PENDING', 'SENT', 'FAILED']),
+  syncError: z.string().nullable(),
+  orgInvcNo: z.number().int(),
+  originalPurchaseId: z.string().uuid().nullable(),
+});
+const purchaseRowSchema = registry.register('Purchase', purchaseRow);
+const purchaseDetailSchema = registry.register(
+  'PurchaseDetail',
+  purchaseRow.extend({
+    paymentTypeCd: z.string(),
+    purchaseCode: z.string().nullable(),
+    remark: z.string().nullable(),
+    lines: z.array(
+      z.object({
+        itemSeq: z.number().int(),
+        itemId: z.string().uuid().nullable(),
+        itemCd: z.string().nullable(),
+        itemName: z.string(),
+        qty: z.string(),
+        unitPrice: money('3500.00'),
+        discountRate: z.string(),
+        taxTyCd: z.string(),
+        taxableAmt: money('35000.00'),
+        taxAmt: money('5338.98'),
+        totalAmt: money('35000.00'),
+        returnableQty: z.string().nullable(),
+      }),
+    ),
+  }),
+);
+
+documentRoute({
+  method: 'get',
+  path: '/api/v1/purchases',
+  tag: 'Purchases',
+  summary: 'Purchases and purchase returns of the active branch',
+  description: 'Every numbered purchase document: manual and RRA purchases (rcptTyCd P) and returns (R), newest first.',
+  access: PURCHASE_READ_PERMISSIONS,
+  branchScoped: true,
+  query: z.object({ kind: z.enum(['purchase', 'return']).optional(), q: z.string().optional(), page: z.number().optional(), pageSize: z.number().optional() }),
+  responses: { 200: { description: 'Page of purchases', schema: z.object({ data: z.array(purchaseRowSchema), page: z.number(), pageSize: z.number(), total: z.number() }) } },
+});
+documentRoute({
+  method: 'post',
+  path: '/api/v1/purchases',
+  tag: 'Purchases',
+  summary: 'Record a manual purchase (supplier without EBM)',
+  description:
+    'Send an Idempotency-Key header. regTyCd M. VAT-inclusive prices are taxed with each item\'s tax type by the tax engine. Creates the APPROVED purchase with the next purchase number, queues savePurchases, then posts stock in 02 at the cost excluding VAT (moving the weighted average) and queues saveStockItems + saveStockMaster.',
+  access: manage,
+  branchScoped: true,
+  body: z.object({
+    supplierId: z.string().uuid(),
+    purchaseDate: z.string(),
+    paymentTypeCd: z.string(),
+    supplierInvoiceNo: z.number().int().optional(),
+    purchaseCode: z.string().optional(),
+    warehouseId: z.string().uuid().optional(),
+    remark: z.string().optional(),
+    lines: z.array(z.object({ itemId: z.string().uuid(), qty: z.number(), unitPrice: z.number(), discountRate: z.number().optional(), expiryDate: z.string().optional() })),
+  }),
+  responses: {
+    201: { description: 'Purchase recorded', schema: purchaseDetailSchema },
+    404: { description: 'SUPPLIER_NOT_FOUND or ITEM_NOT_FOUND' },
+    422: { description: 'SUPPLIER_INACTIVE, ITEM_INACTIVE, PURCHASE_DATE_FUTURE, TAX_RATE_MISSING' },
+    423: { description: 'DEVICE_NOT_INITIALIZED' },
+  },
+});
+documentRoute({
+  method: 'get',
+  path: '/api/v1/purchases/:id',
+  tag: 'Purchases',
+  summary: 'One purchase or return with its lines (and what can still be returned)',
+  access: PURCHASE_READ_PERMISSIONS,
+  branchScoped: true,
+  params,
+  responses: { 200: { description: 'Purchase', schema: purchaseDetailSchema }, 404: { description: 'PURCHASE_NOT_FOUND' } },
+});
+documentRoute({
+  method: 'post',
+  path: '/api/v1/purchases/:id/return',
+  tag: 'Purchases',
+  summary: 'Return goods of a purchase to the supplier',
+  description:
+    'Send an Idempotency-Key header. A return document (rcptTyCd R, pchsSttsCd 05, orgInvcNo = the purchase number) with its own purchase number; stock out 12 at the current average. A line can never be returned beyond what was purchased minus earlier returns.',
+  access: manage,
+  branchScoped: true,
+  params,
+  body: z.object({ reason: z.string(), lines: z.array(z.object({ itemSeq: z.number().int(), qty: z.number() })) }),
+  responses: {
+    201: { description: 'Return recorded', schema: purchaseDetailSchema },
+    422: { description: 'RETURN_EXCEEDS_PURCHASED, PURCHASE_NOT_RETURNABLE, RETURN_LINE_INVALID, INSUFFICIENT_STOCK' },
+  },
+});
