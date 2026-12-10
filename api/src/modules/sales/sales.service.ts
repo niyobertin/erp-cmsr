@@ -1387,6 +1387,8 @@ async function refundSaleWithType(
       include: { lines: true, payments: true },
     });
     if (!original) throw new AppError(404, 'INVOICE_NOT_FOUND', 'Invoice not found');
+    // One refund of an invoice at a time: the quantities already refunded below are read under this lock.
+    await tx.$queryRaw`SELECT "id" FROM "SalesInvoice" WHERE "id" = ${original.id}::uuid FOR UPDATE`;
 
     if (original.salesType !== salesType || original.receiptType !== 'SALE') {
       throw new AppError(
@@ -1436,29 +1438,28 @@ async function refundSaleWithType(
       });
     }
 
-    const priorTrainingRefundQty = new Map<string, Decimal>();
-    if (salesType === 'TRAINING') {
-      const priorRefundLines = await tx.salesInvoiceLine.findMany({
-        where: {
-          invoice: {
-            is: {
-              originalInvoiceId: original.id,
-              salesType: 'TRAINING',
-              receiptType: 'REFUND',
-              status: { in: ['APPROVED', 'PENDING_SIGNATURE'] },
-            },
+    // Already refunded = refunds of this invoice that are signed or waiting for their signature; a FAILED
+    // refund releases its quantity. Counted from the refund documents, so concurrent refunds (serialised by
+    // the lock above) and retries always see each other.
+    const priorRefundQty = new Map<string, Decimal>();
+    const priorRefundLines = await tx.salesInvoiceLine.findMany({
+      where: {
+        invoice: {
+          is: {
+            originalInvoiceId: original.id,
+            salesType,
+            receiptType: 'REFUND',
+            status: { in: ['APPROVED', 'PENDING_SIGNATURE'] },
           },
         },
-        select: { itemId: true, qty: true },
-      });
-      for (const priorLine of priorRefundLines) {
-        priorTrainingRefundQty.set(
-          priorLine.itemId,
-          (priorTrainingRefundQty.get(priorLine.itemId) ?? new Decimal(0)).plus(
-            priorLine.qty.toString(),
-          ),
-        );
-      }
+      },
+      select: { itemId: true, qty: true },
+    });
+    for (const priorLine of priorRefundLines) {
+      priorRefundQty.set(
+        priorLine.itemId,
+        (priorRefundQty.get(priorLine.itemId) ?? new Decimal(0)).plus(priorLine.qty.toString()),
+      );
     }
 
     const rates = {
@@ -1480,10 +1481,7 @@ async function refundSaleWithType(
         );
       }
       const sold = new Decimal(originalLine.qty.toString());
-      const alreadyRefunded =
-        salesType === 'TRAINING'
-          ? (priorTrainingRefundQty.get(originalLine.itemId) ?? new Decimal(0))
-          : new Decimal(originalLine.refundedQty?.toString() ?? '0');
+      const alreadyRefunded = priorRefundQty.get(originalLine.itemId) ?? new Decimal(0);
       const available = sold.minus(alreadyRefunded);
       const qty = new Decimal(line.qty);
       if (qty.greaterThan(available)) {
@@ -1742,17 +1740,23 @@ async function completeSignedInvoiceNR(
         include: { lines: true, payments: true, signature: true },
       });
 
-      if (invoice.salesType === 'NORMAL') {
-        // Normal refunds retain the existing quantity tracking; training originals stay immutable.
-        for (const line of pending.lines) {
-          const nrLine = invoice.lines.find((l) => l.itemId === line.itemId);
-          if (nrLine) {
-            const newRefunded = new Decimal(line.refundedQty ?? '0').plus(nrLine.qty);
-            await tx.salesInvoiceLine.update({
-              where: { id: line.id },
-              data: { refundedQty: newRefunded.toString() },
-            });
-          }
+      if (invoice.salesType === 'NORMAL' && invoice.originalInvoiceId) {
+        // Record the refunded quantity on the ORIGINAL sale's lines (the only field of an approved line
+        // that may change); training originals stay untouched.
+        const originalLines = await tx.salesInvoiceLine.findMany({
+          where: { invoiceId: invoice.originalInvoiceId },
+        });
+        for (const nrLine of invoice.lines) {
+          const line = originalLines.find((candidate) => candidate.itemId === nrLine.itemId);
+          if (!line) continue;
+          await tx.salesInvoiceLine.update({
+            where: { id: line.id },
+            data: {
+              refundedQty: new Decimal(line.refundedQty?.toString() ?? '0')
+                .plus(nrLine.qty.toString())
+                .toFixed(3),
+            },
+          });
         }
       }
 
