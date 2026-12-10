@@ -10,3 +10,9 @@ apps/api/src/generated/
 .dev-mail/
 test-results/
 playwright-report/
+*.tsbuildinfo
+# TypeScript sources only: compiled .js/.d.ts next to .ts files shadow them in Vite and Vitest.
+backoffice/src/**/*.js
+backoffice/src/**/*.js.map
+backoffice/src/**/*.d.ts
+!backoffice/src/vite-env.d.ts
