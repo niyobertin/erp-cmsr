@@ -1,12 +1,14 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Decimal, type DashboardSummaryDto } from '@cmsr/shared';
 import { api } from '../../lib/api.js';
 
 /** Dashboard figures for the active branch (the API scopes them with x-branch-id). */
-export function useDashboardSummary(branchId: string | null, enabled: boolean) {
+export function useDashboardSummary(branchId: string | null, enabled: boolean, range: { from: string; to: string }) {
   return useQuery({
-    queryKey: ['dashboard', 'summary', branchId],
-    queryFn: () => api.get<DashboardSummaryDto>('/api/v1/dashboard/summary'),
+    queryKey: ['dashboard', 'summary', branchId, range.from, range.to],
+    queryFn: () =>
+      api.get<DashboardSummaryDto>(`/api/v1/dashboard/summary?from=${encodeURIComponent(range.from)}&to=${encodeURIComponent(range.to)}`),
+    placeholderData: keepPreviousData,
     enabled: enabled && Boolean(branchId),
     refetchInterval: 60_000,
   });

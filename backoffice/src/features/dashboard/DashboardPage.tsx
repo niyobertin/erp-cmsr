@@ -5,8 +5,6 @@ import {
   ArrowRight,
   ArrowUp,
   Boxes,
-  CalendarDays,
-  ChevronDown,
   CircleAlert,
   CirclePlus,
   FileText,
@@ -22,7 +20,7 @@ import {
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
   PERMISSIONS,
@@ -31,12 +29,15 @@ import {
   type DashboardSummaryDto,
 } from '@cmsr/shared';
 import { usePermission } from '@cmsr/shared/react';
-import { Badge, Card, ErrorState, LoadingState } from '../../components/ui/Card.js';
+import { Card, ErrorState, LoadingState } from '../../components/ui/Card.js';
 import { useToast } from '../../components/ui/feedback.js';
 import { en } from '../../i18n/en.js';
 import { useAuth } from '../auth/useAuth.js';
 import { hasNoWorkingBranch, needsSetup } from '../setup/needsSetup.js';
 import { PerformanceChart } from './PerformanceChart.js';
+import { PeriodFilter } from './PeriodFilter.js';
+import { QuickActionsMenu, type QuickAction } from './QuickActionsMenu.js';
+import { rangeFor, type DashboardPeriod, type DateRange } from './period.js';
 import { bucketPerformance, formatRwf, useDashboardSummary } from './useDashboard.js';
 
 const t = en.home;
@@ -48,20 +49,6 @@ const tileTone: Record<Tone, string> = {
   blue: 'bg-brand-50 text-brand-600',
   violet: 'bg-violet-50 text-violet-600',
   orange: 'bg-orange-50 text-orange-500',
-};
-
-const actionTone: Record<Tone, string> = {
-  green: 'bg-emerald-50/70 text-emerald-700 hover:bg-emerald-50 focus-visible:ring-emerald-300',
-  blue: 'bg-brand-50/70 text-slate-800 hover:bg-brand-50 focus-visible:ring-brand-300',
-  violet: 'bg-violet-50/70 text-slate-800 hover:bg-violet-50 focus-visible:ring-violet-300',
-  orange: 'bg-orange-50/70 text-slate-800 hover:bg-orange-50 focus-visible:ring-orange-300',
-};
-
-const actionIcon: Record<Tone, string> = {
-  green: 'text-emerald-600',
-  blue: 'text-brand-600',
-  violet: 'text-violet-600',
-  orange: 'text-orange-500',
 };
 
 const SALES_COLOR = '#2563eb';
@@ -124,43 +111,20 @@ export function DashboardPage() {
   const { user, activeBranchId } = useAuth();
   const toast = useToast();
   const canView = usePermission([PERMISSIONS.REPORTS_ALL, PERMISSIONS.AUDIT_VIEW]);
-  const summary = useDashboardSummary(activeBranchId, canView && !hasNoWorkingBranch(user));
+  const [period, setPeriod] = useState<DashboardPeriod>('month');
+  const [range, setRange] = useState<DateRange>(() => rangeFor('month')!);
+  const showFigures = canView && !hasNoWorkingBranch(user);
+  const summary = useDashboardSummary(activeBranchId, showFigures, range);
   const hour = kigaliDateParts().hour;
 
-  const actions: { label: string; tone: Tone; icon: LucideIcon }[] = [
-    { label: t.actions.newSale, tone: 'green', icon: ShoppingCart },
-    { label: t.actions.stockIn, tone: 'blue', icon: Package },
-    { label: t.actions.expense, tone: 'violet', icon: Receipt },
-    { label: t.actions.customerPayment, tone: 'green', icon: Users },
-    { label: t.actions.supplierPayment, tone: 'blue', icon: Truck },
-    { label: t.actions.addProduct, tone: 'orange', icon: CirclePlus },
+  const actions: QuickAction[] = [
+    { label: t.actions.newSale, icon: ShoppingCart, iconClass: 'text-emerald-600', to: '/sales/pos' },
+    { label: t.actions.stockIn, icon: Package, iconClass: 'text-brand-600', to: '/inventory/adjustments' },
+    { label: t.actions.expense, icon: Receipt, iconClass: 'text-violet-600' },
+    { label: t.actions.customerPayment, icon: Users, iconClass: 'text-emerald-600' },
+    { label: t.actions.supplierPayment, icon: Truck, iconClass: 'text-brand-600' },
+    { label: t.actions.addProduct, icon: CirclePlus, iconClass: 'text-orange-500', to: '/catalogue/items' },
   ];
-
-  const period = summary.data?.period;
-  const quickActions = (
-    <Card className="p-5">
-      <CardTitle title={t.quickActions} aside={<Badge tone="slate">{en.nav.soon}</Badge>} />
-      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {actions.map(({ label, tone, icon: Icon }) => (
-          <button
-            key={label}
-            type="button"
-            onClick={() => toast.info(t.actionSoon(label))}
-            title={t.actionSoon(label)}
-            className={clsx(
-              'flex min-h-[88px] flex-col items-center justify-center gap-2 rounded-xl px-2 py-3 text-center text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2',
-              actionTone[tone],
-            )}
-          >
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-white/70">
-              <Icon className={clsx('h-5 w-5', actionIcon[tone])} aria-hidden />
-            </span>
-            {label}
-          </button>
-        ))}
-      </div>
-    </Card>
-  );
 
   let content: ReactNode;
   if (hasNoWorkingBranch(user)) content = null;
@@ -170,7 +134,12 @@ export function DashboardPage() {
   else if (summary.isLoading) content = <LoadingState />;
   else if (summary.isError || !summary.data)
     content = <ErrorState message={t.loadError} onRetry={() => void summary.refetch()} />;
-  else content = <DashboardFigures data={summary.data} quickActions={quickActions} />;
+  else
+    content = (
+      <div className={clsx('transition-opacity', summary.isPlaceholderData && 'opacity-60')} aria-busy={summary.isFetching}>
+        <DashboardFigures data={summary.data} />
+      </div>
+    );
 
   return (
     <div className="space-y-5">
@@ -182,22 +151,19 @@ export function DashboardPage() {
           </h1>
           <p className="mt-0.5 text-lg text-slate-600">{t.subtitle}</p>
         </div>
-        {period && (
-          <button
-            type="button"
-            onClick={() => toast.info(t.periodSoon)}
-            className="flex items-center gap-3 rounded-xl border border-slate-200/80 bg-white px-4 py-2.5 text-left shadow-card transition hover:border-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
-          >
-            <CalendarDays className="h-5 w-5 text-slate-600" aria-hidden />
-            <span>
-              <span className="block text-sm font-semibold text-slate-900">{t.thisMonth}</span>
-              <span className="block text-xs text-slate-500">
-                {`${dayLabel(period.from)} – ${dayLabel(period.to)}, ${period.to.slice(0, 4)}`}
-              </span>
-            </span>
-            <ChevronDown className="ml-2 h-4 w-4 text-slate-500" aria-hidden />
-          </button>
-        )}
+        <div className="flex flex-wrap items-start justify-end gap-3">
+          {showFigures && activeBranchId && (
+            <PeriodFilter
+              period={period}
+              range={range}
+              onChange={(nextPeriod, nextRange) => {
+                setPeriod(nextPeriod);
+                setRange(nextRange);
+              }}
+            />
+          )}
+          <QuickActionsMenu actions={actions} onUnavailable={(label) => toast.info(t.actionSoon(label))} />
+        </div>
       </div>
 
       {hasNoWorkingBranch(user) && (
@@ -223,7 +189,6 @@ export function DashboardPage() {
       )}
 
       {content}
-      {!summary.data && quickActions}
     </div>
   );
 }
@@ -269,7 +234,7 @@ function KpiCard({
             <Arrow className="h-4 w-4" aria-hidden />
             {`${up ? '+' : ''}${kpi.changePct}%`}
             {vsLabel && (
-              <span className="truncate font-normal text-slate-600">{t.vsLastMonth}</span>
+              <span className="truncate font-normal text-slate-600">{t.vsPrevious}</span>
             )}
           </p>
         )}
@@ -278,13 +243,7 @@ function KpiCard({
   );
 }
 
-function DashboardFigures({
-  data,
-  quickActions,
-}: {
-  data: DashboardSummaryDto;
-  quickActions: ReactNode;
-}) {
+function DashboardFigures({ data }: { data: DashboardSummaryDto }) {
   const toast = useToast();
   const days = data.performance;
   const points = bucketPerformance(days);
@@ -343,9 +302,9 @@ function DashboardFigures({
         />
       </div>
 
-      {/* Performance chart + quick actions */}
-      <div className="grid gap-4 xl:grid-cols-3">
-        <Card className="p-5 xl:col-span-2">
+      {/* Performance chart (quick actions live in the header menu) */}
+      <div>
+        <Card className="p-5">
           <CardTitle
             title={t.performance}
             aside={
@@ -383,7 +342,6 @@ function DashboardFigures({
             />
           </div>
         </Card>
-        {quickActions}
       </div>
 
       {/* Cash, inventory, recent transactions */}
