@@ -20,6 +20,7 @@ import { JournalPage } from './features/journal/JournalPage.js';
 import { PosPage, TrainingPosPage } from './features/pos/PosPage.js';
 import { InvoicesPage } from './features/sales/InvoicesPage.js';
 import { TrainingDocumentsPage } from './features/sales/TrainingDocumentsPage.js';
+import { ProformasPage } from './features/sales/ProformasPage.js';
 import { AdjustmentsPage } from './features/inventory/AdjustmentsPage.js';
 import { ProcessingPage } from './features/inventory/ProcessingPage.js';
 import { StockBalancesPage } from './features/inventory/StockBalancesPage.js';
@@ -81,6 +82,7 @@ export function App() {
         <Route path="reports/journal" element={<JournalPage />} />
         <Route path="sales/new" element={<Navigate to="/sales/pos" replace />} />
         <Route path="sales/invoices" element={<InvoicesPage />} />
+        <Route path="sales/proformas" element={<ProformasPage />} />
         <Route path="catalogue/items" element={<ItemsPage />} />
         <Route path="catalogue/categories" element={<CategoriesPage />} />
         <Route path="inventory/balances" element={<StockBalancesPage />} />

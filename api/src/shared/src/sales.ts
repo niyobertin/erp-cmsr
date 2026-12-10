@@ -273,6 +273,47 @@ export const createSaleSchema = saleClientSchema
 export type CreateSaleInput = z.input<typeof createSaleSchema>;
 export type CreateSale = z.output<typeof createSaleSchema>;
 
+const calendarDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date in YYYY-MM-DD format')
+  .refine((value) => {
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  }, 'Enter a valid calendar date');
+
+/** POST /proformas: a sale cart with a validity date, but without payment collection. */
+export const createProformaSchema = createSaleSchema
+  .omit({ payments: true })
+  .extend({ validUntil: calendarDateSchema })
+  .strict();
+export type CreateProforma = z.output<typeof createProformaSchema>;
+
+export const proformaStatuses = ['OPEN', 'CONVERTED', 'EXPIRED'] as const;
+export type ProformaStatus = (typeof proformaStatuses)[number];
+
+export const listProformasQuerySchema = z.object({
+  status: z.preprocess(blankToUndefined, z.enum(proformaStatuses).optional()),
+  q: z.preprocess(blankToUndefined, z.string().trim().max(60).optional()),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+});
+export type ListProformasQuery = z.output<typeof listProformasQuerySchema>;
+
+export const emailProformaSchema = z
+  .object({ to: z.string().trim().email().max(254) })
+  .strict();
+export type EmailProformaInput = z.output<typeof emailProformaSchema>;
+
+export const convertProformaSchema = z
+  .object({ payments: z.array(salePaymentSchema).min(1).max(10) })
+  .strict();
+export type ConvertProformaInput = z.output<typeof convertProformaSchema>;
+
+export const convertProformaQuerySchema = z.object({
+  confirmPriceChanges: z.preprocess((value) => value === 'true', z.boolean().default(false)),
+});
+export type ConvertProformaQuery = z.output<typeof convertProformaQuerySchema>;
+
 export type SaleLineDto = {
   itemSeq: number;
   itemId: string;
@@ -427,6 +468,35 @@ export type SalesInvoiceListDto = {
   page: number;
   pageSize: number;
   total: number;
+};
+
+export type ProformaListRowDto = SalesInvoiceDto & {
+  validUntil: string;
+  proformaStatus: ProformaStatus;
+  convertedInvoiceId: string | null;
+};
+export type ProformaDetailDto = SalesInvoiceDetailDto & {
+  validUntil: string;
+  proformaStatus: ProformaStatus;
+  convertedInvoiceId: string | null;
+};
+export type CreatedProformaDto = Omit<CreatedSaleDto, 'invoice'> & {
+  invoice: ProformaDetailDto;
+};
+export type ProformaListDto = {
+  data: ProformaListRowDto[];
+  page: number;
+  pageSize: number;
+  total: number;
+};
+export type ProformaPriceChangeDto = {
+  itemId: string;
+  itemName: string;
+  quantity: string;
+  previousUnitPrice: string;
+  currentUnitPrice: string;
+  previousTotal: string;
+  currentTotal: string;
 };
 
 /** Input for POST /sales/invoices/:id/refund and /training/sales/invoices/:id/refund. */

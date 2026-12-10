@@ -189,6 +189,7 @@ model Company {
   suppliers     Supplier[]
   printers      Printer[]
   salesInvoices SalesInvoice[]
+  proformas     ProformaMeta[]
 }
 
 // A sales point linked to a Company. bhfId is 2 digits, unique per company; the HQ branch is "00".
@@ -220,6 +221,7 @@ model Branch {
   devices       Device[]
   warehouses    Warehouse[]
   printers      Printer[]
+  proformas     ProformaMeta[]
 
   @@unique([companyId, bhfId])
   @@index([companyId])
@@ -971,11 +973,36 @@ model SalesInvoice {
   lines              SalesInvoiceLine[]
   payments           InvoicePayment[]
   signature          InvoiceSignature?
+  proformaMeta       ProformaMeta?      @relation("ProformaOriginal")
+  convertedProforma  ProformaMeta?      @relation("ProformaConversion")
 
   @@unique([branchId, invcNo])
   @@index([companyId, branchId, createdAt])
   @@index([branchId, status, salesDate])
   @@index([customerId])
+}
+
+enum ProformaStatus {
+  OPEN
+  CONVERTED
+  EXPIRED
+}
+
+model ProformaMeta {
+  invoiceId          String         @id @db.Uuid
+  companyId          String         @db.Uuid
+  branchId           String         @db.Uuid
+  validUntil         DateTime       @db.Date
+  status             ProformaStatus @default(OPEN)
+  convertedInvoiceId String?        @unique @db.Uuid
+  createdAt          DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime       @default(now()) @updatedAt @db.Timestamptz(6)
+  invoice            SalesInvoice   @relation("ProformaOriginal", fields: [invoiceId], references: [id])
+  convertedInvoice   SalesInvoice?  @relation("ProformaConversion", fields: [convertedInvoiceId], references: [id])
+  company            Company        @relation(fields: [companyId], references: [id])
+  branch             Branch         @relation(fields: [branchId], references: [id])
+
+  @@index([companyId, branchId, status, validUntil])
 }
 
 model SalesInvoiceLine {

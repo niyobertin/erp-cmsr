@@ -1,6 +1,11 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type {
   CreatedSaleDto,
+  CreatedProformaDto,
+  CreateProforma,
+  ConvertProformaInput,
+  ProformaDetailDto,
+  ProformaListDto,
   InvoiceCopyDto,
   SalesInvoiceDetailDto,
   SalesInvoiceListDto,
@@ -58,3 +63,41 @@ export const createInvoiceCopy = (id: string, idempotencyKey: string) =>
     {},
     { 'Idempotency-Key': idempotencyKey },
   );
+
+export type ProformaFilter = { q?: string; status?: string; page?: number; pageSize?: number };
+
+export const useProformas = (filter: ProformaFilter) =>
+  useQuery({
+    queryKey: ['proformas', filter],
+    queryFn: () => api.get<ProformaListDto>(`/api/v1/proformas?${qs(filter)}`),
+    placeholderData: keepPreviousData,
+  });
+
+export const useProforma = (id: string | null) =>
+  useQuery({
+    queryKey: ['proformas', 'detail', id],
+    queryFn: () => api.get<ProformaDetailDto>(`/api/v1/proformas/${id}`),
+    enabled: Boolean(id),
+  });
+
+export const createProforma = (input: CreateProforma, idempotencyKey: string) =>
+  api.postWithHeaders<CreatedProformaDto>(
+    '/api/v1/proformas',
+    input,
+    { 'Idempotency-Key': idempotencyKey },
+  );
+
+export const convertProforma = (
+  id: string,
+  input: ConvertProformaInput,
+  confirmPriceChanges: boolean,
+  idempotencyKey: string,
+) =>
+  api.postWithHeaders<CreatedSaleDto>(
+    `/api/v1/proformas/${id}/convert?confirmPriceChanges=${confirmPriceChanges}`,
+    input,
+    { 'Idempotency-Key': idempotencyKey },
+  );
+
+export const emailProforma = (id: string, to: string) =>
+  api.post<{ sent: true }>(`/api/v1/proformas/${id}/email`, { to });

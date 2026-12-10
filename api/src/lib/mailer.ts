@@ -4,7 +4,13 @@ import nodemailer, { type Transporter } from 'nodemailer';
 import { config } from './config.js';
 import { logger } from './logger.js';
 
-export type MailMessage = { to: string; subject: string; text: string; html: string };
+export type MailMessage = {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+  attachments?: { filename: string; content: Buffer; contentType: string }[];
+};
 
 /** Emails "sent" while NODE_ENV=test, so tests can read the codes. */
 export const testOutbox: MailMessage[] = [];

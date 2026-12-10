@@ -20,6 +20,7 @@ import {
   toVsdcDate,
   toVsdcDateTime,
   type CreateSale,
+  type CreateProforma,
   type CreatedSaleDto,
   type InvoiceApprovedEvent,
   type NormalizedSaleClient,
@@ -107,9 +108,16 @@ type PricedCart = {
 };
 
 /** Quote a sale without saving, printing or calling the VSDC. */
-export async function quote(input: CreateSale, ctx: SaleContext): Promise<SaleQuoteDto> {
+export async function quote(
+  input: CreateSale,
+  ctx: SaleContext,
+  options: { requirePayment?: boolean } = {},
+): Promise<SaleQuoteDto> {
   return prisma.$transaction(async (tx) => {
-    const cart = await priceCart(tx, input, ctx, { lock: false, requirePayment: true });
+    const cart = await priceCart(tx, input, ctx, {
+      lock: false,
+      requirePayment: options.requirePayment ?? true,
+    });
     return {
       lines: cart.lines.map((line, index) => ({
         itemSeq: index + 1,
@@ -255,12 +263,12 @@ async function priceCart(
   const cashPaid = input.payments
     .filter((payment) => payment.methodCd === '01')
     .reduce((sum, payment) => sum.plus(payment.amount), new Decimal(0));
-  if (excess.isNegative())
+  if (options.requirePayment && excess.isNegative())
     throw new AppError(422, 'PAYMENT_TOO_LOW', `${d2(excess.abs())} RWF still to pay`, {
       field: 'payments',
       due: d2(excess.abs()),
     });
-  if (excess.greaterThan(0) && excess.greaterThan(cashPaid)) {
+  if (options.requirePayment && excess.greaterThan(0) && excess.greaterThan(cashPaid)) {
     throw new AppError(
       422,
       'PAYMENT_TOO_HIGH',
@@ -268,7 +276,10 @@ async function priceCart(
       { field: 'payments' },
     );
   }
-  const change = excess.greaterThan(0) ? Decimal.min(excess, cashPaid) : new Decimal(0);
+  const change =
+    options.requirePayment && excess.greaterThan(0)
+      ? Decimal.min(excess, cashPaid)
+      : new Decimal(0);
   // Stored payments are net of change: the cash line is reduced by the change given back.
   let toReduce = change;
   const payments = input.payments.map((payment) => {
@@ -627,16 +638,33 @@ export async function nextSaleInvcNo(
   return row.lastSaleInvcNo;
 }
 
-async function markFailed(invoiceId: string, resultCd: string | null, resultMsg: string) {
+async function markFailed(
+  invoiceId: string,
+  resultCd: string | null,
+  resultMsg: string,
+  convertedProformaId?: string,
+) {
   // The key is released so the same cart can be sent again (as a new invoice) once fixed.
-  await prisma.salesInvoice.update({
-    where: { id: invoiceId },
-    data: {
-      status: 'FAILED',
-      rraResultCd: resultCd,
-      rraResultMsg: resultMsg?.slice(0, 500),
-      idempotencyKey: null,
-    },
+  await prisma.$transaction(async (tx) => {
+    await tx.salesInvoice.update({
+      where: { id: invoiceId },
+      data: {
+        status: 'FAILED',
+        rraResultCd: resultCd,
+        rraResultMsg: resultMsg?.slice(0, 500),
+        idempotencyKey: null,
+      },
+    });
+    if (convertedProformaId) {
+      await tx.proformaMeta.updateMany({
+        where: {
+          invoiceId: convertedProformaId,
+          status: 'CONVERTED',
+          convertedInvoiceId: invoiceId,
+        },
+        data: { status: 'OPEN', convertedInvoiceId: null },
+      });
+    }
   });
 }
 
@@ -704,16 +732,61 @@ export async function createTrainingSale(
   return createSaleWithType(input, ctx, idempotencyKey, 'TRAINING');
 }
 
+export async function createProforma(
+  input: CreateProforma,
+  ctx: SaleContext,
+  idempotencyKey: string,
+): Promise<CreatedSaleDto> {
+  const { validUntil, ...saleInput } = input;
+  if (validUntil < toKigaliIsoDate()) {
+    throw new AppError(422, 'PROFORMA_VALIDITY_PAST', 'The proforma validity date cannot be in the past', {
+      field: 'validUntil',
+    });
+  }
+  return createSaleWithType({ ...saleInput, payments: [] }, ctx, idempotencyKey, 'PROFORMA', {
+    validUntil,
+  });
+}
+
+type ExpectedLinePrice = {
+  itemId: string;
+  unitPrice: string;
+  totalAmt: string;
+  discountRate: string;
+  taxTyCd: string;
+};
+
+export async function createSaleFromProforma(
+  input: CreateSale,
+  ctx: SaleContext,
+  idempotencyKey: string,
+  proformaId: string,
+  expectedLinePrices: ExpectedLinePrice[],
+): Promise<CreatedSaleDto> {
+  return createSaleWithType(input, ctx, idempotencyKey, 'NORMAL', {
+    convertedProformaId: proformaId,
+    expectedLinePrices,
+  });
+}
+
 async function createSaleWithType(
   input: CreateSale,
   ctx: SaleContext,
   idempotencyKey: string,
-  salesType: 'NORMAL' | 'TRAINING',
+  salesType: 'NORMAL' | 'TRAINING' | 'PROFORMA',
+  options: {
+    validUntil?: string;
+    convertedProformaId?: string;
+    expectedLinePrices?: ExpectedLinePrice[];
+  } = {},
 ): Promise<CreatedSaleDto> {
+  if (salesType === 'PROFORMA' && !options.validUntil) {
+    throw new AppError(422, 'PROFORMA_VALIDITY_REQUIRED', 'A proforma validity date is required');
+  }
   const storedIdempotencyKey =
-    salesType === 'NORMAL'
-      ? idempotencyKey
-      : `training-${createHash('sha256').update(`${ctx.companyId}:${idempotencyKey}`).digest('hex')}`;
+    salesType === 'TRAINING'
+      ? `training-${createHash('sha256').update(`${ctx.companyId}:${idempotencyKey}`).digest('hex')}`
+      : idempotencyKey;
   // A sale the VSDC already signed but whose second transaction failed: finish it, never sign again.
   // (The idempotency middleware only lets the same key through with the same body.)
   const signedBefore = await prisma.salesInvoice.findUnique({
@@ -747,15 +820,57 @@ async function createSaleWithType(
 
   // ---- Tx A: validate, price, lock stock, number and store the invoice (PENDING_SIGNATURE) ----
   const draft = await prisma.$transaction(async (tx) => {
+    if (options.convertedProformaId) {
+      await tx.$queryRaw<{ invoiceId: string }[]>`
+        SELECT "invoiceId" FROM "ProformaMeta" WHERE "invoiceId" = ${options.convertedProformaId}::uuid FOR UPDATE`;
+      const meta = await tx.proformaMeta.findFirst({
+        where: {
+          invoiceId: options.convertedProformaId,
+          companyId: ctx.companyId,
+          branchId: ctx.branchId,
+        },
+      });
+      if (!meta || meta.status !== 'OPEN') {
+        throw new AppError(409, 'PROFORMA_NOT_OPEN', 'This proforma is already converted or expired');
+      }
+      const today = new Date(`${toKigaliIsoDate(new Date())}T00:00:00.000Z`);
+      if (meta.validUntil < today) {
+        throw new AppError(422, 'PROFORMA_EXPIRED', 'This proforma has expired');
+      }
+    }
+
     const isFiscalSale = salesType === 'NORMAL';
     const cart = await priceCart(tx, input, ctx, {
       lock: isFiscalSale,
-      requirePayment: true,
+      requirePayment: salesType !== 'PROFORMA',
     });
+    if (options.expectedLinePrices) {
+      const expectedLinePrices = options.expectedLinePrices;
+      const pricesMatch =
+        cart.lines.length === expectedLinePrices.length &&
+        cart.lines.every((line, index) => {
+          const expected = expectedLinePrices[index];
+          return (
+            expected !== undefined &&
+            line.item.id === expected.itemId &&
+            line.unitPrice.equals(expected.unitPrice) &&
+            line.tax.totalAmt.equals(expected.totalAmt) &&
+            line.discountRate.equals(expected.discountRate) &&
+            line.tax.taxTyCd === expected.taxTyCd
+          );
+        });
+      if (!pricesMatch) {
+        throw new AppError(
+          409,
+          'PROFORMA_PRICE_CHANGED',
+          'Item prices changed after confirmation. Review the current prices before converting.',
+        );
+      }
+    }
     await preflight(tx, ctx, cart, { validateStockMovement: isFiscalSale });
     const invcNo = await nextSaleInvcNo(tx, ctx.deviceId);
     const now = new Date();
-    const largest = [...cart.payments].sort((a, b) => b.amount.comparedTo(a.amount))[0]!;
+    const largest = [...cart.payments].sort((a, b) => b.amount.comparedTo(a.amount))[0];
     const t = cart.totals;
     const invoice = await tx.salesInvoice.create({
       data: {
@@ -772,7 +887,7 @@ async function createSaleWithType(
         custName: cart.client.custNm,
         custMobile: cart.client.custMobile,
         purchaseCode: cart.client.prcOrdCd,
-        paymentTypeCd: largest.methodCd,
+        paymentTypeCd: largest?.methodCd ?? null,
         // DATE column: the Kigali calendar day at UTC midnight (Prisma stores the UTC date part).
         salesDate: new Date(`${toKigaliIsoDate(now)}T00:00:00Z`),
         confirmedAt: now,
@@ -797,6 +912,17 @@ async function createSaleWithType(
         remark: input.remark ?? null,
         issuedById: ctx.userId,
         idempotencyKey: storedIdempotencyKey,
+        ...(salesType === 'PROFORMA'
+          ? {
+              proformaMeta: {
+                create: {
+                  companyId: ctx.companyId,
+                  branchId: ctx.branchId,
+                  validUntil: new Date(`${options.validUntil}T00:00:00.000Z`),
+                },
+              },
+            }
+          : {}),
         lines: {
           create: cart.lines.map((line, index) => ({
             itemSeq: index + 1,
@@ -830,6 +956,12 @@ async function createSaleWithType(
       },
       include: { lines: true, payments: true },
     });
+    if (options.convertedProformaId) {
+      await tx.proformaMeta.update({
+        where: { invoiceId: options.convertedProformaId },
+        data: { status: 'CONVERTED', convertedInvoiceId: invoice.id },
+      });
+    }
     return { invoice, change: cart.change };
   });
 
@@ -861,7 +993,7 @@ async function createSaleWithType(
     }).call<SaveSalesResponse>(SAVE_SALES_PATH, body as unknown as Record<string, unknown>);
   } catch (error) {
     if (error instanceof VsdcUnavailableError) {
-      await markFailed(draft.invoice.id, null, error.message);
+      await markFailed(draft.invoice.id, null, error.message, options.convertedProformaId);
       throw new AppError(
         503,
         'VSDC_UNAVAILABLE',
@@ -873,11 +1005,17 @@ async function createSaleWithType(
       draft.invoice.id,
       null,
       error instanceof Error ? error.message : 'Signing failed',
+      options.convertedProformaId,
     );
     throw error;
   }
   if (!isVsdcSuccess(response.resultCd) || response.resultCd !== '000' || !response.data) {
-    await markFailed(draft.invoice.id, response.resultCd, response.resultMsg);
+    await markFailed(
+      draft.invoice.id,
+      response.resultCd,
+      response.resultMsg,
+      options.convertedProformaId,
+    );
     const mapped = vsdcResultError(response.resultCd, response.resultMsg);
     throw new AppError(mapped.status, mapped.code, mapped.message, {
       ...(mapped.details as object),

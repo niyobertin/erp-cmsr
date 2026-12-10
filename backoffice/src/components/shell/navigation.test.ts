@@ -43,11 +43,18 @@ describe('Catalogue > Items (CMSR-34)', () => {
 });
 
 describe('Inventory (CMSR-43 / CMSR-44)', () => {
-  const inventory = ['/inventory/balances', '/inventory/movements', '/inventory/adjustments', '/inventory/processing'];
+  const inventory = [
+    '/inventory/balances',
+    '/inventory/movements',
+    '/inventory/adjustments',
+    '/inventory/processing',
+  ];
   it('shows the stock pages to stock keepers and the Auditor, not to cashiers', () => {
     expect(pages([PERMISSIONS.STOCK_ADJUST])).toEqual(expect.arrayContaining(inventory));
     expect(pages([PERMISSIONS.AUDIT_VIEW])).toEqual(expect.arrayContaining(inventory));
-    expect(pages([PERMISSIONS.SALES_CREATE]).filter((to) => to.startsWith('/inventory'))).toEqual([]);
+    expect(pages([PERMISSIONS.SALES_CREATE]).filter((to) => to.startsWith('/inventory'))).toEqual(
+      [],
+    );
   });
 });
 
@@ -71,14 +78,20 @@ describe('Purchases > Suppliers (CMSR-41)', () => {
 describe('Reports > Electronic journal (CMSR-81)', () => {
   it('shows the journal to the Auditor (audit.view) only', () => {
     expect(pages([PERMISSIONS.AUDIT_VIEW])).toContain('/reports/journal');
-    expect(pages([PERMISSIONS.SALES_CREATE, PERMISSIONS.REPORTS_XZ])).not.toContain('/reports/journal');
+    expect(pages([PERMISSIONS.SALES_CREATE, PERMISSIONS.REPORTS_XZ])).not.toContain(
+      '/reports/journal',
+    );
   });
 });
 
 describe('Sales (CMSR-50 / CMSR-49)', () => {
-  it('shows the POS to sellers and Invoices to sellers, reports and the Auditor', () => {
-    expect(pages([PERMISSIONS.SALES_CREATE])).toEqual(expect.arrayContaining(['/sales/pos', '/sales/invoices']));
+  it('shows POS, Invoices and Proformas to the permitted sales and audit roles', () => {
+    expect(pages([PERMISSIONS.SALES_CREATE])).toEqual(
+      expect.arrayContaining(['/sales/pos', '/sales/invoices']),
+    );
+    expect(pages([PERMISSIONS.SALES_CREATE])).toContain('/sales/proformas');
     expect(pages([PERMISSIONS.AUDIT_VIEW])).toContain('/sales/invoices');
+    expect(pages([PERMISSIONS.AUDIT_VIEW])).toContain('/sales/proformas');
     expect(pages([PERMISSIONS.AUDIT_VIEW])).not.toContain('/sales/pos');
   });
 });
