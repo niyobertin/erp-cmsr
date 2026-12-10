@@ -1,6 +1,5 @@
-import clsx from 'clsx';
-import { CalendarDays } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { CalendarDays, ChevronDown } from 'lucide-react';
+import { useRef, useState, type FormEvent } from 'react';
 import { en } from '../../i18n/en.js';
 import { DASHBOARD_PERIODS, rangeFor, type DashboardPeriod, type DateRange } from './period.js';
 
@@ -27,10 +26,22 @@ export function PeriodFilter({
   const [from, setFrom] = useState(range.from);
   const [to, setTo] = useState(range.to);
   const [error, setError] = useState<string | null>(null);
+  const fromRef = useRef<HTMLInputElement>(null);
 
   const choose = (next: DashboardPeriod) => {
     if (next === 'custom') {
       setCustomOpen(true);
+      // Open the From date picker straight away (browsers without showPicker just focus the field).
+      requestAnimationFrame(() => {
+        const input = fromRef.current;
+        if (!input) return;
+        input.focus();
+        try {
+          input.showPicker?.();
+        } catch {
+          /* showPicker needs a user gesture in some browsers */
+        }
+      });
       return;
     }
     setCustomOpen(false);
@@ -52,28 +63,27 @@ export function PeriodFilter({
   const active = customOpen ? 'custom' : period;
   return (
     <div className="flex flex-col items-end gap-2">
-      <div role="radiogroup" aria-label={t.label} className="inline-flex rounded-xl border border-slate-200/80 bg-white p-1 shadow-card">
-        {DASHBOARD_PERIODS.map((value) => (
-          <button
-            key={value}
-            type="button"
-            role="radio"
-            aria-checked={active === value}
-            onClick={() => choose(value)}
-            className={clsx(
-              'rounded-lg px-3.5 py-1.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300',
-              active === value ? 'bg-brand-600 text-white' : 'text-slate-700 hover:bg-slate-100',
-            )}
-          >
-            {t.options[value]}
-          </button>
-        ))}
-      </div>
+      <label className="relative flex h-[42px] items-center rounded-xl border border-slate-200/80 bg-white shadow-card focus-within:ring-2 focus-within:ring-brand-300">
+        <span className="sr-only">{t.label}</span>
+        <CalendarDays className="pointer-events-none absolute left-3 h-4 w-4 text-slate-600" aria-hidden />
+        <select
+          value={active}
+          onChange={(event) => choose(event.target.value as DashboardPeriod)}
+          className="h-full appearance-none rounded-xl bg-transparent pl-9 pr-9 text-sm font-semibold text-slate-900 focus:outline-none"
+        >
+          {DASHBOARD_PERIODS.map((value) => (
+            <option key={value} value={value}>
+              {t.options[value]}
+            </option>
+          ))}
+        </select>
+        <ChevronDown className="pointer-events-none absolute right-3 h-4 w-4 text-slate-500" aria-hidden />
+      </label>
       {customOpen ? (
         <form onSubmit={apply} className="flex flex-wrap items-end justify-end gap-2" noValidate>
           <label className="flex flex-col text-xs font-medium text-slate-600">
             {t.from}
-            <input type="date" className="field-input mt-1 w-40" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} required />
+            <input ref={fromRef} type="date" className="field-input mt-1 w-40" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} required />
           </label>
           <label className="flex flex-col text-xs font-medium text-slate-600">
             {t.to}

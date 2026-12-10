@@ -70,15 +70,17 @@ describe('Dashboard period filter and quick actions', () => {
     await waitFor(() => expect(apiGet).toHaveBeenCalled());
     const month = lastQuery();
     expect(month.get('from')).toMatch(/^\d{4}-\d{2}-01$/);
-    expect(screen.getByRole('radio', { name: 'Month' }).getAttribute('aria-checked')).toBe('true');
+    const select = screen.getByRole('combobox', { name: 'Period' }) as HTMLSelectElement;
+    expect(select.value).toBe('month');
 
-    fireEvent.click(screen.getByRole('radio', { name: 'Day' }));
+    fireEvent.change(select, { target: { value: 'day' } });
     await waitFor(() => expect(lastQuery().get('from')).toBe(lastQuery().get('to')));
 
-    fireEvent.click(screen.getByRole('radio', { name: 'Week' }));
+    fireEvent.change(select, { target: { value: 'week' } });
     await waitFor(() => expect(new Date(`${lastQuery().get('from')}T12:00:00Z`).getUTCDay()).toBe(1));
 
-    fireEvent.click(screen.getByRole('radio', { name: 'Custom' }));
+    fireEvent.change(select, { target: { value: 'custom' } });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('From')));
     fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-11-30' } });
     fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-11-01' } });
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
