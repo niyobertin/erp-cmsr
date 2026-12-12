@@ -18,6 +18,7 @@ import { audit } from '../../middleware/audit.js';
 import { branchScope } from '../../middleware/branchScope.js';
 import { idempotency } from '../../middleware/idempotency.js';
 import { requireInitializedDevice } from '../../middleware/requireInitializedDevice.js';
+import { requireOpenShift } from '../../middleware/requireOpenShift.js';
 import { requirePermission } from '../../middleware/requirePermission.js';
 import { requireVsdcAvailable } from '../../middleware/requireVsdcAvailable.js';
 import { validate } from '../../middleware/validate.js';
@@ -50,6 +51,7 @@ salesRouter.post(
   branchScope,
   requireInitializedDevice,
   requireVsdcAvailable,
+  requireOpenShift,
   validate({ body: createSaleSchema }),
   idempotency(),
   audit('CREATE', 'SalesInvoice'),
@@ -111,6 +113,7 @@ salesRouter.post(
   requirePermission('sales.refund'),
   requireInitializedDevice,
   requireVsdcAvailable,
+  requireOpenShift,
   validate({
     params: z.object({ id: z.string().uuid() }),
     body: refundSaleSchema,

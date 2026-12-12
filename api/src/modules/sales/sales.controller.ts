@@ -43,6 +43,7 @@ export async function saleContext(req: Request): Promise<sales.SaleContext> {
     deviceId: req.deviceId!,
     ip: ctx.ip,
     canOverridePrice: held.has(PERMISSIONS.SALES_DISCOUNT_OVERRIDE),
+    shiftId: req.shiftId,
   };
 }
 
@@ -78,6 +79,7 @@ export async function refund(req: Request, res: Response) {
       companyId,
       branchId: req.branchId!,
       deviceId: req.deviceId!,
+      shiftId: req.shiftId,
     } as sales.SaleContext,
     req.header('idempotency-key')!.trim(),
     body.lines,

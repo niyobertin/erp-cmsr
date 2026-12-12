@@ -29,3 +29,4 @@ export * from './printers.js';
 export * from './pos.js';
 export * from './reports.js';
 export * from './purchases.js';
+export * from './cash.js';

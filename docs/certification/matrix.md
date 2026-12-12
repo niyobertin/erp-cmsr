@@ -1,6 +1,6 @@
 # RRA certification matrix T01–T28
 
-Status on 10 Dec 2026.
+Status on 12 Dec 2026. The evidence columns were re-checked against the code on that date; the ticket icons were last read from Jira on 10 Dec (Jira write access is unavailable in this environment), so a row marked ⏳ can still be code-complete and waiting for its Jira transition.
 
 **Source of the T-numbers.** The T01–T28 test definitions are **not in the repository**: `docs/rra/RRA_VSDC_Application_Extracted_Tables.pdf` holds only the 75-row compliance table. Each test's subject below comes from the Jira issue that names it ("Test: Tnn"). Get the official T01–T28 list from RRA, or from the build guide CMSR-83 refers to, and check this mapping against it.
 
@@ -18,7 +18,7 @@ Status on 10 Dec 2026.
 | T05 | Customer TIN lookup | #62 | CMSR-38 ✅ | `customers/customers.test.ts` | pass | simulator unit only | not run | — |
 | T06, T07 | Normal sale NS | #8, #14–#16, #69 | CMSR-50 ✅ | `sales/sales.test.ts` (exact JSON, refusal, no answer → recovery); harness NS + lost-response recovery | pass | pass | not run | Printed receipt vs CIS spec layout |
 | T08 | Purchase code, client identification | #35, #37 | CMSR-39 ✅ | `sales/clientRules.test.ts`, `sales/sales.test.ts` (882); `vsdc-mock/app.test.ts` 881–884 | pass | simulator unit only | not run | — |
-| T09 | Split payments | #26 | CMSR-69 ⏳ | — | — | — | — | Not built |
+| T09 | Split payments | #26 | CMSR-69 🔍 | `sales/sales.test.ts` (cash + mobile money on one invoice, exact saveSales payments); `cash/cash.test.ts` (each tender in the shift reconciliation) | pass | — | not run | — |
 | T10 | Block sales above stock | #53 | CMSR-45 ✅ | `sales/stockCheck.test.ts`, `sales/sales.test.ts` | pass | — | not run | — |
 | T11 | VSDC down blocks every receipt type | #16, #22 | CMSR-30 🔍 | `worker/health.test.ts`, `vsdc/vsdc.test.ts`; harness "outage blocks receipts" | pass | pass | not run | Stop the official VSDC, watch the POS turn blocked in ≤ 60 s |
 | T12, T13 | Normal refund NR | #9, #28, #56, #57 | CMSR-51 🔍 | `sales/refund.test.ts`; harness NR | pass | pass | not run | Printed refund: minus signs, reference |
@@ -30,8 +30,8 @@ Status on 10 Dec 2026.
 | T19 | Electronic journal | #44 | CMSR-81 ✅ | `journal/journal.test.ts` | pass | — | not run | — |
 | T20 | X and Z reports | #20 | CMSR-76 ⏳ | — | — | — | — | Not built |
 | T21 | PLU report | #24 | CMSR-77 ⏳ | — | — | — | — | Not built |
-| T22 | Incoming purchases (accept/reject) | #70, #71, #74 | CMSR-62 ⏳ | simulator serves `selectTrnsPurchaseSales` / `savePurchases` | — | simulator unit only | — | Not built; rejected-purchase status code to confirm with RRA |
-| T23 | Manual purchases + returns | — | CMSR-63 ⏳ | — | — | — | — | Not built |
+| T22 | Incoming purchases (accept/reject) | #70, #71, #74 | CMSR-62 🔍 | `purchases/purchases.test.ts` (pull once, accept with savePurchases 02 and stock in, reject with 04); simulator serves `selectTrnsPurchaseSales` / `savePurchases` | pass | simulator unit only | not run | Rejected-purchase status code to confirm with RRA |
+| T23 | Manual purchases + returns | — | CMSR-63 🔍 | `purchases/manual.test.ts` (manual purchase, return, over-return refused, concurrent returns, idempotent replay) | pass | simulator unit only | not run | Reduce AP with the CMSR-71 journal entry |
 | T24 | Imports (request date, approve/cancel) | #66–#68, #74 | CMSR-66, 67 ⏳ | simulator serves `selectImportItems` / `updateImportItems` | — | simulator unit only | — | Not built |
 | T25 | Stock sync (I/O then master) | #72–#74 | CMSR-43 ✅ | `stock/stock.test.ts`, `lib/outbox/outbox.test.ts`; harness "reports stock in order" | pass | pass | not run | — |
 | T26 | Detailed reports + VAT | #25 | CMSR-78 ⏳ | — | — | — | — | Not built |
@@ -41,7 +41,7 @@ Status on 10 Dec 2026.
 ✅ Done in Jira and evidenced · 🔍 In Review · ⏳ To Do
 
 **Totals.**
-- **Automated against the fake VSDC:** 20 of 28 subjects.
+- **Automated against the fake VSDC:** 23 of 28 subjects (T09, T22 and T23 added: code and tests exist; Jira transition pending).
 - **End to end against the simulator:** 10 (T01, T02, T06/T07, T11, T12/T13, T15, T16, T17, T25).
 - **On the official runtime:** 0.
-- **Not built:** T09, T20, T21, T22, T23, T24, T26, T27 (T27 is partial).
+- **Not built:** T20, T21, T24, T26, T27 (T27 is partial: unanswered-receipt recovery and counter order exist; the 20 h warning and 24 h block do not).

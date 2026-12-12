@@ -68,6 +68,8 @@ export type SaleContext = {
   deviceId: string;
   ip?: string;
   canOverridePrice: boolean;
+  /** OPEN cash shift of the device (requireOpenShift). Also looked up in Tx A when absent. */
+  shiftId?: string;
 };
 
 /* ---------- Accounting hook (step 62) ---------- */
@@ -686,6 +688,27 @@ function unansweredError(invoiceId: string, what: 'sale' | 'refund'): AppError {
  * Receipts are signed in counter order (AGENTS §5.13): while one of the device's receipts got no answer
  * from the VSDC, no new receipt may be numbered on that device.
  */
+/**
+ * The OPEN cash shift of the device, locked for the duration of Tx A (CMSR-68). The lock makes close()
+ * wait for this receipt, so a shift cannot close between the payment and its invoice. With
+ * REQUIRE_OPEN_SHIFT on, a sale that lost its shift to a concurrent close is refused with 423.
+ */
+async function currentShiftId(tx: Prisma.TransactionClient, ctx: SaleContext): Promise<string | null> {
+  const shift = await tx.cashShift.findFirst({
+    where: { deviceId: ctx.deviceId, branchId: ctx.branchId, companyId: ctx.companyId, status: 'OPEN' },
+    select: { id: true },
+    orderBy: { openedAt: 'desc' },
+  });
+  if (!shift) {
+    if (config.REQUIRE_OPEN_SHIFT) {
+      throw new AppError(423, 'SHIFT_REQUIRED', 'Open a cash shift before issuing a receipt');
+    }
+    return null;
+  }
+  await tx.$queryRaw`SELECT "id" FROM "CashShift" WHERE "id" = ${shift.id}::uuid FOR SHARE`;
+  return shift.id;
+}
+
 async function assertNoUnansweredReceipt(tx: Prisma.TransactionClient, deviceId: string): Promise<void> {
   const waiting = await tx.salesInvoice.findFirst({
     where: { deviceId, status: 'PENDING_SIGNATURE', vsdcUnansweredAt: { not: null } },
@@ -1007,6 +1030,7 @@ async function createSaleWithType(
     await preflight(tx, ctx, cart, { validateStockMovement: isFiscalSale });
     await assertNoUnansweredReceipt(tx, ctx.deviceId);
     const invcNo = await nextSaleInvcNo(tx, ctx.deviceId);
+    const shiftId = await currentShiftId(tx, ctx);
     const now = new Date();
     const largest = [...cart.payments].sort((a, b) => b.amount.comparedTo(a.amount))[0];
     const t = cart.totals;
@@ -1049,6 +1073,7 @@ async function createSaleWithType(
         totDiscount: d2(cart.totDiscount),
         remark: input.remark ?? null,
         issuedById: ctx.userId,
+        shiftId,
         idempotencyKey: storedIdempotencyKey,
         ...(salesType === 'PROFORMA'
           ? {
@@ -1689,6 +1714,7 @@ async function refundSaleWithType(
     // Generate a new invoice number for the refund (never past a receipt the VSDC did not answer).
     await assertNoUnansweredReceipt(tx, ctx.deviceId);
     const invcNo = await nextSaleInvcNo(tx, ctx.deviceId);
+    const shiftId = await currentShiftId(tx, ctx);
     const now = new Date();
 
     // Create the refund invoice (PENDING_SIGNATURE) with receiptType REFUND and originalInvoiceId.
@@ -1732,6 +1758,7 @@ async function refundSaleWithType(
         totDiscount: d2(totDiscount),
         remark: null,
         issuedById: ctx.userId,
+        shiftId,
         idempotencyKey: storedIdempotencyKey,
         lines: {
           create: refundLines.map((line, index) => {

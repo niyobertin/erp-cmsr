@@ -20,6 +20,8 @@ declare global {
       branchId?: string;
       /** Set by requireInitializedDevice: the branch's initialized VSDC device. */
       deviceId?: string;
+      /** Set by requireOpenShift: the OPEN cash shift of the device, when there is one. */
+      shiftId?: string;
       /** Set by audit(). */
       auditContext?: {
         userId: string | undefined;

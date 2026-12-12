@@ -12,6 +12,7 @@ import '../../modules/settings/settings.openapi.js';
 import '../../modules/dashboard/dashboard.openapi.js';
 import '../../modules/reports/reports.openapi.js';
 import '../../modules/purchases/purchases.openapi.js';
+import '../../modules/cash/cash.openapi.js';
 import '../../modules/users/users.openapi.js';
 import '../../modules/rra/rra.openapi.js';
 import '../../modules/rra-data/rraData.openapi.js';

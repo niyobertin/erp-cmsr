@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   Tag,
   UserRound,
+  Wallet,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -330,6 +331,11 @@ export function PosPage({ trainingMode = false }: { trainingMode?: boolean }) {
                 <UserRound className="h-4 w-4 text-white/70" aria-hidden /> Cashier: {cashierName}
               </span>
               <VsdcPill status={vsdcStatus} />
+              {!trainingMode && (
+                <button type="button" onClick={() => navigate('/sales/cash')} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/20 px-3 font-semibold hover:bg-white/10" title={en.cash.title}>
+                  <Wallet className="h-4 w-4" aria-hidden /> {en.cash.title}
+                </button>
+              )}
               {trainingMode && (
                 <button type="button" onClick={exitTraining} className="inline-flex h-9 items-center rounded-lg border border-orange-200 px-3 font-semibold text-orange-100 hover:bg-orange-500/20">
                   {trainingText.exit}
@@ -351,6 +357,11 @@ export function PosPage({ trainingMode = false }: { trainingMode?: boolean }) {
               <span className="lg:hidden">
                 <VsdcPill status={vsdcStatus} />
               </span>
+              {!trainingMode && (
+                <button type="button" onClick={() => navigate('/sales/cash')} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-700 hover:border-brand-300 hover:text-brand-700" title={en.cash.title}>
+                  <Wallet className="h-4 w-4" aria-hidden /> {en.cash.title}
+                </button>
+              )}
               <button type="button" onClick={() => setFullScreen(true)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-700 hover:border-brand-300 hover:text-brand-700" title="Full screen (till mode)">
                 <Maximize2 className="h-4 w-4" aria-hidden /> Full screen
               </button>

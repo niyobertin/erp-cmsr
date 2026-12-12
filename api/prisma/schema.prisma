@@ -494,6 +494,61 @@ model Expense {
   @@index([branchId, spentAt])
 }
 
+enum CashShiftStatus {
+  OPEN
+  CLOSED
+}
+
+// One till session on one device (CMSR-68). Only one shift may be OPEN per device (partial unique
+// index in the migration). Cash sales and refunds are linked to the shift through SalesInvoice.shiftId;
+// expected cash is opening float + cash in - cash out + net cash sales.
+model CashShift {
+  id            String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId     String          @db.Uuid
+  branchId      String          @db.Uuid
+  deviceId      String          @db.Uuid
+  status        CashShiftStatus @default(OPEN)
+  openedById    String          @db.Uuid
+  closedById    String?         @db.Uuid
+  openedAt      DateTime        @default(now()) @db.Timestamptz(6)
+  closedAt      DateTime?       @db.Timestamptz(6)
+  openingFloat  Decimal         @default(0) @db.Decimal(18, 2)
+  countedCash   Decimal?        @db.Decimal(18, 2)
+  expectedCash  Decimal?        @db.Decimal(18, 2)
+  variance      Decimal?        @db.Decimal(18, 2)
+  closingNote   String?         @db.VarChar(400)
+  movements     CashMovement[]
+
+  @@index([branchId, status])
+  @@index([deviceId, status])
+  @@index([companyId, openedAt])
+}
+
+enum CashMovementType {
+  IN
+  OUT
+}
+
+// Manual cash in/out during a shift (CMSR-69): float top-up, deposit, withdrawal, petty cash.
+// Sales and refunds are not duplicated here; they are read from the invoices of the shift.
+model CashMovement {
+  id          String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String           @db.Uuid
+  branchId    String           @db.Uuid
+  shiftId     String           @db.Uuid
+  deviceId    String           @db.Uuid
+  type        CashMovementType
+  amount      Decimal          @db.Decimal(18, 2)
+  reason      String           @db.VarChar(200)
+  reference   String?          @db.VarChar(50)
+  occurredAt  DateTime         @default(now()) @db.Timestamptz(6)
+  createdById String           @db.Uuid
+  shift       CashShift        @relation(fields: [shiftId], references: [id])
+
+  @@index([shiftId, occurredAt])
+  @@index([branchId, occurredAt])
+}
+
 // Cash drawer or bank account of a branch with its current balance.
 model CashAccount {
   id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -1070,6 +1125,9 @@ model SalesInvoice {
   vsdcResponse       Json? // the 000 answer, saved as soon as it arrives: a failed Tx B is finished later, never re-signed
   vsdcUnansweredAt   DateTime?          @db.Timestamptz(6) // saveSales got no answer: re-send the stored request, never re-number
   issuedById         String             @db.Uuid // regrId / regrNm
+  // Cash shift the receipt was issued in (CMSR-68). Set even when REQUIRE_OPEN_SHIFT is off, when a
+  // shift is open, so the reconciliation always matches the till session.
+  shiftId            String?            @db.Uuid
   idempotencyKey     String?            @unique @db.VarChar(100)
   // CMSR-61: first print of the original receipt. Once printedAt is set, reprints are CS/CR copies
   // (step 37) — the original is printed at most once. printClaimedAt is the short lease taken while a
@@ -1094,6 +1152,7 @@ model SalesInvoice {
   @@index([companyId, branchId, createdAt])
   @@index([branchId, status, salesDate])
   @@index([customerId])
+  @@index([shiftId])
 }
 
 enum ProformaStatus {

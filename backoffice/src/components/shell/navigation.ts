@@ -32,8 +32,9 @@ import {
   Inbox,
   ShoppingBag,
   TrendingUp,
+  Wallet,
 } from 'lucide-react';
-import { CUSTOMER_READ_PERMISSIONS, INVOICE_READ_PERMISSIONS, JOURNAL_PERMISSIONS, REPORT_READ_PERMISSIONS, PURCHASE_READ_PERMISSIONS, SALE_PERMISSIONS, SUPPLIER_READ_PERMISSIONS, ITEM_READ_PERMISSIONS, PERMISSIONS as P, STOCK_READ_PERMISSIONS, type PermissionCode } from '@cmsr/shared';
+import { CASH_READ_PERMISSIONS, CUSTOMER_READ_PERMISSIONS, INVOICE_READ_PERMISSIONS, JOURNAL_PERMISSIONS, REPORT_READ_PERMISSIONS, PURCHASE_READ_PERMISSIONS, SALE_PERMISSIONS, SUPPLIER_READ_PERMISSIONS, ITEM_READ_PERMISSIONS, PERMISSIONS as P, STOCK_READ_PERMISSIONS, type PermissionCode } from '@cmsr/shared';
 import { en } from '../../i18n/en.js';
 
 export type NavItem = {
@@ -64,6 +65,7 @@ export const NAVIGATION: NavItem[] = [
       { label: en.nav.trainingDocuments, icon: FileText, to: '/sales/training-documents', permission: [P.SALES_TRAINING, P.AUDIT_VIEW] },
       { label: en.nav.invoices, icon: FileText, to: '/sales/invoices', permission: INVOICE_READ_PERMISSIONS },
       { label: en.nav.proformas, icon: FileText, to: '/sales/proformas', permission: INVOICE_READ_PERMISSIONS },
+      { label: en.nav.cash, icon: Wallet, to: '/sales/cash', permission: CASH_READ_PERMISSIONS },
     ],
   },
   { label: en.nav.customers, icon: Users, to: '/customers', permission: CUSTOMER_READ_PERMISSIONS },
