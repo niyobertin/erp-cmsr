@@ -66,8 +66,8 @@ RRA #16, #22 · Test T11 · Depends on STEP 07 (CMSR-28) and STEP 08 (CMSR-29)
 
 ## Known limits
 - **Detection time:** with the 60 s interval in the issue, a stopped VSDC that refuses connections is BLOCKED about 10 s into the next run, so roughly 70 s at worst. A VSDC that hangs takes up to about 85 s, because each check waits the full 5 s timeout. Keeping "within 60 s" for every case needs `VSDC_HEALTH_INTERVAL_MS` of about 45 s or less.
-- **STEP 07 not built:** the typed `VsdcClient` (CMSR-28) is still a stub, so the health job makes its own small `fetch`. Switch it to the client and `VsdcCallLog` when CMSR-28 lands.
-- **No receipt routes yet:** `requireVsdcAvailable` is ready but nothing uses it.
+- ~~STEP 07 not built~~ **Fixed (see the 10 Dec update):** the health job now pings through the typed `VsdcClient` (CMSR-28) with no retries inside one ping.
+- ~~No receipt routes yet~~ **Fixed:** `requireVsdcAvailable` guards the NS/NR/CS/training/proforma routes since steps 33–39.
 - **Token expiry:** sockets authenticate at connect time only, so an open socket stays connected after its token expires. It only receives status events for its branches.
 
 ## Update (10 Dec 2026): worker restored
