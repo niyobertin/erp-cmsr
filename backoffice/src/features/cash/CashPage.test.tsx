@@ -41,6 +41,7 @@ const shift: CashShiftDto = {
     saleCount: 1,
     refundCount: 0,
     saleTotal: '2000.00',
+    refundTotal: '0.00',
     payments: [{ methodCd: '01', methodName: 'CASH', sales: '1500.00', refunds: '0.00', net: '1500.00' }],
   },
 };

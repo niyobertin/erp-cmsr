@@ -695,7 +695,13 @@ function unansweredError(invoiceId: string, what: 'sale' | 'refund'): AppError {
  */
 async function currentShiftId(tx: Prisma.TransactionClient, ctx: SaleContext): Promise<string | null> {
   const shift = await tx.cashShift.findFirst({
-    where: { deviceId: ctx.deviceId, branchId: ctx.branchId, companyId: ctx.companyId, status: 'OPEN' },
+    where: {
+      ...(ctx.shiftId ? { id: ctx.shiftId } : {}),
+      deviceId: ctx.deviceId,
+      branchId: ctx.branchId,
+      companyId: ctx.companyId,
+      status: 'OPEN',
+    },
     select: { id: true },
     orderBy: { openedAt: 'desc' },
   });
