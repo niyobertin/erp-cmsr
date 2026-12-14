@@ -16,7 +16,9 @@
     "worker:proforma-expiry": "tsx src/scripts/proforma-expiry-worker.ts",
     "worker": "tsx src/worker/index.ts",
     "dev:worker": "tsx watch src/worker/index.ts",
-    "harness": "tsx src/scripts/harness.ts"
+    "harness": "tsx src/scripts/harness.ts",
+    "cert:run": "vitest run --config vitest.cert.config.ts",
+    "cert:evidence": "tsx src/certification/evidence-pack.ts"
   },
   "dependencies": {
     "@cmsr/receipt-renderer": "workspace:*",

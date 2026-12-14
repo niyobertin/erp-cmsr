@@ -1,0 +1,906 @@
+[
+ {
+  "id": 1,
+  "section": "ENCLOSED DOCUMENTATION",
+  "requirement": "Product brochure",
+  "tests": [],
+  "howMet": "Product brochure: written in the documentation step (CMSR-84); listed with its status in docs/certification/documents.md. Not yet supplied.",
+  "evidencePath": "docs/certification/documents.md",
+  "documentRef": "docs/certification/documents.md",
+  "kind": "DOCUMENT"
+ },
+ {
+  "id": 2,
+  "section": "ENCLOSED DOCUMENTATION",
+  "requirement": "Product warranty statement",
+  "tests": [],
+  "howMet": "Product warranty statement: written in the documentation step (CMSR-84); listed with its status in docs/certification/documents.md. Not yet supplied.",
+  "evidencePath": "docs/certification/documents.md",
+  "documentRef": "docs/certification/documents.md",
+  "kind": "DOCUMENT"
+ },
+ {
+  "id": 3,
+  "section": "ENCLOSED DOCUMENTATION",
+  "requirement": "User manual",
+  "tests": [],
+  "howMet": "User manual: written in the documentation step (CMSR-84); listed with its status in docs/certification/documents.md. Not yet supplied.",
+  "evidencePath": "docs/certification/documents.md",
+  "documentRef": "docs/certification/documents.md",
+  "kind": "DOCUMENT"
+ },
+ {
+  "id": 4,
+  "section": "ENCLOSED DOCUMENTATION",
+  "requirement": "Installation guide",
+  "tests": [],
+  "howMet": "Installation guide: written in the documentation step (CMSR-84); listed with its status in docs/certification/documents.md. Not yet supplied.",
+  "evidencePath": "docs/certification/documents.md",
+  "documentRef": "docs/certification/documents.md",
+  "kind": "DOCUMENT"
+ },
+ {
+  "id": 5,
+  "section": "ENCLOSED DOCUMENTATION",
+  "requirement": "Programming and configuration manual",
+  "tests": [],
+  "howMet": "Programming and configuration manual: written in the documentation step (CMSR-84); listed with its status in docs/certification/documents.md. Not yet supplied.",
+  "evidencePath": "docs/certification/documents.md",
+  "documentRef": "docs/certification/documents.md",
+  "kind": "DOCUMENT"
+ },
+ {
+  "id": 6,
+  "section": "OPERATIONAL FUNCTIONS",
+  "requirement": "The CIS shall be able to configure the MRC of each connected device as prescribed in Article 3 of technical specification of CIS for VSDC",
+  "tests": [
+   "T01",
+   "T18"
+  ],
+  "howMet": "The device MRC comes from the VSDC at initialization (selectInitInfo), is stored per device and printed in the CIS block of every receipt.",
+  "evidencePath": "api/src/certification/T01.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 7,
+  "section": "RECEIPT",
+  "requirement": "CIS shall generates all type of receipt with detailed information including goods and/or service as specified in Article 4 of technical specification of CIS for VSDC",
+  "tests": [
+   "T18",
+   "T06"
+  ],
+  "howMet": "Every receipt type is built from one layout (receipt-renderer): header, items, tax totals per label, payments, ITEMS NUMBER, SDC information, CIS block.",
+  "evidencePath": "api/src/certification/T18.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 8,
+  "section": "OPERATIONAL FUNCTIONS",
+  "requirement": "The CIS shall be able to produce Normal Sale (NS) receipt",
+  "tests": [
+   "T06",
+   "T07"
+  ],
+  "howMet": "Normal sales are signed by the VSDC through /trnsSales/saveSales; the exact request, answer, receipt and counters are in the T06 evidence.",
+  "evidencePath": "api/src/certification/T06.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 9,
+  "section": "OPERATIONAL FUNCTIONS",
+  "requirement": "The CIS shall be able to produce Normal Refund (NR) receipt",
+  "tests": [
+   "T12",
+   "T13"
+  ],
+  "howMet": "Normal refunds (NR) reference the original sale (orgInvcNo), print minus signs and return the stock; limits are enforced per line.",
+  "evidencePath": "api/src/certification/T12.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 10,
+  "section": "OPERATIONAL FUNCTIONS",
+  "requirement": "The CIS shall be able to produce Copy (CS/CR) of an existing normal receipt/refund",
+  "tests": [
+   "T15"
+  ],
+  "howMet": "Copies CS/CR re-send the original sales data with sales type C and print COPY; a copy of a copy is refused.",
+  "evidencePath": "api/src/certification/T15.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 11,
+  "section": "OPERATIONAL FUNCTIONS",
+  "requirement": "The CIS shall be able to produce Training (TS, TR) when function enabled",
+  "tests": [
+   "T16"
+  ],
+  "howMet": "Training receipts TS/TR use their own endpoints and permission, print TRAINING MODE, and touch no stock.",
+  "evidencePath": "api/src/certification/T16.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 12,
+  "section": "OPERATIONAL FUNCTIONS",
+  "requirement": "The CIS shall be able to produce Proforma (PS)",
+  "tests": [
+   "T17"
+  ],
+  "howMet": "Proforma PS is signed (sales type P), prints PROFORMA, moves no stock and converts to a normal sale.",
+  "evidencePath": "api/src/certification/T17.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 13,
+  "section": "OTHER ITEMS NECESSARY FOR TESTING",
+  "requirement": "All necessary communication protocol to connect CIS to VSDC",
+  "tests": [
+   "T01",
+   "T02",
+   "T06"
+  ],
+  "howMet": "All 20 VSDC endpoints are consumed through one client (lib/vsdc/client.ts) with the VSDC envelope, timeouts, retries and an outbox for non-sale writes.",
+  "evidencePath": "api/src/certification/T01.cert.test.ts",
+  "documentRef": "docs/dev/vsdc-simulator.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 14,
+  "section": "OPERATIONAL FUNCTIONS",
+  "requirement": "The CIS shall request receipt signature to VSDC by sending receipt data in prescribed format",
+  "tests": [
+   "T06"
+  ],
+  "howMet": "saveSales is called with the receipt data in the prescribed format; the exact JSON is saved as evidence.",
+  "evidencePath": "api/src/certification/T06.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 15,
+  "section": "OPERATIONAL FUNCTIONS",
+  "requirement": "The CIS shall Receive response data from VSDC and add this information to receipt structure as described in CIS specification",
+  "tests": [
+   "T06"
+  ],
+  "howMet": "The 000 answer (signature, internal data, SDC id, counters) is stored and printed on the receipt.",
+  "evidencePath": "api/src/certification/T06.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 16,
+  "section": "OPERATIONAL FUNCTIONS",
+  "requirement": "The CIS shall not produce the receipt in case of error or failure from VSDC",
+  "tests": [
+   "T07",
+   "T11"
+  ],
+  "howMet": "A refused or unanswered sale prints nothing and journals nothing; with the VSDC down every receipt type answers 423.",
+  "evidencePath": "api/src/certification/T07.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 17,
+  "section": "VISUAL VERIFICATION",
+  "requirement": "CIS shall print out the receipt for every transaction as specified in CIS specification",
+  "tests": [
+   "T18"
+  ],
+  "howMet": "Receipts are printed through the printer module (ESC/POS) and shown on screen; layouts are checked in T18. A real printer run is a manual check.",
+  "evidencePath": "api/src/certification/T18.cert.test.ts",
+  "documentRef": "docs/certification/manual-checks.md",
+  "kind": "AUTOMATED+MANUAL"
+ },
+ {
+  "id": 18,
+  "section": "VISUAL VERIFICATION",
+  "requirement": "CIS can print invoice on different format (A4, A5, Paper roll, etc..) as long as it has all required information",
+  "tests": [
+   "T18"
+  ],
+  "howMet": "The same sale renders as an 80/58 mm roll, an 80 mm PDF and an A4 invoice PDF with all required information.",
+  "evidencePath": "api/src/certification/T18.cert.test.ts",
+  "documentRef": "docs/certification/manual-checks.md",
+  "kind": "AUTOMATED+MANUAL"
+ },
+ {
+  "id": 19,
+  "section": "VISUAL VERIFICATION",
+  "requirement": "CIS shall be able to perform a transaction and display an operation of minimum 13 digits inclusive of 2 decimal places",
+  "tests": [],
+  "howMet": "Amounts up to RWF 99,999,999,999.99 (13 digits with 2 decimals) are computed with decimal.js, stored as NUMERIC(18,2) and shown in full (the POS total shrinks to fit, never clips).",
+  "evidencePath": "api/src/receipt-renderer/src/receipt.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 20,
+  "section": "OPERATIONAL FUNCTIONS",
+  "requirement": "The CIS shall be able to print the Daily X report and Z report as specified in article 7,18 and 19 of technical specification of CIS for VSDC",
+  "tests": [
+   "T20"
+  ],
+  "howMet": "X and Z reports contain every required field, reconcile with the receipts, the Z number is the rptNo, a skipped day is covered by the next Z.",
+  "evidencePath": "api/src/certification/T20.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 21,
+  "section": "VISUAL VERIFICATION",
+  "requirement": "CIS software must have a version number which can be verified and printed on each receipt",
+  "tests": [
+   "T18"
+  ],
+  "howMet": "The CIS name and version (ERP-CMSR x.y.z) are printed on every receipt and shown in Help > About.",
+  "evidencePath": "api/src/certification/T18.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 22,
+  "section": "PROHIBITED FUNCTIONS",
+  "requirement": "The CIS must not be able to issue receipt of any type if not connected to VSDC unit which is functioning under normal circumstances with the same TIN (must indicate error if VSDC is disconnected or malfunctioned)",
+  "tests": [
+   "T11",
+   "T27"
+  ],
+  "howMet": "With the VSDC unreachable, or the 24-hour rule reached, no receipt of any type is issued and the error is shown.",
+  "evidencePath": "api/src/certification/T11.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 23,
+  "section": "OPERATIONAL FUNCTIONS",
+  "requirement": "The CIS shall be able to manage and send the stock information to VSDC in prescribed format",
+  "tests": [
+   "T25",
+   "T23"
+  ],
+  "howMet": "Every stock change goes through one ledger and is reported with saveStockItems then saveStockMaster.",
+  "evidencePath": "api/src/certification/T25.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 24,
+  "section": "OPERATIONAL FUNCTIONS",
+  "requirement": "The CIS shall be able to produce PLU report as described in article 21 of technical specification of CIS for VSDC",
+  "tests": [
+   "T21"
+  ],
+  "howMet": "The PLU report lists code, name, price, tax rate, quantity, amount and remaining stock, and matches the invoice lines and balances.",
+  "evidencePath": "api/src/certification/T21.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 25,
+  "section": "OPERATIONAL FUNCTIONS",
+  "requirement": "The CIS shall be able to produce detailed report of sales, purchases, stock, items and importation",
+  "tests": [
+   "T26"
+  ],
+  "howMet": "Detailed sales, purchases, stock, items, imports and VAT reports reconcile with the documents and export to CSV, Excel and PDF.",
+  "evidencePath": "api/src/certification/T26.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 26,
+  "section": "OPERATIONAL FUNCTIONS",
+  "requirement": "The CIS shall register the means of payment used for transaction (Cash, Credit, Bank Check, Mobile payment, etc…)",
+  "tests": [
+   "T09"
+  ],
+  "howMet": "Each tender of a receipt is stored and printed; split payments must add up to the total.",
+  "evidencePath": "api/src/certification/T09.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 27,
+  "section": "PROHIBITED FUNCTIONS",
+  "requirement": "The CIS shall not allow the registration of the value of the transaction without identifying the good and/or services, quantity and price",
+  "tests": [
+   "T06",
+   "T10"
+  ],
+  "howMet": "A sale needs at least one line with an item, a positive quantity and a price; empty carts and zero quantities are refused before any call to the VSDC.",
+  "evidencePath": "api/src/certification/T06.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 28,
+  "section": "PROHIBITED FUNCTIONS",
+  "requirement": "This CIS shall not allow the modification of approved receipt, however the CIS shall allow to make refund with reference to the original erroneous invoice with clear evidence and print it",
+  "tests": [
+   "T13",
+   "T14"
+  ],
+  "howMet": "Approved receipts are immutable (database triggers); corrections are refunds with a reference to the original.",
+  "evidencePath": "api/src/certification/T13.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 29,
+  "section": "PRINTING",
+  "requirement": "The CIS shall print only one original for each receipt transaction with all required information as specified in article 7 of technical specification of CIS for VSDC",
+  "tests": [],
+  "howMet": "The original is printed at most once (printedAt/printClaimedAt lease); any later print is a COPY.",
+  "evidencePath": "api/src/modules/printing/print.test.ts",
+  "documentRef": "docs/certification/documents.md",
+  "kind": "AUTOMATED+MANUAL"
+ },
+ {
+  "id": 30,
+  "section": "PRINTING",
+  "requirement": "The CIS shall be able to re-print an existing invoice as COPY with all its requirement specified in technical specification of CIS for VSDC",
+  "tests": [
+   "T15"
+  ],
+  "howMet": "An existing receipt is re-printed only as a CS/CR copy with the COPY banner.",
+  "evidencePath": "api/src/certification/T15.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 31,
+  "section": "PRINTING",
+  "requirement": "The printed receipt shall have a QR code as specified in technical specification of CIS for VSDC",
+  "tests": [
+   "T18"
+  ],
+  "howMet": "Signed receipts carry the QR payload (date#time#SDC#receipt number#internal data#signature); the printer draws the QR code. Scanning with a phone is a manual check.",
+  "evidencePath": "api/src/certification/T18.cert.test.ts",
+  "documentRef": "docs/certification/manual-checks.md",
+  "kind": "AUTOMATED+MANUAL"
+ },
+ {
+  "id": 32,
+  "section": "PRINTING",
+  "requirement": "The CIS shall print official RRA logos on each each receipt regardless the type",
+  "tests": [
+   "T18"
+  ],
+  "howMet": "The RRA logo block is the first block of every receipt type.",
+  "evidencePath": "api/src/certification/T18.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 33,
+  "section": "RECEIPT",
+  "requirement": "Receipt Header: the name and the address must contain at least 3 lines",
+  "tests": [
+   "T18"
+  ],
+  "howMet": "The header carries the trade name, an address of three lines and the TIN.",
+  "evidencePath": "api/src/certification/T18.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 34,
+  "section": "RECEIPT",
+  "requirement": "TIN must be written in first block and SDC information before the last block",
+  "tests": [
+   "T18"
+  ],
+  "howMet": "TIN is in the first block; the SDC information block comes before the last (CIS) block.",
+  "evidencePath": "api/src/certification/T18.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 35,
+  "section": "RECEIPT",
+  "requirement": "TIN, Name and Mobile contact number of Client must be included, in Case there is no TIN, Mobile contact must be used",
+  "tests": [
+   "T08"
+  ],
+  "howMet": "Buyer TIN, name and mobile number are captured; without a TIN the mobile number identifies the buyer.",
+  "evidencePath": "api/src/certification/T08.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 36,
+  "section": "RECEIPT",
+  "requirement": "The date, hour, minutes and seconds show when the receipt is issued",
+  "tests": [
+   "T18"
+  ],
+  "howMet": "The SDC block prints date, hour, minutes and seconds of the signing; the CIS block prints the issue time.",
+  "evidencePath": "api/src/certification/T18.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 37,
+  "section": "RECEIPT",
+  "requirement": "CIS shall manage purchase code from sales",
+  "tests": [
+   "T08"
+  ],
+  "howMet": "The 6-character purchase code is required with a buyer TIN, validated locally and by the VSDC (881-884), and cannot be reused.",
+  "evidencePath": "api/src/certification/T08.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 38,
+  "section": "RECEIPT",
+  "requirement": "CIS shall manage purchase code from purchases",
+  "tests": [
+   "T22"
+  ],
+  "howMet": "Purchases received from RRA keep the supplier purchase data and are confirmed with savePurchases.",
+  "evidencePath": "api/src/certification/T22.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 39,
+  "section": "RECEIPT",
+  "requirement": "The CIS shall be able to manage price discounts when making receipt",
+  "tests": [
+   "T06"
+  ],
+  "howMet": "Line discounts are applied before tax, shown on the receipt and sent in the item list (limit per role).",
+  "evidencePath": "api/src/modules/sales/sales.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 40,
+  "section": "COPY RECEIPT",
+  "requirement": "The copy (CS, CR) receipt must contain same sales information as previously printed normal sale (NS) or normal refund (NR) receipt, with clear designation of COPY sign",
+  "tests": [
+   "T15"
+  ],
+  "howMet": "The copy carries the same items, amounts and taxes as the original, with the COPY designation.",
+  "evidencePath": "api/src/certification/T15.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 41,
+  "section": "TRAINING RECEIPT",
+  "requirement": "The training (TS, TR) receipt can contain similar information as normal sale (NS) or normal refund (NR) receipt, with clear designation of TRAINING sign",
+  "tests": [
+   "T16"
+  ],
+  "howMet": "Training receipts carry the same layout as a normal receipt with the TRAINING designation.",
+  "evidencePath": "api/src/certification/T16.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 42,
+  "section": "TRAINING RECEIPT",
+  "requirement": "Operation in training mode must be activated by function different than sales mode",
+  "tests": [
+   "T16"
+  ],
+  "howMet": "Training mode is a separate till and permission (sales.training), not a switch inside the normal sale.",
+  "evidencePath": "api/src/certification/T16.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 43,
+  "section": "PROFORMA RECEIPT",
+  "requirement": "The proforma (PS) receipt can contain similar information as normal sale (NS) receipt, with clear designation of PROFORMA sign",
+  "tests": [
+   "T17"
+  ],
+  "howMet": "Proforma receipts use the normal layout with the PROFORMA designation and the not-official text.",
+  "evidencePath": "api/src/certification/T17.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 44,
+  "section": "CIS JOURNAL RECORDS",
+  "requirement": "The journal is a document which is issued in the same time with the receipt (of type normal) and which contains the same data as the printed slip (ether paper and electronic form), EJ must be compared with printed slip and must be the same.",
+  "tests": [
+   "T19"
+  ],
+  "howMet": "The electronic journal receives the exact printed text in the same transaction as the receipt, hash-chained and append-only.",
+  "evidencePath": "api/src/certification/T19.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 45,
+  "section": "TAX RATES",
+  "requirement": "The CIS shall be able to configure the tax rates (A,B,C,D) as specified in National tax law",
+  "tests": [
+   "T02"
+  ],
+  "howMet": "Tax rates A-D come from the RRA code list (class 04) and are shown read-only in Settings; they cannot be edited locally.",
+  "evidencePath": "api/src/certification/T02.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 46,
+  "section": "TAX RATES",
+  "requirement": "The CIS shall be able to print the tax values with label which indicates taxes used (A,B,C,D)",
+  "tests": [
+   "T18"
+  ],
+  "howMet": "Taxes are printed per label (TOTAL B-18.00%, TOTAL TAX B).",
+  "evidencePath": "api/src/certification/T18.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 47,
+  "section": "TAX RATES",
+  "requirement": "The CIS shall round values of tax on two decimals. (<5 - down, >=5 -up)",
+  "tests": [],
+  "howMet": "Tax amounts are rounded half-up to two decimals on the label total (tax-engine, edge cases x.xx5).",
+  "evidencePath": "api/src/tax-engine/src/index.test.ts",
+  "documentRef": "docs/certification/documents.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 48,
+  "section": "TAX RATES",
+  "requirement": "If tax rate is programmed with value > 0, the tax label and value must be printed on every receipt regardless if sale was including that particular tax rate (B)",
+  "tests": [
+   "T18"
+  ],
+  "howMet": "A label with a rate above 0 (B) prints on every receipt even when no item uses it.",
+  "evidencePath": "api/src/certification/T18.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 49,
+  "section": "TAX RATES",
+  "requirement": "If tax rate is = 0, the tax label and value must be printed only when item with this particular tax rate is used (A,C and D)",
+  "tests": [
+   "T18"
+  ],
+  "howMet": "0 % labels (A, C, D) print only when an item with that label is on the receipt.",
+  "evidencePath": "api/src/certification/T18.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 50,
+  "section": "COUNTERS",
+  "requirement": "The CIS shall have a consecutive counter for receipts regardless the type.",
+  "tests": [
+   "T06",
+   "T12",
+   "T15",
+   "T16"
+  ],
+  "howMet": "Each receipt type has its own consecutive counter and a total counter shared by all types (A/B RT).",
+  "evidencePath": "api/src/certification/T06.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 51,
+  "section": "COUNTERS",
+  "requirement": "The Counters start from integer 1 and increment by 1 according to its transaction",
+  "tests": [
+   "T06"
+  ],
+  "howMet": "Counters start at 1 and increase by 1 per transaction; a lost answer is recovered with the same number.",
+  "evidencePath": "api/src/certification/T07.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 52,
+  "section": "COUNTERS",
+  "requirement": "Item count presents number of items shown on the receipt (line by line, excluding voids)",
+  "tests": [
+   "T18"
+  ],
+  "howMet": "ITEMS NUMBER counts the lines of the receipt.",
+  "evidencePath": "api/src/certification/T18.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 53,
+  "section": "OPERATIONAL FUNCTIONS",
+  "requirement": "The CIS shall be able to manage the stock for countable items.",
+  "tests": [
+   "T10",
+   "T25"
+  ],
+  "howMet": "Stock is kept per item and warehouse in a ledger; sales above the stock on hand are blocked.",
+  "evidencePath": "api/src/certification/T10.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 54,
+  "section": "PROHIBITED FUNCTIONS",
+  "requirement": "The CIS shall be able to print a copy sales from the existing normal receipt as specified in technical specification of CIS for VSDC",
+  "tests": [
+   "T15"
+  ],
+  "howMet": "A copy is printed from an existing normal receipt (NS) or refund (NR) as specified.",
+  "evidencePath": "api/src/certification/T15.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 55,
+  "section": "OPERATIONAL FUNCTIONS",
+  "requirement": "Label COPY, TRAINING, PROFORMA has to be placed on the ticket. Moreover, in such a case the following text after the tax calculation and at the bottom of the ticket to be printed: \"THIS IS NOT AN OFFICIAL RECEIPT”",
+  "tests": [
+   "T15",
+   "T16",
+   "T17"
+  ],
+  "howMet": "COPY, TRAINING and PROFORMA labels are printed, with THIS IS NOT AN OFFICIAL RECEIPT after the tax calculation and at the bottom.",
+  "evidencePath": "api/src/certification/T15.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 56,
+  "section": "OPERATIONAL FUNCTIONS",
+  "requirement": "The Refund receipt has always to be printed with a negative, (-) minus sign in front of each amount",
+  "tests": [
+   "T12"
+  ],
+  "howMet": "Refund receipts print a minus sign in front of each amount.",
+  "evidencePath": "api/src/certification/T12.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 57,
+  "section": "NORMAL REFUND",
+  "requirement": "The Refund receipt must have the reference to which normal receipt number it is made",
+  "tests": [
+   "T12"
+  ],
+  "howMet": "The refund prints the number of the normal receipt it refers to (REF. NORMAL RECEIPT#).",
+  "evidencePath": "api/src/certification/T12.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 58,
+  "section": "VSDC Initialization API",
+  "requirement": "CIS must able to Consume \"Initialization API\" using parameters provided (Tin, Bhf_id and Device serial number) as described in RRA VSDC API technical specification document",
+  "tests": [
+   "T01"
+  ],
+  "howMet": "Initialization uses TIN, branch id and device serial (selectInitInfo).",
+  "evidencePath": "api/src/certification/T01.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 59,
+  "section": "VSDC codes API",
+  "requirement": "CIS must able to Consume Codes api which contains all the codes to use for entire CIS integration, CIS should argonize all those codes based on their categories as described in RRA VSDC API technical specification document",
+  "tests": [
+   "T02"
+  ],
+  "howMet": "Codes are synced by class and used for validation (tax types, payment methods, stock types, ...).",
+  "evidencePath": "api/src/certification/T02.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 60,
+  "section": "VSDC codes API",
+  "requirement": "\"item codes\" must be created automatically based on the choice made during creation of item/service as described in RRA VSDC API technical specification document",
+  "tests": [
+   "T03"
+  ],
+  "howMet": "Item codes are generated from origin, type, packaging unit, quantity unit and a sequence.",
+  "evidencePath": "api/src/certification/T03.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 61,
+  "section": "VSDC item Classification API /UNSPS Code",
+  "requirement": "CIS must consume Item class API/UNSPSC to use for \"Item Classification code\" as described in RRA VSDC API technical specification document",
+  "tests": [
+   "T02"
+  ],
+  "howMet": "The UNSPSC item classification list is synced and used for the item classification code.",
+  "evidencePath": "api/src/certification/T02.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 62,
+  "section": "VSDC Customer API",
+  "requirement": "CIS must consume Customer API as described in RRA VSDC API technical specification document",
+  "tests": [
+   "T05"
+  ],
+  "howMet": "selectCustomer checks a buyer TIN with RRA; closed or unknown TINs are rejected.",
+  "evidencePath": "api/src/certification/T05.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 63,
+  "section": "VSDC SaveItem API",
+  "requirement": "CIS must able to save all items/services to RRA as described in RRA VSDC API technical specification document",
+  "tests": [
+   "T03"
+  ],
+  "howMet": "Every item is saved to RRA with saveItems through the outbox.",
+  "evidencePath": "api/src/certification/T03.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 64,
+  "section": "VSDC Select Item API",
+  "requirement": "CIS must able to select items/services from RRA as described in RRA VSDC API technical specification document",
+  "tests": [
+   "T04"
+  ],
+  "howMet": "Items are restored from RRA with selectItems (full request date).",
+  "evidencePath": "api/src/certification/T04.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 65,
+  "section": "VSDC Notice API",
+  "requirement": "CIS must be able to receive notices from RRA Notice API as described in RRA VSDC API technical specification document",
+  "tests": [
+   "T28"
+  ],
+  "howMet": "Notices are pulled, stored once, counted as unread and shown in the bell.",
+  "evidencePath": "api/src/certification/T28.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 66,
+  "section": "VSDC Import Items API",
+  "requirement": "CIS must able to receive importation details as described in RRA VSDC API technical specification document",
+  "tests": [
+   "T24"
+  ],
+  "howMet": "Import declarations are received with selectImportItems and listed with status and RWF value.",
+  "evidencePath": "api/src/certification/T24.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 67,
+  "section": "VSDC Import Items API",
+  "requirement": "(validation on request date) CIS must able to manage importation \"Request date\" by allowing only above Date compared to previous request",
+  "tests": [
+   "T24"
+  ],
+  "howMet": "The request date is validated: only later dates than the last one served are accepted.",
+  "evidencePath": "api/src/certification/T24.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 68,
+  "section": "VSDC Imported Item",
+  "requirement": "status update API CIS must able to update importations status once approved or rejected as described in RRA VSDC API technical specification document",
+  "tests": [
+   "T24"
+  ],
+  "howMet": "Approving or cancelling an import sends updateImportItems.",
+  "evidencePath": "api/src/certification/T24.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 69,
+  "section": "VSDS Sales Transaction",
+  "requirement": "Save API CIS must able to save sales transactions as described in RRA VSDC API technical specification document",
+  "tests": [
+   "T06"
+  ],
+  "howMet": "Sales are saved with saveSales (see T06).",
+  "evidencePath": "api/src/certification/T06.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 70,
+  "section": "VSDC Select Purchase-Sales",
+  "requirement": "Transaction API CIS must be able to receive purchases as described in RRA VSDC API technical specification document",
+  "tests": [
+   "T22"
+  ],
+  "howMet": "Purchases are received with selectTrnsPurchaseSales (pulled once, duplicates ignored).",
+  "evidencePath": "api/src/certification/T22.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 71,
+  "section": "VSDC Purchase-Transaction-Save API",
+  "requirement": "CIS must be able to update purchases received as described in RRA VSDC API technical specification document",
+  "tests": [
+   "T22",
+   "T23"
+  ],
+  "howMet": "Received purchases are accepted or rejected, and manual purchases and returns are sent, with savePurchases.",
+  "evidencePath": "api/src/certification/T22.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 72,
+  "section": "VSDC Stock In/Out-Save API",
+  "requirement": "CIS must send stock IN and Stock OUT to RRA for each item received or sold as described in RRA VSDC API technical specification document",
+  "tests": [
+   "T25"
+  ],
+  "howMet": "Stock in and stock out are sent with saveStockItems for every movement.",
+  "evidencePath": "api/src/certification/T25.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 73,
+  "section": "VSDC Save-StockMaster API",
+  "requirement": "CIS must send the stock remains after receiving or selling any item as described in RRA VSDC API technical specification document",
+  "tests": [
+   "T25"
+  ],
+  "howMet": "The remaining quantity of every item is sent with saveStockMaster after each movement.",
+  "evidencePath": "api/src/certification/T25.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 74,
+  "section": "VSDC importation/purchase/stock",
+  "requirement": "Stock must be affected and sychronized at real time for approved importations, received purchases and sales level",
+  "tests": [
+   "T25",
+   "T24",
+   "T22"
+  ],
+  "howMet": "Approved imports, received purchases and sales change the stock at once and are synchronized to RRA in order.",
+  "evidencePath": "api/src/certification/T25.cert.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ },
+ {
+  "id": 75,
+  "section": "COMMUNICATION PROTOCOL",
+  "requirement": "The CIS shall be able to display and handle errors received from VSDC",
+  "tests": [
+   "T07"
+  ],
+  "howMet": "VSDC result codes are mapped to plain messages, actions and HTTP statuses; unknown codes keep the raw code.",
+  "evidencePath": "api/src/shared/src/vsdcResult.test.ts",
+  "documentRef": "docs/certification/matrix.md",
+  "kind": "AUTOMATED"
+ }
+]

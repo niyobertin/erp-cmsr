@@ -20,3 +20,6 @@ backoffice/src/**/*.d.ts
 api/.vsdc-sim-*.json
 backups/
 api/backups/
+
+# Certification run output (CMSR-83): regenerate with pnpm cert:run
+/evidence/
