@@ -186,6 +186,24 @@ export const NAVIGATION: NavItem[] = [
         permission: [P.ACCOUNTING_MANAGE, P.AUDIT_VIEW],
       },
       {
+        label: en.nav.backups,
+        icon: Database,
+        to: '/settings/backups',
+        permission: [P.SETTINGS_MANAGE, P.AUDIT_VIEW],
+      },
+      {
+        label: en.nav.auditOverview,
+        icon: FileText,
+        to: '/settings/audit-overview',
+        permission: [P.AUDIT_VIEW, P.SETTINGS_MANAGE],
+      },
+      {
+        label: en.nav.auditTables,
+        icon: Database,
+        to: '/settings/audit-tables',
+        permission: [P.AUDIT_VIEW, P.SETTINGS_MANAGE],
+      },
+      {
         label: en.nav.serviceMode,
         icon: Wrench,
         to: '/settings/service-mode',

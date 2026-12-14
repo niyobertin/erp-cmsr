@@ -1047,6 +1047,42 @@ model ZReport {
   @@index([branchId, createdAt])
 }
 
+/**
+ * ---------- Backups (CMSR-82, CIS 7.26) ----------
+ * One row per nightly / manual encrypted backup and per weekly restore test. Instance-wide (a backup is the whole
+ * database), so there is no companyId. Never deleted: it is the evidence that backups ran and could be restored.
+ */
+enum BackupRunKind {
+  BACKUP
+  RESTORE_TEST
+}
+
+enum BackupRunStatus {
+  RUNNING
+  OK
+  FAILED
+}
+
+model BackupRun {
+  id            String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  kind          BackupRunKind
+  status        BackupRunStatus @default(RUNNING)
+  trigger       String          @db.VarChar(20) // SCHEDULE | MANUAL
+  startedAt     DateTime        @default(now()) @db.Timestamptz(6)
+  finishedAt    DateTime?       @db.Timestamptz(6)
+  fileName      String?         @db.VarChar(200)
+  sizeBytes     BigInt?
+  sha256        String?         @db.Char(64)
+  // BACKUP: OK | SKIPPED (no off-site folder configured) | FAILED
+  offsiteStatus String?         @db.VarChar(10)
+  // RESTORE_TEST: tables and rows found in the restored copy
+  detail        Json?
+  error         String?         @db.VarChar(500)
+  triggeredById String?         @db.Uuid
+
+  @@index([kind, startedAt])
+}
+
 model ReceiptCounter {
   deviceId     String    @db.Uuid
   label        String    @db.Char(2)

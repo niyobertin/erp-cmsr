@@ -34,6 +34,8 @@ import { customersRouter, taxpayersRouter } from './modules/customers/customers.
 import { suppliersRouter } from './modules/suppliers/suppliers.routes.js';
 import { receiptsRouter } from './modules/receipts/receipts.routes.js';
 import { journalRouter } from './modules/journal/journal.routes.js';
+import { backupsRouter } from './modules/backups/backups.routes.js';
+import { auditDataRouter } from './modules/audit-data/auditData.routes.js';
 import { salesRouter } from './modules/sales/sales.routes.js';
 import { trainingSalesRouter } from './modules/sales/training.routes.js';
 import { proformaRouter } from './modules/sales/proforma.routes.js';
@@ -109,6 +111,8 @@ export function createApp(): Express {
   app.use('/api/v1/suppliers', suppliersRouter);
   app.use('/api/v1/receipts', receiptsRouter);
   app.use('/api/v1/audit/journal', journalRouter);
+  app.use('/api/v1/audit', auditDataRouter);
+  app.use('/api/v1/backups', backupsRouter);
   app.use('/api/v1/sales', salesRouter);
   app.use('/api/v1/training/sales', trainingSalesRouter);
   app.use('/api/v1/proformas', proformaRouter);

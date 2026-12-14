@@ -23,6 +23,7 @@ export * from './stock.js';
 export * from './stockCounts.js';
 export * from './xzReports.js';
 export * from './detailedReports.js';
+export * from './backups.js';
 export * from './customers.js';
 export * from './suppliers.js';
 export * from './receipts.js';

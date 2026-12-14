@@ -8,6 +8,7 @@
  *  - stock movements RRA lists for each branch (inter-branch transfers seen on RRA) every 15 minutes (CMSR-46)
  *  - RRA syncs: on request (BullMQ queue "rra-sync"), codes + item classes daily, notices + branches hourly
  *  - proforma expiry after each Kigali midnight (CMSR-54)
+ *  - nightly encrypted backup + off-site copy, weekly restore test (CMSR-82)
  * Each loop waits for its previous run to finish, so runs never overlap within a process; the outbox
  * also holds a per-device advisory lock, so several workers can run side by side.
  */
@@ -17,6 +18,7 @@ import { Redis } from 'ioredis';
 import { config } from '../lib/config.js';
 import { logger } from '../lib/logger.js';
 import { prisma } from '../lib/prisma.js';
+import { runScheduled as runScheduledBackups } from '../modules/backups/backups.service.js';
 import {
   CUSTOMER_SOURCE_TYPE,
   ITEM_SOURCE_TYPE,
@@ -212,6 +214,12 @@ loop('rra-daily-sync', () => 24 * HOUR, async () => {
 loop('proforma-expiry', () => kigaliDayStart(addDaysIso(toKigaliIsoDate(), 1)).getTime() - Date.now(), async () => {
   const expired = await expireOpenProformas(prisma);
   if (expired > 0) logger.info({ count: expired }, 'expired proformas');
+});
+
+// Nightly encrypted backup (once per Kigali day after BACKUP_HOUR) and the weekly restore test (CMSR-82).
+loop('backups', () => HOUR, async () => {
+  const done = await runScheduledBackups();
+  if (done.backup || done.restoreTest) logger.info(done, 'scheduled backup run');
 });
 
 logger.info('worker started');

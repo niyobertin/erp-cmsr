@@ -24,6 +24,7 @@ import '../../modules/customers/customers.openapi.js';
 import '../../modules/suppliers/suppliers.openapi.js';
 import '../../modules/receipts/receipts.openapi.js';
 import '../../modules/journal/journal.openapi.js';
+import '../../modules/backups/backups.openapi.js';
 import '../../modules/sales/sales.openapi.js';
 import '../../modules/sales/proforma.openapi.js';
 import '../../modules/printing/printers.openapi.js';

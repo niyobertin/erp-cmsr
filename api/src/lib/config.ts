@@ -35,6 +35,13 @@ const environmentSchema = z.object({
   SERVICE_MODE_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   // Where encrypted database backups are written (TIN reset now, nightly backups in CMSR-82).
   BACKUP_DIR: z.string().min(1).default('./backups'),
+  // Nightly backups (CMSR-82): a second copy goes here (a mounted off-site or network folder); empty = not configured.
+  BACKUP_OFFSITE_DIR: z.string().optional().transform((value) => (value && value.trim() !== '' ? value : undefined)),
+  // Backups older than this are removed (both folders); the newest one is always kept.
+  BACKUP_RETENTION_DAYS: z.coerce.number().int().min(1).default(30),
+  // Kigali hour (0-23) after which the nightly backup may run, and the days between restore tests.
+  BACKUP_HOUR: z.coerce.number().int().min(0).max(23).default(2),
+  RESTORE_TEST_INTERVAL_DAYS: z.coerce.number().int().min(1).default(7),
   CIS_NAME: z.string().min(1),
   CIS_VERSION: z.string().min(1),
   REQUIRE_OPEN_SHIFT: z.enum(['true', 'false']).transform((value) => value === 'true'),

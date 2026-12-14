@@ -15,7 +15,7 @@ let setup: Awaited<ReturnType<typeof createCompanyWithDevice>>;
 let item: Awaited<ReturnType<typeof createSaleItem>>;
 const counters = new Map<string, number>();
 const today = toKigaliIsoDate();
-const get = (path: string, auth = setup.admin.auth) => request(app).get(`/api/v1/reports/detailed/${path}`).set(auth);
+const get = (path: string, auth: Record<string, string> = setup.admin.auth) => request(app).get(`/api/v1/reports/detailed/${path}`).set(auth);
 
 beforeAll(async () => {
   await seedSaleCodeLists();

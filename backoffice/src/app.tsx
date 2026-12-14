@@ -44,6 +44,8 @@ import { CompaniesPage } from './features/organisation/CompaniesPage.js';
 import { CompanyDetailPage } from './features/organisation/CompanyDetailPage.js';
 import { DeviceInitializationPage } from './features/devices/DeviceInitializationPage.js';
 import { ServiceModePage } from './features/service-mode/ServiceModePage.js';
+import { BackupsPage } from './features/backups/BackupsPage.js';
+import { AuditOverviewPage, AuditTablesPage } from './features/audit-data/AuditPages.js';
 import { SystemSettingsPage } from './features/settings/SystemSettingsPage.js';
 import { PrintersPage } from './features/printers/PrintersPage.js';
 import { RraDataPage } from './features/rra/RraDataPage.js';
@@ -128,6 +130,9 @@ export function App() {
         <Route path="settings/devices/:deviceId" element={<DeviceInitializationPage />} />
         <Route path="settings/system" element={<SystemSettingsPage />} />
         <Route path="settings/service-mode" element={<ServiceModePage />} />
+        <Route path="settings/backups" element={<BackupsPage />} />
+        <Route path="settings/audit-overview" element={<AuditOverviewPage />} />
+        <Route path="settings/audit-tables" element={<AuditTablesPage />} />
         <Route path="settings/bank-accounts" element={<BankAccountsPage />} />
         <Route path="settings/printers" element={<PrintersPage />} />
         <Route path="settings/rra-data" element={<RraDataPage />} />
