@@ -71,6 +71,7 @@ const createCartStore = () => create<CartState>((set) => ({
 
 export const useCart = createCartStore();
 export const useTrainingCart = createCartStore();
+export const useProformaCart = createCartStore();
 
 export type PricedLine = CartLine & {
   unitPrice: Decimal;

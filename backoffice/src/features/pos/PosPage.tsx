@@ -28,6 +28,7 @@ import {
   POS_PERMISSIONS,
   PRICE_GROUPS,
   saleClientErrorField,
+  type CreatedProformaDto,
   type CreatedSaleDto,
   type PosBootstrapDto,
   type PosItemDto,
@@ -43,7 +44,8 @@ import { useDebouncedValue } from '../../lib/useDebouncedValue.js';
 import { ApiErrorAlert } from './ApiErrorAlert.js';
 import { CreditOverrideDialog } from '../sales/CreditOverrideDialog.js';
 import { creditLimitDetails } from '../sales/creditOverride.js';
-import { priceCart, useCart, useTrainingCart } from './cart.js';
+import { priceCart, useCart, useProformaCart, useTrainingCart } from './cart.js';
+import { ProformaDialog, ProformaIssued } from './ProformaParts.js';
 import { FefoHint } from './FefoHint.js';
 import { FitText } from './FitText.js';
 import { formatAmount, formatQty } from './format.js';
@@ -58,6 +60,7 @@ const BOOTSTRAP_REFRESH_MS = 15 * 60 * 1000;
 const NO_DEVICE_REASON = 'Payment is disabled: this branch has no initialized VSDC device.';
 const BLOCKED_REASON = 'Payment is disabled: the VSDC is not answering, so no receipt can be issued (RRA).';
 const trainingText = en.sales.training;
+const proformaText = en.sales.proformaPos;
 
 const rwf = (value: Decimal.Value | { toString(): string }) => `RWF ${formatAmount(value)}`;
 const initials = (name: string) =>
@@ -74,7 +77,11 @@ const initials = (name: string) =>
  * Shortcuts: F2 search, F4 customer, F8 pay, Esc cancel / close. Selling always needs the API: the VSDC
  * signs before anything prints.
  */
-export function PosPage({ trainingMode = false }: { trainingMode?: boolean }) {
+/**
+ * The till. Three modes: a normal sale, Training (TS, CMSR-54) and Proforma (PS): the same screen and the same VSDC
+ * signing, but a proforma collects no payment, moves no stock and asks for a valid-until date instead.
+ */
+export function PosPage({ trainingMode = false, proformaMode = false }: { trainingMode?: boolean; proformaMode?: boolean }) {
   const { user, activeBranchId, setActiveBranchId } = useAuth();
   const navigate = useNavigate();
   const bootstrap = useQuery({
@@ -86,11 +93,15 @@ export function PosPage({ trainingMode = false }: { trainingMode?: boolean }) {
   const vsdc = useVsdcStatus({ api, getAccessToken: session.getAccessToken, enabled: Boolean(user), branchId: activeBranchId });
   const normalCart = useCart();
   const trainingCart = useTrainingCart();
-  const cart = trainingMode ? trainingCart : normalCart;
+  const proformaCart = useProformaCart();
+  const cart = proformaMode ? proformaCart : trainingMode ? trainingCart : normalCart;
+  // Training and proforma never touch stock: no stock limit on the cart and no stock check.
+  const offStock = trainingMode || proformaMode;
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string>('');
   const [showClient, setShowClient] = useState(false);
-  const [modal, setModal] = useState<'payment' | 'held' | null>(null);
+  const [modal, setModal] = useState<'payment' | 'held' | 'proforma' | null>(null);
+  const [proformaDone, setProformaDone] = useState<CreatedProformaDto | null>(null);
   const [held, setHeld] = useState<HeldCart[]>([]);
   const [toast, setToast] = useState<{ text: string; bad?: boolean } | null>(null);
   const [payError, setPayError] = useState<unknown>(null);
@@ -119,7 +130,7 @@ export function PosPage({ trainingMode = false }: { trainingMode?: boolean }) {
   const inCart = useCallback((itemId: string) => new Decimal(cart.lines.find((line) => line.item.id === itemId)?.qty || '0'), [cart.lines]);
   const addItem = useCallback(
     (item: PosItemDto, wanted: Decimal.Value = 1): boolean => {
-      if (trainingMode || item.availableQty === null) {
+      if (offStock || item.availableQty === null) {
         cart.add(item, new Decimal(wanted).toString());
         return true;
       }
@@ -131,10 +142,10 @@ export function PosPage({ trainingMode = false }: { trainingMode?: boolean }) {
       cart.add(item, Decimal.min(wanted, left).toString());
       return true;
     },
-    [cart, inCart, show, trainingMode],
+    [cart, inCart, show, offStock],
   );
   const setQty = (item: PosItemDto, qty: string) => {
-    if (!trainingMode && item.availableQty !== null && qty !== '' && new Decimal(qty || '0').greaterThan(item.availableQty)) {
+    if (!offStock && item.availableQty !== null && qty !== '' && new Decimal(qty || '0').greaterThan(item.availableQty)) {
       show(`Only ${formatQty(item.availableQty)} ${item.name} in stock`, true);
       cart.setQty(item.id, formatQty(item.availableQty));
       return;
@@ -172,11 +183,11 @@ export function PosPage({ trainingMode = false }: { trainingMode?: boolean }) {
   const stock = useQuery({
     queryKey: ['pos', 'stock', activeBranchId, stockLines],
     queryFn: () => api.get<StockCheckDto>(`/api/v1/sales/stock-check?lines=${stockLines}`),
-    enabled: !trainingMode && stockLines.length > 0,
+    enabled: !offStock && stockLines.length > 0,
     retry: false,
   });
   const short = new Map(
-    (trainingMode ? [] : stock.data?.lines ?? [])
+    (offStock ? [] : stock.data?.lines ?? [])
       .filter((line) => !line.sufficient)
       .map((line) => [line.itemId, line]),
   );
@@ -188,8 +199,8 @@ export function PosPage({ trainingMode = false }: { trainingMode?: boolean }) {
   const openPayment = useCallback(() => {
     if (!canPay) return;
     setPayError(null);
-    setModal('payment');
-  }, [canPay]);
+    setModal(proformaMode ? 'proforma' : 'payment');
+  }, [canPay, proformaMode]);
 
   // F2 search · F4 customer · F8 pay · Esc closes the open screen, else cancels the sale.
   useEffect(() => {
@@ -209,7 +220,7 @@ export function PosPage({ trainingMode = false }: { trainingMode?: boolean }) {
         else if (
           cart.lines.length > 0 &&
           window.confirm(
-            trainingMode ? 'Cancel this training sale and empty the cart?' : 'Cancel this sale and empty the cart?',
+            proformaMode ? 'Cancel this quotation and empty the cart?' : trainingMode ? 'Cancel this training sale and empty the cart?' : 'Cancel this sale and empty the cart?',
           )
         )
           cart.clear();
@@ -254,8 +265,40 @@ export function PosPage({ trainingMode = false }: { trainingMode?: boolean }) {
     }
   };
 
+  /** Proforma mode: the cart is signed as a proforma (PS) with its valid-until date; nothing is paid. */
+  const issueProforma = async (validUntil: string) => {
+    setPaying(true);
+    setPayError(null);
+    setClientErrors({});
+    try {
+      const created = await api.postWithHeaders<CreatedProformaDto>(
+        '/api/v1/proformas',
+        {
+          ...clientSectionToSale(cart.client),
+          lines: cart.lines.map((line) => ({ itemId: line.item.id, qty: line.qty, discountRate: line.discountRate || undefined })),
+          validUntil,
+        },
+        { 'Idempotency-Key': cart.key },
+      );
+      setModal(null);
+      setProformaDone(created);
+    } catch (error) {
+      setPayError(error);
+      if (error instanceof ApiClientError) {
+        const field = saleClientErrorField(error);
+        if (field) {
+          setClientErrors({ [field]: error.message });
+          setShowClient(true);
+        }
+      }
+    } finally {
+      setPaying(false);
+    }
+  };
+
   const newSale = useCallback(() => {
     setSale(null);
+    setProformaDone(null);
     cart.clear();
     setShowClient(false);
     void bootstrap.refetch();
@@ -278,6 +321,11 @@ export function PosPage({ trainingMode = false }: { trainingMode?: boolean }) {
     if (cartBack) cart.load(cartBack);
     setModal(null);
   };
+  const exitProforma = () => {
+    if (!window.confirm(proformaText.exitConfirm)) return;
+    proformaCart.clear();
+    navigate('/sales/pos');
+  };
   const exitTraining = () => {
     if (!window.confirm(trainingText.exitConfirm)) return;
     trainingCart.clear();
@@ -299,13 +347,13 @@ export function PosPage({ trainingMode = false }: { trainingMode?: boolean }) {
   // Full screen: the till covers the whole window (sidebar and top bar hidden), like a POS terminal.
   return (
     <Can
-      permission={trainingMode ? [PERMISSIONS.SALES_TRAINING] : POS_PERMISSIONS}
+      permission={trainingMode && !proformaMode ? [PERMISSIONS.SALES_TRAINING] : POS_PERMISSIONS}
       fallback={<div className="p-10 text-center text-slate-600">You do not have permission to sell.</div>}
     >
       <div
         className={clsx(
           'grid overflow-hidden bg-canvas text-slate-900',
-          trainingMode ? 'grid-rows-[auto_auto_1fr]' : 'grid-rows-[auto_1fr]',
+          offStock ? 'grid-rows-[auto_auto_1fr]' : 'grid-rows-[auto_1fr]',
           fullScreen ? 'fixed inset-0 z-[45]' : 'h-full',
         )}
         data-fullscreen={fullScreen}
@@ -314,7 +362,7 @@ export function PosPage({ trainingMode = false }: { trainingMode?: boolean }) {
           <header className="flex items-center gap-4 bg-gradient-to-r from-navy-900 to-navy-800 px-5 py-3 text-white">
             <Logo tone="light" />
             <span className="hidden h-6 w-px bg-white/25 sm:block" aria-hidden />
-            <span className="hidden text-lg font-medium text-white/85 sm:block">{trainingMode ? trainingText.title : 'Point of sale'}</span>
+            <span className="hidden text-lg font-medium text-white/85 sm:block">{proformaMode ? proformaText.title : trainingMode ? trainingText.title : 'Point of sale'}</span>
             <div className="ml-auto flex items-center gap-4 text-sm">
               <label className="flex items-center gap-1.5">
                 <MapPin className="h-4 w-4 text-white/70" aria-hidden />
@@ -339,14 +387,14 @@ export function PosPage({ trainingMode = false }: { trainingMode?: boolean }) {
                 <UserRound className="h-4 w-4 text-white/70" aria-hidden /> Cashier: {cashierName}
               </span>
               <VsdcPill status={vsdcStatus} />
-              {!trainingMode && (
+              {!offStock && (
                 <button type="button" onClick={() => navigate('/sales/cash')} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/20 px-3 font-semibold hover:bg-white/10" title={en.cash.title}>
                   <Wallet className="h-4 w-4" aria-hidden /> {en.cash.title}
                 </button>
               )}
-              {trainingMode && (
-                <button type="button" onClick={exitTraining} className="inline-flex h-9 items-center rounded-lg border border-orange-200 px-3 font-semibold text-orange-100 hover:bg-orange-500/20">
-                  {trainingText.exit}
+              {offStock && (
+                <button type="button" onClick={proformaMode ? exitProforma : exitTraining} className="inline-flex h-9 items-center rounded-lg border border-orange-200 px-3 font-semibold text-orange-100 hover:bg-orange-500/20">
+                  {proformaMode ? proformaText.exit : trainingText.exit}
                 </button>
               )}
               <button type="button" onClick={() => setFullScreen(false)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/20 px-3 font-semibold hover:bg-white/10" title="Exit full screen">
@@ -356,7 +404,7 @@ export function PosPage({ trainingMode = false }: { trainingMode?: boolean }) {
           </header>
         ) : (
           <header className="flex items-center gap-3 border-b border-slate-200 bg-white px-5 py-2.5">
-            <h1 className="text-lg font-bold text-slate-900">{trainingMode ? trainingText.title : 'Point of sale'}</h1>
+            <h1 className="text-lg font-bold text-slate-900">{proformaMode ? proformaText.title : trainingMode ? trainingText.title : 'Point of sale'}</h1>
             <span className="hidden items-center gap-1.5 text-sm text-slate-600 md:flex">
               <UserRound className="h-4 w-4" aria-hidden /> Cashier: {cashierName}
             </span>
@@ -365,7 +413,7 @@ export function PosPage({ trainingMode = false }: { trainingMode?: boolean }) {
               <span className="lg:hidden">
                 <VsdcPill status={vsdcStatus} />
               </span>
-              {!trainingMode && (
+              {!offStock && (
                 <button type="button" onClick={() => navigate('/sales/cash')} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-700 hover:border-brand-300 hover:text-brand-700" title={en.cash.title}>
                   <Wallet className="h-4 w-4" aria-hidden /> {en.cash.title}
                 </button>
@@ -373,16 +421,22 @@ export function PosPage({ trainingMode = false }: { trainingMode?: boolean }) {
               <button type="button" onClick={() => setFullScreen(true)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-700 hover:border-brand-300 hover:text-brand-700" title="Full screen (till mode)">
                 <Maximize2 className="h-4 w-4" aria-hidden /> Full screen
               </button>
-              {trainingMode && (
-                <button type="button" onClick={exitTraining} className="inline-flex h-9 items-center rounded-lg border border-orange-300 bg-orange-50 px-3 text-sm font-semibold text-orange-900 hover:bg-orange-100">
-                  {trainingText.exit}
+              {offStock && (
+                <button type="button" onClick={proformaMode ? exitProforma : exitTraining} className="inline-flex h-9 items-center rounded-lg border border-orange-300 bg-orange-50 px-3 text-sm font-semibold text-orange-900 hover:bg-orange-100">
+                  {proformaMode ? proformaText.exit : trainingText.exit}
                 </button>
               )}
             </div>
           </header>
         )}
 
-        {trainingMode && (
+        {proformaMode && (
+          <div role="status" data-testid="proforma-mode-banner" className="flex w-full items-center justify-center gap-3 bg-sky-600 px-4 py-2 text-center font-extrabold tracking-wide text-white">
+            <span>{proformaText.banner}</span>
+            <span className="font-semibold">{proformaText.notInvoice}</span>
+          </div>
+        )}
+        {trainingMode && !proformaMode && (
           <div
             role="status"
             data-testid="training-mode-banner"
@@ -448,7 +502,7 @@ export function PosPage({ trainingMode = false }: { trainingMode?: boolean }) {
               )}
               {data && products.length === 0 && <p className="col-span-full py-10 text-center text-slate-500">No product matches.</p>}
               {products.slice(0, 200).map((item) => {
-                const out = !trainingMode && item.availableQty !== null && new Decimal(item.availableQty).lessThanOrEqualTo(0);
+                const out = !offStock && item.availableQty !== null && new Decimal(item.availableQty).lessThanOrEqualTo(0);
                 const qtyInCart = cart.lines.find((line) => line.item.id === item.id)?.qty;
                 const selected = Boolean(qtyInCart);
                 return (
@@ -618,7 +672,7 @@ export function PosPage({ trainingMode = false }: { trainingMode?: boolean }) {
             {/* Total due + Pay */}
             <div className="mt-2 rounded-2xl bg-brand-50/70 px-4 py-3">
               <div className="flex items-baseline justify-between gap-2 text-sm text-slate-600">
-                <span className="font-semibold text-slate-700">Total due</span>
+                <span className="font-semibold text-slate-700">{proformaMode ? proformaText.quoteTotal : 'Total due'}</span>
                 {priced && !priced.totals.totTaxAmt.isZero() && <span className="text-xs">incl. VAT {formatAmount(priced.totals.totTaxAmt)}</span>}
               </div>
               <FitText max={34} min={14} className="font-bold tracking-tight text-slate-900" testId="total-due">
@@ -631,12 +685,16 @@ export function PosPage({ trainingMode = false }: { trainingMode?: boolean }) {
                 title={blockedReason ?? undefined}
                 className="mt-2 inline-flex h-14 w-full items-center justify-center gap-3 rounded-xl bg-gradient-to-b from-brand-600 to-brand-700 text-xl font-bold text-white shadow-sm hover:from-brand-500 hover:to-brand-600 disabled:cursor-not-allowed disabled:from-slate-300 disabled:to-slate-300"
               >
-                <CreditCard className="h-6 w-6" aria-hidden /> Pay · F8
+                <CreditCard className="h-6 w-6" aria-hidden /> {proformaMode ? `${proformaText.issue} · F8` : 'Pay · F8'}
               </button>
             </div>
           </section>
         </main>
 
+        {modal === 'proforma' && (
+          <ProformaDialog total={formatAmount(total)} issuing={paying} error={payError} hasCustomer={Boolean(customer)} onIssue={(validUntil) => void issueProforma(validUntil)} onClose={() => setModal(null)} />
+        )}
+        {proformaDone && <ProformaIssued created={proformaDone} onNew={newSale} />}
         {modal === 'payment' && (
           <PaymentScreen
             total={total}
@@ -686,6 +744,10 @@ export function PosPage({ trainingMode = false }: { trainingMode?: boolean }) {
 
 export function TrainingPosPage() {
   return <PosPage trainingMode />;
+}
+
+export function ProformaPosPage() {
+  return <PosPage proformaMode />;
 }
 
 /**

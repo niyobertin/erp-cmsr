@@ -17,7 +17,7 @@ import { ItemsPage } from './features/items/ItemsPage.js';
 import { CustomersPage } from './features/customers/CustomersPage.js';
 import { SuppliersPage } from './features/suppliers/SuppliersPage.js';
 import { JournalPage } from './features/journal/JournalPage.js';
-import { PosPage, TrainingPosPage } from './features/pos/PosPage.js';
+import { PosPage, ProformaPosPage, TrainingPosPage } from './features/pos/PosPage.js';
 import { CashPage } from './features/cash/CashPage.js';
 import { InvoicesPage } from './features/sales/InvoicesPage.js';
 import { TrainingDocumentsPage } from './features/sales/TrainingDocumentsPage.js';
@@ -93,6 +93,7 @@ export function App() {
         <Route index element={<DashboardPage />} />
         <Route path="sales/pos" element={<PosPage />} />
         <Route path="sales/training" element={<TrainingPosPage />} />
+        <Route path="sales/proforma-pos" element={<ProformaPosPage />} />
         <Route path="sales/training-documents" element={<TrainingDocumentsPage />} />
         <Route path="sales/cash" element={<CashPage />} />
         <Route path="notices" element={<NoticesPage />} />

@@ -8,6 +8,7 @@ import {
   ClipboardCheck,
   ClipboardEdit,
   Factory,
+  FilePlus2,
   FileText,
   MonitorSmartphone,
   Handshake,
@@ -72,6 +73,7 @@ export const NAVIGATION: NavItem[] = [
     children: [
       { label: en.nav.pos, icon: MonitorSmartphone, to: '/sales/pos', permission: SALE_PERMISSIONS },
       { label: en.nav.training, icon: MonitorSmartphone, to: '/sales/training', permission: [P.SALES_TRAINING] },
+      { label: en.nav.proformaPos, icon: FilePlus2, to: '/sales/proforma-pos', permission: SALE_PERMISSIONS },
       { label: en.nav.trainingDocuments, icon: FileText, to: '/sales/training-documents', permission: [P.SALES_TRAINING, P.AUDIT_VIEW] },
       { label: en.nav.invoices, icon: FileText, to: '/sales/invoices', permission: INVOICE_READ_PERMISSIONS },
       { label: en.nav.newInvoice, icon: FileText, to: '/sales/new', permission: SALE_PERMISSIONS },

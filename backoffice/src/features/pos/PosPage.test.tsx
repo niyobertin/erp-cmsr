@@ -7,17 +7,18 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PERMISSIONS, type PermissionCode, type PosBootstrapDto, type PosItemDto, type VsdcHealthDto } from '@cmsr/shared';
 import { AuthContext, type AuthState } from '../auth/useAuth.js';
-import { useCart, useTrainingCart } from './cart.js';
+import { useCart, useProformaCart, useTrainingCart } from './cart.js';
 
 const vsdc = vi.hoisted(() => ({ value: { health: null as VsdcHealthDto | null, noDevice: false } }));
 const apiGet = vi.hoisted(() => vi.fn());
+const apiPostH = vi.hoisted(() => vi.fn());
 
 vi.mock('@cmsr/shared/react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@cmsr/shared/react')>()),
   useVsdcStatus: () => vsdc.value,
 }));
 vi.mock('../../lib/api.js', () => ({
-  api: { get: apiGet, post: vi.fn(), postWithHeaders: vi.fn() },
+  api: { get: apiGet, post: vi.fn(), postWithHeaders: apiPostH },
   session: { getAccessToken: () => 'token', getBranchId: () => 'b1' },
 }));
 
@@ -63,8 +64,8 @@ const BOOTSTRAP: PosBootstrapDto = {
 
 const health = (status: VsdcHealthDto['status']): VsdcHealthDto => ({ deviceId: 'd1', branchId: 'b1', status, lastOkAt: null, failures: 0, since: null, checkedAt: null });
 
-function renderPos(trainingMode = false) {
-  const permissions = trainingMode ? [PERMISSIONS.SALES_TRAINING] : [PERMISSIONS.SALES_CREATE];
+function renderPos(trainingMode = false, proformaMode = false) {
+  const permissions = trainingMode && !proformaMode ? [PERMISSIONS.SALES_TRAINING] : [PERMISSIONS.SALES_CREATE];
   const auth = {
     status: 'authenticated',
     user: { id: 'u1', username: 'aline', fullName: 'Aline', roleId: 'r', roleName: 'Cashier', permissions, branchIds: ['b1'], branches: [{ id: 'b1', name: 'Head office', bhfId: '00' }], activeBranchId: 'b1', mustChangePassword: false },
@@ -77,7 +78,7 @@ function renderPos(trainingMode = false) {
       <QueryClientProvider client={client}>
         <AuthContext.Provider value={auth}>
           <PermissionsWrapper permissions={permissions}>
-            <PosPage trainingMode={trainingMode} />
+            <PosPage trainingMode={trainingMode} proformaMode={proformaMode} />
           </PermissionsWrapper>
         </AuthContext.Provider>
       </QueryClientProvider>
@@ -93,6 +94,8 @@ function PermissionsWrapper({ children, permissions }: { children: ReactNode; pe
 beforeEach(() => {
   useCart.getState().clear();
   useTrainingCart.getState().clear();
+  useProformaCart.getState().clear();
+  apiPostH.mockReset();
   vsdc.value = { health: health('OK'), noDevice: false };
   apiGet.mockImplementation(async (path: string) => {
     if (path === '/api/v1/pos/bootstrap') return BOOTSTRAP;
@@ -125,6 +128,46 @@ describe('POS (CMSR-49)', () => {
     expect(useTrainingCart.getState().lines).toHaveLength(1);
     expect(useCart.getState().lines).toHaveLength(1);
     expect(apiGet.mock.calls.some(([path]) => String(path).startsWith('/api/v1/sales/stock-check'))).toBe(false);
+  });
+
+  it('proforma mode: no stock limit, no payment, issues a proforma with a valid-until date', async () => {
+    apiPostH.mockResolvedValue({
+      invoice: { id: 'p1', invcNo: 7, label: 'PS', validUntil: '2027-01-15', totals: { totAmt: '4500.00' } },
+      receiptText: 'PROFORMA\nline',
+      receiptHtml: '',
+      change: '0.00',
+    });
+    renderPos(false, true);
+    expect((await screen.findByTestId('proforma-mode-banner')).textContent).toContain('PROFORMA MODE');
+    // Out of stock goods can be quoted; nothing is checked against stock.
+    fireEvent.click(await screen.findByRole('button', { name: 'Cooking oil (1 L)' }));
+    expect(useProformaCart.getState().lines).toHaveLength(1);
+    expect(useCart.getState().lines).toHaveLength(0);
+    expect(apiGet.mock.calls.some(([path]) => String(path).startsWith('/api/v1/sales/stock-check'))).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: /Issue proforma · F8/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Issue proforma' });
+    fireEvent.change(within(dialog).getByLabelText(/Valid until/), { target: { value: '2027-01-15' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Issue proforma' }));
+    await waitFor(() => expect(apiPostH).toHaveBeenCalledTimes(1));
+    const [path, body] = apiPostH.mock.calls[0]!;
+    expect(path).toBe('/api/v1/proformas');
+    expect(body).toMatchObject({ validUntil: '2027-01-15', lines: [{ itemId: 'i2', qty: '1' }] });
+    expect(body).not.toHaveProperty('payments');
+    expect((await screen.findByTestId('proforma-number')).textContent).toBe('#7 (PS)');
+    expect(screen.getByTestId('proforma-valid').textContent).toBe('2027-01-15');
+    fireEvent.click(screen.getByRole('button', { name: 'New proforma' }));
+    await waitFor(() => expect(useProformaCart.getState().lines).toHaveLength(0));
+  });
+
+  it('proforma mode shows the VSDC refusal and keeps the cart', async () => {
+    apiPostH.mockRejectedValue(new Error('The VSDC is not answering'));
+    renderPos(false, true);
+    fireEvent.click(await screen.findByRole('button', { name: 'Rice (5 kg)' }));
+    fireEvent.click(screen.getByRole('button', { name: /Issue proforma · F8/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Issue proforma' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Issue proforma' }));
+    expect((await within(dialog).findByRole('alert')).textContent).toContain('not answering');
+    expect(useProformaCart.getState().lines).toHaveLength(1);
   });
 
   it('re-prices the cart when the price group changes', async () => {
