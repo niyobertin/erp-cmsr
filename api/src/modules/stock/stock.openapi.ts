@@ -1,5 +1,11 @@
 import {
   ADJUSTMENT_SAR_TYPES,
+  TRANSFER_READ_PERMISSIONS,
+  TRANSFER_STATUSES,
+  TRANSFER_WRITE_PERMISSIONS,
+  createTransferSchema,
+  listTransfersQuerySchema,
+  receiveTransferSchema,
   STOCK_ADJUST_PERMISSIONS,
   STOCK_READ_PERMISSIONS,
   STOCK_SOURCE_TYPES,
@@ -225,5 +231,113 @@ documentRoute({
     404: { description: 'ITEM_NOT_FOUND or WAREHOUSE_NOT_FOUND' },
     422: { description: `BOM_EMPTY, ITEM_INACTIVE, ${stockRules.description}` },
     423: deviceMissing,
+  },
+});
+
+/* ---------- Inter-branch transfers (CMSR-46) ---------- */
+const transferIdParams = z.object({ id: z.string().uuid().openapi({ description: 'Transfer id' }) });
+const transferSchema = registry.register(
+  'StockTransfer',
+  z.object({
+    id: z.string().uuid(),
+    status: z.enum(TRANSFER_STATUSES).openapi({ description: 'SENT, RECEIVED, or DISCREPANCY when a line arrived short' }),
+    fromBranchId: z.string().uuid(),
+    fromBranchName: z.string(),
+    toBranchId: z.string().uuid(),
+    toBranchName: z.string(),
+    sarNo: z.number().int().openapi({ description: 'The sender\'s stock movement number (movement 13)' }),
+    note: z.string().nullable(),
+    createdBy: z.string(),
+    createdAt: z.string().datetime(),
+    receivedBy: z.string().nullable(),
+    receivedAt: z.string().datetime().nullable(),
+    seenOnRraAt: z.string().datetime().nullable().openapi({ description: 'RRA lists the movement for the receiving branch' }),
+    lines: z.array(
+      z.object({
+        itemId: z.string().uuid(),
+        itemCd: z.string(),
+        itemName: z.string(),
+        sentQty: z.string(),
+        receivedQty: z.string().nullable(),
+        difference: z.string().nullable().openapi({ description: 'sent − received once received' }),
+        unitCost: z.string().openapi({ description: 'Sender\'s unit cost: the receiver books the goods at it' }),
+      }),
+    ),
+    hasDiscrepancy: z.boolean(),
+  }),
+);
+
+documentRoute({
+  method: 'get',
+  path: '/api/v1/stock/transfers',
+  tag,
+  summary: 'Transfers sent or received by the active branch',
+  description: 'direction=out lists what the branch sent, direction=in what was sent to it; without it both.',
+  access: TRANSFER_READ_PERMISSIONS,
+  query: listTransfersQuerySchema,
+  responses: { 200: { description: 'Page of transfers', schema: z.object({ data: z.array(transferSchema), page: z.number(), pageSize: z.number(), total: z.number() }) } },
+});
+documentRoute({
+  method: 'get',
+  path: '/api/v1/stock/transfers/destinations',
+  tag,
+  summary: 'Branches the active branch can send stock to',
+  access: TRANSFER_WRITE_PERMISSIONS,
+  responses: { 200: { description: 'Other active branches of the company', schema: z.object({ data: z.array(z.object({ id: z.string().uuid(), bhfId: z.string(), name: z.string() })) }) } },
+});
+documentRoute({
+  method: 'post',
+  path: '/api/v1/stock/transfers/sync',
+  tag,
+  summary: 'Ask RRA which movements were sent to the active branch',
+  description: 'Calls /stock/selectStockItems and marks the matching transfers "seen on RRA". Informs the screen only: receiving does not wait for it.',
+  access: TRANSFER_WRITE_PERMISSIONS,
+  responses: {
+    200: { description: 'Sync result', schema: z.object({ resultCd: z.string(), message: z.string(), seen: z.number(), lastReqDt: z.string() }) },
+    423: { description: 'DEVICE_NOT_INITIALIZED' },
+    503: { description: 'VSDC_UNAVAILABLE' },
+  },
+});
+documentRoute({
+  method: 'get',
+  path: '/api/v1/stock/transfers/:id',
+  tag,
+  summary: 'One transfer with sent and received quantities',
+  access: TRANSFER_READ_PERMISSIONS,
+  params: transferIdParams,
+  responses: { 200: { description: 'Transfer', schema: transferSchema }, 404: { description: 'TRANSFER_NOT_FOUND' } },
+});
+documentRoute({
+  method: 'post',
+  path: '/api/v1/stock/transfers',
+  tag,
+  summary: 'Send stock to another branch (movement 13)',
+  description:
+    'Posts an OUT movement 13 (Outgoing - Stock Movement) at the average cost with custTin = the company TIN and custBhfId = the receiving branch, reported with saveStockItems + saveStockMaster. Never below zero stock.',
+  access: TRANSFER_WRITE_PERMISSIONS,
+  body: registry.register('CreateTransferRequest', createTransferSchema),
+  responses: {
+    201: { description: 'Transfer SENT', schema: transferSchema },
+    404: { description: 'BRANCH_NOT_FOUND, ITEM_NOT_FOUND or WAREHOUSE_NOT_FOUND' },
+    422: { description: 'TRANSFER_SAME_BRANCH, BRANCH_INACTIVE, SERVICE_HAS_NO_STOCK or INSUFFICIENT_STOCK' },
+    423: { description: 'DEVICE_NOT_INITIALIZED' },
+  },
+});
+documentRoute({
+  method: 'post',
+  path: '/api/v1/stock/transfers/:id/receive',
+  tag,
+  summary: 'Confirm what arrived (movement 04)',
+  description:
+    'Only the receiving branch. Every item needs its received quantity (0 up to the sent quantity). Posts an IN movement 04 for what arrived at the sender\'s unit cost. RECEIVED when all arrived, DISCREPANCY when a line is short; the differences are kept per line.',
+  access: TRANSFER_WRITE_PERMISSIONS,
+  params: transferIdParams,
+  body: registry.register('ReceiveTransferRequest', receiveTransferSchema),
+  responses: {
+    200: { description: 'Transfer RECEIVED or DISCREPANCY', schema: transferSchema },
+    404: { description: 'TRANSFER_NOT_FOUND' },
+    409: { description: 'TRANSFER_ALREADY_RECEIVED' },
+    422: { description: 'RECEIVED_EXCEEDS_SENT, TRANSFER_LINES_MISSING or TRANSFER_LINE_INVALID' },
+    423: { description: 'DEVICE_NOT_INITIALIZED' },
   },
 });

@@ -35,3 +35,4 @@ export * from './salesOrders.js';
 export * from './statements.js';
 export * from './payments.js';
 export * from './imports.js';
+export * from './transfers.js';

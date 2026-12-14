@@ -25,3 +25,4 @@ export { PURCHASE_SOURCE_TYPE, markPurchaseFailed, markPurchaseSent } from './mo
 export { syncIncomingPurchases } from './modules/purchases/incoming.service.js';
 export { syncImports } from './modules/imports/imports.service.js';
 export { IMPORT_SOURCE_TYPE, markImportFailed, markImportSent } from './modules/imports/imports.onSent.js';
+export { syncTransfersSeen } from './modules/stock/transfers.service.js';

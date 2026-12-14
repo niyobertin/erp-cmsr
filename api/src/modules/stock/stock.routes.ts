@@ -1,5 +1,10 @@
 import { Router } from 'express';
 import {
+  TRANSFER_READ_PERMISSIONS,
+  TRANSFER_WRITE_PERMISSIONS,
+  createTransferSchema,
+  listTransfersQuerySchema,
+  receiveTransferSchema,
   STOCK_ADJUST_PERMISSIONS,
   STOCK_READ_PERMISSIONS,
   createStockAdjustmentSchema,
@@ -44,4 +49,21 @@ stockRouter.post(
   validate({ body: createStockProcessingSchema }),
   audit('CREATE', 'StockProcessing'),
   controller.createProcessing,
+);
+
+/* ---------- Inter-branch transfers (CMSR-46): send 13 from the active branch, receive 04 at the other ---------- */
+const transferRead = () => requirePermission(...TRANSFER_READ_PERMISSIONS);
+const transferWrite = () => requirePermission(...TRANSFER_WRITE_PERMISSIONS);
+stockRouter.get('/transfers', transferRead(), branchScope, validate({ query: listTransfersQuerySchema }), controller.listTransfers);
+stockRouter.get('/transfers/destinations', transferWrite(), branchScope, controller.transferDestinations);
+stockRouter.post('/transfers/sync', transferWrite(), branchScope, audit('UPDATE', 'SyncState'), controller.syncTransfers);
+stockRouter.get('/transfers/:id', transferRead(), branchScope, validate({ params: idParams }), controller.getTransfer);
+stockRouter.post('/transfers', transferWrite(), branchScope, validate({ body: createTransferSchema }), audit('CREATE', 'StockTransfer'), controller.createTransfer);
+stockRouter.post(
+  '/transfers/:id/receive',
+  transferWrite(),
+  branchScope,
+  validate({ params: idParams, body: receiveTransferSchema }),
+  audit('UPDATE', 'StockTransfer'),
+  controller.receiveTransfer,
 );

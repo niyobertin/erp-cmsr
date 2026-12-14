@@ -740,6 +740,7 @@ model Item {
   supplierItemMaps    SupplierItemMap[]
   salesInvoiceLines   SalesInvoiceLine[]
   salesOrderLines     SalesOrderLine[]
+  transferLines       StockTransferLine[]
   purchaseLines       PurchaseLine[]
 
   @@unique([companyId, itemCd])
@@ -1307,6 +1308,57 @@ model ImportItem {
   @@unique([companyId, taskCd, dclDe, itemSeq])
   @@index([branchId, dclDe])
   @@index([branchId, statusCd])
+}
+
+/**
+ * ---------- Inter-branch stock transfers (CMSR-46, RRA #72 #74) ----------
+ * Two steps. The sender posts an OUT movement 13 (Outgoing - Stock Movement) with custTin = own TIN and custBhfId =
+ * the receiving branch; the receiver confirms what arrived with an IN movement 04 (Incoming - Stock Movement) at the
+ * sender's unit cost. Both reach RRA as saveStockItems + saveStockMaster. A received quantity below the sent one is
+ * recorded per line and the transfer becomes DISCREPANCY; receiving more than was sent is refused.
+ */
+enum TransferStatus {
+  SENT
+  RECEIVED
+  DISCREPANCY
+}
+
+model StockTransfer {
+  id              String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId       String              @db.Uuid
+  fromBranchId    String              @db.Uuid
+  toBranchId      String              @db.Uuid
+  fromWarehouseId String              @db.Uuid
+  toWarehouseId   String?             @db.Uuid
+  outMovementId   String              @unique @db.Uuid
+  inMovementId    String?             @unique @db.Uuid
+  status          TransferStatus      @default(SENT)
+  note            String?             @db.VarChar(400)
+  createdById     String              @db.Uuid
+  receivedById    String?             @db.Uuid
+  receivedAt      DateTime?           @db.Timestamptz(6)
+  // The worker saw the sender's movement in the receiver's /stock/selectStockItems answer: RRA has it.
+  seenOnRraAt     DateTime?           @db.Timestamptz(6)
+  createdAt       DateTime            @default(now()) @db.Timestamptz(6)
+  lines           StockTransferLine[]
+
+  @@index([companyId, fromBranchId, createdAt])
+  @@index([companyId, toBranchId, status])
+}
+
+model StockTransferLine {
+  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  transferId  String        @db.Uuid
+  itemId      String        @db.Uuid
+  sentQty     Decimal       @db.Decimal(13, 3)
+  receivedQty Decimal?      @db.Decimal(13, 3)
+  // The sender's cost per unit when it left: the receiver books the goods at this cost.
+  unitCost    Decimal       @db.Decimal(18, 2)
+  transfer    StockTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  item        Item          @relation(fields: [itemId], references: [id])
+
+  @@unique([transferId, itemId])
+  @@index([itemId])
 }
 
 enum SalesOrderStatus {

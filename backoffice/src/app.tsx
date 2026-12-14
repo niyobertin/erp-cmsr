@@ -32,6 +32,7 @@ import { WholesaleInvoicePage } from './features/sales/WholesaleInvoicePage.js';
 import { ProformasPage } from './features/sales/ProformasPage.js';
 import { AdjustmentsPage } from './features/inventory/AdjustmentsPage.js';
 import { ProcessingPage } from './features/inventory/ProcessingPage.js';
+import { TransfersPage } from './features/inventory/TransfersPage.js';
 import { StockBalancesPage } from './features/inventory/StockBalancesPage.js';
 import { StockMovementsPage } from './features/inventory/StockMovementsPage.js';
 import { CompaniesPage } from './features/organisation/CompaniesPage.js';
@@ -105,6 +106,7 @@ export function App() {
         <Route path="inventory/balances" element={<StockBalancesPage />} />
         <Route path="inventory/movements" element={<StockMovementsPage />} />
         <Route path="inventory/adjustments" element={<AdjustmentsPage />} />
+        <Route path="inventory/transfers" element={<TransfersPage />} />
         <Route path="inventory/processing" element={<ProcessingPage />} />
         <Route path="users" element={<UsersPage />} />
         <Route path="settings/roles" element={<RolesPage />} />
