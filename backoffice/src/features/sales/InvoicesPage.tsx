@@ -138,9 +138,22 @@ export function InvoicesPage() {
                 </thead>
                 <tbody>
                   {invoices.data.data.map((row) => (
-                    <tr key={row.id} className="border-b border-slate-100 last:border-0">
+                    <tr
+                      key={row.id}
+                      className="cursor-pointer border-b border-slate-100 last:border-0 hover:bg-slate-50"
+                      onClick={() => setOpenId(row.id)}
+                    >
                       <td className="px-4 py-3 font-mono text-xs font-semibold text-brand-700">
-                        {row.label} {row.invcNo}
+                        <button
+                          type="button"
+                          className="underline-offset-2 hover:underline focus-visible:underline"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setOpenId(row.id);
+                          }}
+                        >
+                          {row.label} {row.invcNo}
+                        </button>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-slate-600">
                         {when(row.confirmedAt ?? row.createdAt)}
