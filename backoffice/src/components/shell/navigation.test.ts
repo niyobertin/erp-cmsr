@@ -82,3 +82,12 @@ describe('Sales (CMSR-50 / CMSR-49)', () => {
     expect(pages([PERMISSIONS.AUDIT_VIEW])).not.toContain('/sales/pos');
   });
 });
+
+describe('Service mode page (CMSR-21)', () => {
+  const visible = (on: boolean) =>
+    destinations(visibleNavigation(NAVIGATION, new Set([PERMISSIONS.SETTINGS_MANAGE]), on)).map((page) => page.to);
+  it('is hidden unless service mode is on', () => {
+    expect(visible(false)).not.toContain('/settings/service-mode');
+    expect(visible(true)).toContain('/settings/service-mode');
+  });
+});

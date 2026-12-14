@@ -2,22 +2,19 @@ import clsx from 'clsx';
 import { CornerDownLeft, Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../../features/auth/useAuth.js';
 import { en } from '../../i18n/en.js';
 import { Dialog } from '../ui/Popover.js';
-import { NAVIGATION, destinations, visibleNavigation } from './navigation.js';
+import { destinations } from './navigation.js';
+import { useVisibleNavigation } from './useNavigation.js';
 
 /** ⌘K / Ctrl+K page jumper over the pages the user can open. */
 export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { user } = useAuth();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
 
-  const pages = useMemo(
-    () => destinations(visibleNavigation(NAVIGATION, new Set(user?.permissions ?? []))),
-    [user?.permissions],
-  );
+  const navigation = useVisibleNavigation();
+  const pages = useMemo(() => destinations(navigation), [navigation]);
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
     return q ? pages.filter((page) => page.path.toLowerCase().includes(q)) : pages;

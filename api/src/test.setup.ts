@@ -21,3 +21,5 @@ process.env.CIS_NAME = 'ERP-CMSR';
 process.env.CIS_VERSION = '1.0.0';
 process.env.REQUIRE_OPEN_SHIFT = 'false';
 process.env.FEATURE_SEND_ITEM_COMPOSITION = 'false';
+process.env.SERVICE_MODE_ENABLED = 'false';
+process.env.BACKUP_DIR = `${process.env.TMPDIR ?? '/tmp'}/cmsr-test-backups`;

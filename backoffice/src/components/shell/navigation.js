@@ -1,4 +1,4 @@
-import { ArrowLeftRight, BarChart3, BookLock, ClipboardEdit, Factory, FileText, MonitorSmartphone, Handshake, Warehouse, Calculator, Boxes, FolderTree, Database, ListOrdered, LayoutDashboard, Megaphone, Building2, Package, Printer, Settings, SlidersHorizontal, ShieldCheck, ShoppingCart, Truck, User, Users, UserCog, History, } from 'lucide-react';
+import { ArrowLeftRight, BarChart3, BookLock, ClipboardEdit, Factory, FileText, MonitorSmartphone, Handshake, Warehouse, Calculator, Boxes, FolderTree, Database, ListOrdered, LayoutDashboard, Megaphone, Building2, Package, Printer, Settings, Wrench, SlidersHorizontal, ShieldCheck, ShoppingCart, Truck, User, Users, UserCog, History, } from 'lucide-react';
 import { CUSTOMER_READ_PERMISSIONS, INVOICE_READ_PERMISSIONS, JOURNAL_PERMISSIONS, SALE_PERMISSIONS, SUPPLIER_READ_PERMISSIONS, ITEM_READ_PERMISSIONS, PERMISSIONS as P, STOCK_READ_PERMISSIONS } from '@cmsr/shared';
 import { en } from '../../i18n/en.js';
 /** One navigation tree for the whole back office. Each module adds its routes here as it ships. */
@@ -104,6 +104,13 @@ export const NAVIGATION = [
                 permission: [P.SETTINGS_MANAGE, P.AUDIT_VIEW],
             },
             {
+                label: en.nav.serviceMode,
+                icon: Wrench,
+                to: '/settings/service-mode',
+                permission: [P.SETTINGS_MANAGE],
+                serviceMode: true,
+            },
+            {
                 label: en.rra.nav.data,
                 icon: Database,
                 to: '/settings/rra-data',
@@ -120,13 +127,15 @@ export const NAVIGATION = [
     },
 ];
 /** Keeps only the items the user may see; groups with no visible children disappear. */
-export function visibleNavigation(items, held) {
+export function visibleNavigation(items, held, serviceModeOn = false) {
     return items.flatMap((item) => {
         if (item.permission && !item.permission.some((code) => held.has(code)))
             return [];
+        if (item.serviceMode && !serviceModeOn)
+            return [];
         if (!item.children)
             return [item];
-        const children = visibleNavigation(item.children, held);
+        const children = visibleNavigation(item.children, held, serviceModeOn);
         return children.length ? [{ ...item, children }] : [];
     });
 }

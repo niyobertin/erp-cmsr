@@ -10,3 +10,5 @@ apps/api/src/generated/
 .dev-mail/
 test-results/
 playwright-report/
+backups/
+api/backups/

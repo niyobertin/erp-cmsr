@@ -19,6 +19,7 @@ import {
   Package,
   Printer,
   Settings,
+  Wrench,
   SlidersHorizontal,
   ShieldCheck,
   ShoppingCart,
@@ -41,6 +42,8 @@ export type NavItem = {
   permission?: readonly PermissionCode[];
   /** Module arrives in a later CMSR step: shown disabled with a "Soon" tag. */
   soon?: boolean;
+  /** Shown only when service mode is on and the user is an Admin (CMSR-21). */
+  serviceMode?: boolean;
   /** Live count shown on the row (the RRA sync queue). */
   badge?: 'outbox' | 'notices';
   children?: NavItem[];
@@ -149,6 +152,13 @@ export const NAVIGATION: NavItem[] = [
         permission: [P.SETTINGS_MANAGE, P.AUDIT_VIEW],
       },
       {
+        label: en.nav.serviceMode,
+        icon: Wrench,
+        to: '/settings/service-mode',
+        permission: [P.SETTINGS_MANAGE],
+        serviceMode: true,
+      },
+      {
         label: en.rra.nav.data,
         icon: Database,
         to: '/settings/rra-data',
@@ -166,11 +176,12 @@ export const NAVIGATION: NavItem[] = [
 ];
 
 /** Keeps only the items the user may see; groups with no visible children disappear. */
-export function visibleNavigation(items: NavItem[], held: ReadonlySet<string>): NavItem[] {
+export function visibleNavigation(items: NavItem[], held: ReadonlySet<string>, serviceModeOn = false): NavItem[] {
   return items.flatMap((item) => {
     if (item.permission && !item.permission.some((code) => held.has(code))) return [];
+    if (item.serviceMode && !serviceModeOn) return [];
     if (!item.children) return [item];
-    const children = visibleNavigation(item.children, held);
+    const children = visibleNavigation(item.children, held, serviceModeOn);
     return children.length ? [{ ...item, children }] : [];
   });
 }
