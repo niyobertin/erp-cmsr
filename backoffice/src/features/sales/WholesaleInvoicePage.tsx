@@ -9,6 +9,7 @@ import {
   PERMISSIONS,
   createSaleSchema,
   toKigaliIsoDate,
+  type CreditLimitExceededDetails,
   type SalesInvoiceDetailDto,
 } from '@cmsr/shared';
 import { Can } from '@cmsr/shared/react';
@@ -19,7 +20,9 @@ import { en } from '../../i18n/en.js';
 import { downloadInvoicePdf } from '../../lib/download.js';
 import { useCustomers } from '../customers/api.js';
 import { useItems } from '../items/api.js';
-import { createWholesaleInvoice, quoteCart, usePaymentMethods } from './api.js';
+import { createWholesaleInvoice, quoteCart, useCustomerCredit, usePaymentMethods } from './api.js';
+import { CreditOverrideDialog } from './CreditOverrideDialog.js';
+import { creditLimitDetails } from './creditOverride.js';
 import { LinesEditor, type EditableLine } from './LinesEditor.js';
 import { PaymentPanel, defaultPaymentChoice, type PaymentChoice } from './PaymentPanel.js';
 import { buildWholesalePayments } from './wholesale.js';
@@ -49,6 +52,9 @@ export function WholesaleInvoicePage() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState<SalesInvoiceDetailDto | null>(null);
+  // CMSR-40: a credit sale over the limit asks a manager, then is sent again with their single-use token.
+  const [overrideFor, setOverrideFor] = useState<{ details: CreditLimitExceededDetails; values: FormValues } | null>(null);
+  const [approvedBy, setApprovedBy] = useState<string | null>(null);
   const form = useForm<FormValues>({
     resolver: zodResolver(wholesaleFormSchema),
     defaultValues: { customerId: '', purchaseCode: '', remark: '', lines: [] },
@@ -56,6 +62,7 @@ export function WholesaleInvoicePage() {
   const customerId = form.watch('customerId');
   const lines = form.watch('lines');
   const customer = customers.data?.data.find((row) => row.id === customerId);
+  const credit = useCustomerCredit(choice.credit && customerId ? customerId : null);
 
   // Re-price whenever the customer or the lines change: the total (with VAT) is what the payments must cover.
   const key = JSON.stringify({ customerId, lines });
@@ -90,29 +97,35 @@ export function WholesaleInvoicePage() {
     };
   }, [key]);
 
+  const send = async (values: FormValues, overrideToken?: string) => {
+    if (!total) return;
+    setError(null);
+    setSaving(true);
+    try {
+      const body = createSaleSchema.parse({
+        customerId: values.customerId,
+        purchaseCode: values.purchaseCode,
+        remark: values.remark,
+        lines: values.lines.map((line) => ({ itemId: line.itemId, qty: line.qty, discountRate: line.discountRate })),
+        payments: buildWholesalePayments({ total: total.totAmt, ...choice }),
+        overrideToken,
+      });
+      const created = await createWholesaleInvoice(body, crypto.randomUUID());
+      await queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      await queryClient.invalidateQueries({ queryKey: ['customers', 'credit'] });
+      toast.success(t.done(created.invoice.invcNo));
+      setDone(created.invoice);
+    } catch (caught) {
+      const limit = creditLimitDetails(caught);
+      if (limit) setOverrideFor({ details: limit, values });
+      else setError(caught instanceof ApiClientError || caught instanceof Error ? caught.message : en.common.error);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const submit = form.handleSubmit(
-    async (values) => {
-      if (!total) return;
-      setError(null);
-      setSaving(true);
-      try {
-        const body = createSaleSchema.parse({
-          customerId: values.customerId,
-          purchaseCode: values.purchaseCode,
-          remark: values.remark,
-          lines: values.lines.map((line) => ({ itemId: line.itemId, qty: line.qty, discountRate: line.discountRate })),
-          payments: buildWholesalePayments({ total: total.totAmt, ...choice }),
-        });
-        const created = await createWholesaleInvoice(body, crypto.randomUUID());
-        await queryClient.invalidateQueries({ queryKey: ['invoices'] });
-        toast.success(t.done(created.invoice.invcNo));
-        setDone(created.invoice);
-      } catch (caught) {
-        setError(caught instanceof ApiClientError || caught instanceof Error ? caught.message : en.common.error);
-      } finally {
-        setSaving(false);
-      }
-    },
+    (values) => send(values),
     () => setError(t.validationError),
   );
 
@@ -206,8 +219,11 @@ export function WholesaleInvoicePage() {
                   methods={methods.data ?? [{ cd: '01', name: 'CASH' }]}
                   choice={choice}
                   onChange={setChoice}
+                  credit={credit.data}
+                  creditLoading={credit.isLoading}
                 />
               )}
+              {approvedBy && <p className="text-xs text-emerald-700">{en.sales.override.approvedBy(approvedBy)}</p>}
               {error && <ErrorState message={error} />}
               <Button type="submit" size="lg" className="w-full" disabled={saving || !total}>
                 {saving ? t.creating : t.create}
@@ -216,6 +232,16 @@ export function WholesaleInvoicePage() {
           </form>
         )}
       </div>
+      <CreditOverrideDialog
+        details={overrideFor?.details ?? null}
+        onClose={() => setOverrideFor(null)}
+        onApproved={(token, managerName) => {
+          const pending = overrideFor;
+          setOverrideFor(null);
+          setApprovedBy(managerName);
+          if (pending) void send(pending.values, token);
+        }}
+      />
     </Can>
   );
 }

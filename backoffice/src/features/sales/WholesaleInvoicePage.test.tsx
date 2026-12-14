@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiClientError } from '@cmsr/shared';
 import { PermissionProvider } from '@cmsr/shared/react';
 import { MemoryRouter } from 'react-router-dom';
 import { ConfirmProvider } from '../../components/ui/ConfirmDialog.js';
@@ -109,6 +110,44 @@ describe('Sales > New invoice, wholesale (CMSR-55)', () => {
       { methodCd: '01', amount: '10000.00' },
       { methodCd: '02', amount: '20000.00' },
     ]);
+  });
+
+  it('asks a manager when the credit sale is over the limit, then sends it again with their token', async () => {
+    const limit = { customerId: CUSTOMER, limit: '10000.00', outstanding: '0.00', creditAmount: '30000.00', available: '10000.00', noCredit: false };
+    apiGet.mockImplementation(async (path: string) => {
+      if (path.startsWith('/api/v1/customers/') && path.endsWith('/credit')) return { customerId: CUSTOMER, limit: '10000.00', outstanding: '0.00', available: '10000.00', paymentTermDays: 30 };
+      if (path.startsWith('/api/v1/customers?')) return customers;
+      if (path.startsWith('/api/v1/items?')) return items;
+      if (path === '/api/v1/pos/bootstrap') return bootstrap;
+      throw new Error(`unexpected GET ${path}`);
+    });
+    apiPostWithHeaders
+      .mockRejectedValueOnce(new ApiClientError(422, { code: 'CREDIT_LIMIT_EXCEEDED', message: 'over the limit', details: limit }))
+      .mockResolvedValueOnce({ invoice: { id: 'inv-2', invcNo: 78, label: 'NS' } });
+    apiPost.mockImplementation(async (path: string) => {
+      if (path === '/api/v1/auth/override') return { overrideToken: 'T'.repeat(43), expiresAt: '2026-12-14T12:00:00.000Z', managerName: 'Moses Manager' };
+      return quote;
+    });
+    renderPage();
+    await fillCart();
+    fireEvent.click(screen.getByLabelText(/Sell on credit/));
+    // The panel warns before signing: 30,000 on credit is more than the 10,000 available.
+    expect(await screen.findByText(/goes over the limit/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign and create invoice' }));
+
+    // The refusal opens the manager dialog instead of a dead end.
+    expect(await screen.findByText('Manager approval')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Manager username/), { target: { value: 'manager' } });
+    fireEvent.change(screen.getByLabelText(/Manager PIN/), { target: { value: '2468' } });
+    fireEvent.change(screen.getByLabelText(/Reason/), { target: { value: 'Pays monthly, long-standing customer' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+
+    await waitFor(() => expect(apiPostWithHeaders).toHaveBeenCalledTimes(2));
+    const [, first] = apiPostWithHeaders.mock.calls[0] as [string, Record<string, unknown>];
+    const [, second] = apiPostWithHeaders.mock.calls[1] as [string, Record<string, unknown>];
+    expect(first.overrideToken).toBeUndefined();
+    expect(second).toMatchObject({ overrideToken: 'T'.repeat(43), customerId: CUSTOMER, payments: [{ methodCd: '02', amount: '30000.00' }] });
+    expect(await screen.findByText('Invoice 78 signed.', { selector: '[role="status"]' })).toBeTruthy();
   });
 
   it('does not let a user without sales.create open the screen', async () => {

@@ -2,7 +2,9 @@ import {
   CUSTOMER_ACTIVE_PERMISSIONS,
   CUSTOMER_READ_PERMISSIONS,
   CUSTOMER_WRITE_PERMISSIONS,
+  STATEMENT_READ_PERMISSIONS,
   TAXPAYER_LOOKUP_PERMISSIONS,
+  statementQuerySchema,
   createCustomerSchema,
   listCustomersQuerySchema,
   setCustomerActiveSchema,
@@ -134,5 +136,93 @@ documentRoute({
     422: { description: 'TAXPAYER_DISCARDED (status D; details.taxpayer) or another VSDC result code' },
     423: { description: 'DEVICE_NOT_INITIALIZED' },
     503: { description: 'VSDC_UNAVAILABLE' },
+  },
+});
+
+const customerParams = z.object({ id: z.string().uuid().openapi({ description: 'Customer id' }) });
+
+documentRoute({
+  method: 'get',
+  path: '/api/v1/customers/:id/credit',
+  tag,
+  summary: 'Credit limit, outstanding balance and available credit',
+  description:
+    'limit 0 means the customer may not buy on credit. outstanding is the sum of the open balances of the customer\'s credit invoices, including ones still waiting for the VSDC signature.',
+  access: STATEMENT_READ_PERMISSIONS,
+  params: customerParams,
+  responses: {
+    200: {
+      description: 'Credit summary',
+      schema: registry.register(
+        'CustomerCredit',
+        z.object({
+          customerId: z.string().uuid(),
+          limit: z.string().openapi({ example: '500000.00' }),
+          outstanding: z.string().openapi({ example: '120000.00' }),
+          available: z.string().openapi({ example: '380000.00' }),
+          paymentTermDays: z.number().int(),
+        }),
+      ),
+    },
+    404: { description: 'CUSTOMER_NOT_FOUND' },
+  },
+});
+
+const statementSchema = registry.register(
+  'CustomerStatement',
+  z.object({
+    customer: z.object({ id: z.string().uuid(), custNo: z.string(), name: z.string(), tin: z.string().nullable(), paymentTermDays: z.number().int(), creditLimit: z.string() }),
+    company: z.object({ tradeName: z.string(), tin: z.string(), address: z.string() }),
+    from: z.string(),
+    to: z.string(),
+    openingBalance: z.string(),
+    lines: z.array(
+      z.object({
+        date: z.string(),
+        kind: z.enum(['INVOICE', 'REFUND', 'PAYMENT']),
+        reference: z.string().openapi({ example: 'NS 12' }),
+        invoiceId: z.string().uuid().nullable(),
+        description: z.string(),
+        debit: z.string(),
+        credit: z.string(),
+        balance: z.string(),
+      }),
+    ),
+    totalDebit: z.string(),
+    totalCredit: z.string(),
+    closingBalance: z.string(),
+  }),
+);
+
+documentRoute({
+  method: 'get',
+  path: '/api/v1/customers/:id/statement',
+  tag,
+  summary: 'Customer statement with a running balance',
+  description:
+    'Approved credit sales (debit), refunds of credit sales and payments received (credit), with the balance after each line. Training, proforma and copy documents never appear. Defaults to the last 90 days.',
+  access: STATEMENT_READ_PERMISSIONS,
+  params: customerParams,
+  query: statementQuerySchema,
+  responses: {
+    200: { description: 'Statement', schema: statementSchema },
+    400: { description: 'STATEMENT_RANGE_INVALID' },
+    404: { description: 'CUSTOMER_NOT_FOUND' },
+  },
+});
+
+documentRoute({
+  method: 'get',
+  path: '/api/v1/customers/:id/statement.pdf',
+  tag,
+  summary: 'Customer statement as an A4 PDF',
+  description: 'The same data as the JSON statement. Audited as EXPORT Customer.',
+  access: STATEMENT_READ_PERMISSIONS,
+  params: customerParams,
+  query: statementQuerySchema,
+  responses: {
+    200: { description: 'PDF file' },
+    400: { description: 'STATEMENT_RANGE_INVALID' },
+    404: { description: 'CUSTOMER_NOT_FOUND' },
   },
 });

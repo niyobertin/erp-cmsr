@@ -32,6 +32,8 @@ import {
   toKigaliIsoDate,
   CREDIT_METHOD_CD,
 } from '@cmsr/shared';
+import { outstandingBalance } from './ar.service.js';
+import { consumeOverride, linkOverrideToInvoice, releaseOverrideOfInvoice } from './overrides.service.js';
 import {
   computeLine,
   computeTotals,
@@ -706,6 +708,8 @@ async function markFailed(
         idempotencyKey: null,
       },
     });
+    // CMSR-40: a manager override used by an invoice that was not signed works again (until it expires).
+    await releaseOverrideOfInvoice(tx, invoiceId);
     // CMSR-55: a sales order whose invoice failed to sign goes back to CONFIRMED so it can be invoiced again.
     await tx.salesOrder.updateMany({
       where: { invoiceId, status: 'INVOICED' },
@@ -890,6 +894,52 @@ function changeOf(input: CreateSale, totAmt: Decimal): Decimal {
   const paid = input.payments.reduce((sum, payment) => sum.plus(payment.amount), new Decimal(0));
   const excess = paid.minus(totAmt.toString());
   return excess.greaterThan(0) ? excess : new Decimal(0);
+}
+
+/**
+ * Credit-limit check of a credit sale (CMSR-40). Runs in Tx A with the customer row locked, so two credit sales
+ * of the same customer cannot both pass. outstanding + this credit must stay within the customer's limit; a limit
+ * of 0 means no credit at all. Above it the sale needs a manager's single-use override token (POST /auth/override).
+ * Returns the consumed override (to link it to the invoice) or null when no override was needed.
+ */
+async function enforceCreditLimit(
+  tx: Prisma.TransactionClient,
+  ctx: SaleContext,
+  cart: PricedCart,
+  overrideToken: string | undefined,
+): Promise<{ id: string; limit: string; outstanding: string; creditAmount: string } | null> {
+  const customerId = cart.client.customerId;
+  if (!customerId) return null; // priceCart already refused credit without a registered customer
+  await tx.$queryRaw`SELECT "id" FROM "Customer" WHERE "id" = ${customerId}::uuid FOR UPDATE`;
+  const customer = await tx.customer.findFirstOrThrow({
+    where: { id: customerId, companyId: ctx.companyId },
+    select: { creditLimit: true },
+  });
+  const limit = new Decimal(customer.creditLimit.toString());
+  const outstanding = new Decimal((await outstandingBalance(tx, customerId, ctx.companyId)).toString());
+  const credit = cart.creditAmount;
+  if (limit.greaterThan(0) && outstanding.plus(credit).lessThanOrEqualTo(limit)) return null;
+
+  const details = {
+    customerId,
+    limit: d2(limit),
+    outstanding: d2(outstanding),
+    creditAmount: d2(credit),
+    available: d2(Decimal.max(limit.minus(outstanding), 0)),
+    noCredit: limit.lessThanOrEqualTo(0),
+  };
+  if (!overrideToken) {
+    throw new AppError(
+      422,
+      'CREDIT_LIMIT_EXCEEDED',
+      details.noCredit
+        ? 'This customer is not allowed to buy on credit (credit limit 0). A manager can override.'
+        : `This credit sale goes over the credit limit: ${details.available} RWF of credit is still available. A manager can override.`,
+      details,
+    );
+  }
+  const id = await consumeOverride(tx, overrideToken, { companyId: ctx.companyId, customerId });
+  return { id, limit: details.limit, outstanding: details.outstanding, creditAmount: details.creditAmount };
 }
 
 /**
@@ -1113,6 +1163,10 @@ async function createSaleWithType(
     }
     await preflight(tx, ctx, cart, { validateStockMovement: isFiscalSale });
     await assertNoUnansweredReceipt(tx, ctx.deviceId);
+    const creditOverride =
+      isFiscalSale && cart.creditAmount.greaterThan(0)
+        ? await enforceCreditLimit(tx, ctx, cart, input.overrideToken)
+        : null;
     const invcNo = await nextSaleInvcNo(tx, ctx.deviceId);
     const shiftId = await currentShiftId(tx, ctx);
     const now = new Date();
@@ -1209,6 +1263,13 @@ async function createSaleWithType(
       },
       include: { lines: true, payments: true },
     });
+    if (creditOverride) {
+      await linkOverrideToInvoice(tx, creditOverride.id, invoice.id, ctx, {
+        limit: creditOverride.limit,
+        outstanding: creditOverride.outstanding,
+        creditAmount: creditOverride.creditAmount,
+      });
+    }
     if (options.salesOrderId) {
       await tx.salesOrder.update({
         where: { id: options.salesOrderId },

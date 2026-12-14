@@ -44,6 +44,8 @@ export const invoiceSalesOrderSchema = z
     payments: z.array(salePaymentSchema).min(1, 'Add a payment (use credit for the unpaid part)').max(10),
     warehouseId: z.preprocess(blank, z.string().uuid().optional()),
     remark: z.preprocess(blank, z.string().trim().max(400).optional()),
+    /** CMSR-40: single-use manager override token for a credit part above the customer's limit. */
+    overrideToken: z.preprocess(blank, z.string().trim().min(20).max(200).optional()),
   })
   .strict();
 export type InvoiceSalesOrderInput = z.output<typeof invoiceSalesOrderSchema>;

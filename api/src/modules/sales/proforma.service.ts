@@ -256,7 +256,7 @@ export async function convertProforma(
     taxTyCd: line.taxTyCd,
   }));
   return sales.createSaleFromProforma(
-    { ...saleInput, payments: payments.payments },
+    { ...saleInput, payments: payments.payments, overrideToken: payments.overrideToken },
     ctx,
     idempotencyKey,
     invoiceId,

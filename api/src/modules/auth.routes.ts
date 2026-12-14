@@ -8,6 +8,7 @@ import {
   createOrganisationSchema,
   forgotPasswordSchema,
   loginSchema,
+  overrideRequestSchema,
   pinSchema,
   resendCodeSchema,
   resetPasswordWithCodeSchema,
@@ -51,6 +52,7 @@ import { prisma } from '../lib/prisma.js';
 import { requireAuth } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { createOrganisation } from './organisation/organisation.service.js';
+import { issueOverride } from './sales/overrides.service.js';
 import { enqueueUserBackup } from './users/users.sync.js';
 
 const REFRESH_COOKIE = 'refreshToken';
@@ -388,6 +390,20 @@ router.post('/pin-unlock', requireAuth, validate({ body: pinSchema }), async (re
   await registerSuccessfulLogin(user.id);
   await recordAuthEvent(req, 'LOGIN', user.id, user.id, 'PIN');
   res.json({ accessToken: signAccessToken(await accessPayloadFor(user, req.user!.activeBranchId)) });
+});
+
+/* ---------- POST /auth/override (CMSR-40) ---------- */
+// A manager allows ONE credit sale above the customer's limit. The signed-in user is the seller at the till;
+// the manager types their username and POS PIN. The answer is a short-lived, single-use token.
+router.post('/override', requireAuth, validate({ body: overrideRequestSchema }), async (req: Request, res: Response) => {
+  if (!req.user!.companyId) throw new AppError(403, 'COMPANY_REQUIRED', 'Create or join an organisation first');
+  res.json(
+    await issueOverride(req.body as z.infer<typeof overrideRequestSchema>, {
+      userId: req.user!.id,
+      companyId: req.user!.companyId,
+      ip: req.ip,
+    }),
+  );
 });
 
 /* ---------- GET /auth/me ---------- */

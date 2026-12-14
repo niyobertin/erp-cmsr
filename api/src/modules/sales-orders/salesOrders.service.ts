@@ -319,6 +319,7 @@ export async function invoiceOrder(
       discountRate: Number(line.discountRate.toString()),
     })),
     payments: input.payments,
+    overrideToken: input.overrideToken,
   } as CreateSale;
   const created = await sales.createSaleFromOrder(
     saleInput,

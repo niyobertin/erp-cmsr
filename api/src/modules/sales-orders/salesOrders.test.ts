@@ -35,6 +35,8 @@ const customer = (overrides: Record<string, unknown> = {}) =>
       custNo: String(Math.floor(Math.random() * 1e9)).padStart(9, '0'),
       name: 'Wholesale Buyer Ltd',
       paymentTermDays: 30,
+      // CMSR-40: a credit limit of 0 means no credit, so these customers get a generous one.
+      creditLimit: '10000000',
       ...overrides,
     },
   });

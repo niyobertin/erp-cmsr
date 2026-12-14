@@ -3,6 +3,7 @@ import {
   createOrganisationSchema,
   forgotPasswordSchema,
   loginSchema,
+  overrideRequestSchema,
   pinSchema,
   resendCodeSchema,
   resetPasswordWithCodeSchema,
@@ -126,6 +127,30 @@ documentRoute({
     401: { description: 'Invalid PIN (PIN_INVALID) or token' },
     422: { description: 'No PIN set for this user (PIN_NOT_SET)' },
     423: { description: 'Account locked (ACCOUNT_LOCKED)' },
+  },
+});
+
+documentRoute({
+  method: 'post',
+  path: '/api/v1/auth/override',
+  tag,
+  summary: 'Manager override for a credit sale above the limit',
+  description:
+    'The signed-in seller sends a manager\'s username and POS PIN with a reason. The answer is a single-use token that expires after 5 minutes: send it as overrideToken on the credit sale. Wrong PINs count towards the manager\'s lockout. Audited as CREATE SalesOverride (with the reason), and again when the token is used.',
+  access: 'authenticated',
+  body: registry.register('OverrideRequest', overrideRequestSchema),
+  responses: {
+    200: {
+      description: 'Override token',
+      schema: registry.register(
+        'OverrideToken',
+        z.object({ overrideToken: z.string(), expiresAt: z.string().datetime(), managerName: z.string() }),
+      ),
+    },
+    401: { description: 'MANAGER_CREDENTIALS_INVALID (unknown manager or wrong PIN)' },
+    403: { description: 'MANAGER_NOT_ALLOWED: the manager lacks sales.discount.override' },
+    404: { description: 'CUSTOMER_NOT_FOUND' },
+    423: { description: 'ACCOUNT_LOCKED' },
   },
 });
 

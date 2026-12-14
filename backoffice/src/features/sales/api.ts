@@ -1,6 +1,9 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { CREDIT_METHOD_CD } from '@cmsr/shared';
 import type {
+  CustomerCreditDto,
+  OverrideRequest,
+  OverrideTokenDto,
   PosBootstrapDto,
   CreateSale,
   CreatedSaleDto,
@@ -164,3 +167,18 @@ export const usePaymentMethods = () =>
     staleTime: 60_000,
     select: (data) => data.paymentMethods.filter((method) => method.cd !== CREDIT_METHOD_CD),
   });
+
+/* ---------- Credit limit and manager override (CMSR-40) ---------- */
+
+/** Limit, outstanding and available credit of a customer; only read when the customer is known. */
+export const useCustomerCredit = (customerId: string | null) =>
+  useQuery({
+    queryKey: ['customers', 'credit', customerId],
+    queryFn: () => api.get<CustomerCreditDto>(`/api/v1/customers/${customerId}/credit`),
+    enabled: Boolean(customerId),
+    staleTime: 10_000,
+  });
+
+/** A manager allows ONE credit sale above the limit: their username + POS PIN give a single-use token. */
+export const requestCreditOverride = (input: OverrideRequest) =>
+  api.post<OverrideTokenDto>('/api/v1/auth/override', input);

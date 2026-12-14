@@ -9,6 +9,7 @@ import {
   PERMISSIONS,
   salesOrderSchema,
   toKigaliIsoDate,
+  type CreditLimitExceededDetails,
   type SalesOrderDetailDto,
   type SalesOrderStatus,
 } from '@cmsr/shared';
@@ -29,10 +30,13 @@ import {
   invoiceSalesOrder,
   quoteCart,
   saveSalesOrder,
+  useCustomerCredit,
   usePaymentMethods,
   useSalesOrder,
   useSalesOrders,
 } from './api.js';
+import { CreditOverrideDialog } from './CreditOverrideDialog.js';
+import { creditLimitDetails } from './creditOverride.js';
 import { LinesEditor, type EditableLine } from './LinesEditor.js';
 import { PaymentPanel, defaultPaymentChoice, type PaymentChoice } from './PaymentPanel.js';
 import { buildWholesalePayments } from './wholesale.js';
@@ -301,7 +305,10 @@ function OrderDetailDrawer({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [exactTotal, setExactTotal] = useState<string | null>(null);
+  const [overrideFor, setOverrideFor] = useState<CreditLimitExceededDetails | null>(null);
+  const [approvedBy, setApprovedBy] = useState<string | null>(null);
   const order = detail.data;
+  const credit = useCustomerCredit(invoicing && choice.credit && order ? order.customerId : null);
   // Switching to another order closes any half-made invoice of the previous one.
   useEffect(() => {
     setInvoicing(false);
@@ -337,16 +344,24 @@ function OrderDetailDrawer({
       setInvoicing(true);
     });
 
-  const createInvoice = () =>
+  const createInvoice = (overrideToken?: string) =>
     run(async () => {
       if (!order || !exactTotal) return;
       const payments = buildWholesalePayments({ total: exactTotal, ...choice });
-      const result = await invoiceSalesOrder(order.id, { payments }, crypto.randomUUID());
-      await refresh();
-      await queryClient.invalidateQueries({ queryKey: ['invoices'] });
-      toast.success(t.invoiced(result.invoice.invcNo));
-      setInvoicing(false);
-      void downloadInvoicePdf(result.invoice, 'A4');
+      try {
+        const result = await invoiceSalesOrder(order.id, { payments, overrideToken }, crypto.randomUUID());
+        await refresh();
+        await queryClient.invalidateQueries({ queryKey: ['invoices'] });
+        await queryClient.invalidateQueries({ queryKey: ['customers', 'credit'] });
+        toast.success(t.invoiced(result.invoice.invcNo));
+        setInvoicing(false);
+        void downloadInvoicePdf(result.invoice, 'A4');
+      } catch (caught) {
+        // CMSR-40: over the credit limit: a manager can approve, then the same invoice is sent again.
+        const limit = creditLimitDetails(caught);
+        if (!limit) throw caught;
+        setOverrideFor(limit);
+      }
     });
 
   return (
@@ -397,12 +412,15 @@ function OrderDetailDrawer({
                 methods={methods.data ?? [{ cd: '01', name: 'CASH' }]}
                 choice={choice}
                 onChange={setChoice}
+                credit={credit.data}
+                creditLoading={credit.isLoading}
               >
                 <p className="text-sm text-slate-700">
                   {en.sales.wholesale.total}: <span className="font-mono font-semibold">{money(exactTotal)}</span>
                 </p>
               </PaymentPanel>
             )}
+            {approvedBy && <p className="text-xs text-emerald-700">{en.sales.override.approvedBy(approvedBy)}</p>}
             <Can permission={PERMISSIONS.SALES_CREATE}>
               <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-4">
                 {order.status === 'DRAFT' && (
@@ -460,6 +478,15 @@ function OrderDetailDrawer({
           </>
         )}
       </div>
+      <CreditOverrideDialog
+        details={overrideFor}
+        onClose={() => setOverrideFor(null)}
+        onApproved={(token, managerName) => {
+          setOverrideFor(null);
+          setApprovedBy(managerName);
+          void createInvoice(token);
+        }}
+      />
     </Drawer>
   );
 }

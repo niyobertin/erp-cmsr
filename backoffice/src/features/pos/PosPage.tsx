@@ -41,6 +41,8 @@ import { useAuth } from '../auth/useAuth.js';
 import { api, session } from '../../lib/api.js';
 import { useDebouncedValue } from '../../lib/useDebouncedValue.js';
 import { ApiErrorAlert } from './ApiErrorAlert.js';
+import { CreditOverrideDialog } from '../sales/CreditOverrideDialog.js';
+import { creditLimitDetails } from '../sales/creditOverride.js';
 import { priceCart, useCart, useTrainingCart } from './cart.js';
 import { FitText } from './FitText.js';
 import { formatAmount, formatQty } from './format.js';
@@ -91,6 +93,8 @@ export function PosPage({ trainingMode = false }: { trainingMode?: boolean }) {
   const [held, setHeld] = useState<HeldCart[]>([]);
   const [toast, setToast] = useState<{ text: string; bad?: boolean } | null>(null);
   const [payError, setPayError] = useState<unknown>(null);
+  // CMSR-40: a credit sale over the customer's limit asks a manager, then is paid again with their token.
+  const [overrideFor, setOverrideFor] = useState<{ details: NonNullable<ReturnType<typeof creditLimitDetails>>; rows: PaymentRow[] } | null>(null);
   const [paying, setPaying] = useState(false);
   const [sale, setSale] = useState<CreatedSaleDto | null>(null);
   const [salePayments, setSalePayments] = useState<PaymentRow[]>([]);
@@ -214,7 +218,7 @@ export function PosPage({ trainingMode = false }: { trainingMode?: boolean }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [cart, modal, openPayment, sale, trainingMode]);
 
-  const pay = async (rows: PaymentRow[]) => {
+  const pay = async (rows: PaymentRow[], overrideToken?: string) => {
     setPaying(true);
     setPayError(null);
     setClientErrors({});
@@ -225,6 +229,7 @@ export function PosPage({ trainingMode = false }: { trainingMode?: boolean }) {
           ...clientSectionToSale(cart.client),
           lines: cart.lines.map((line) => ({ itemId: line.item.id, qty: line.qty, discountRate: line.discountRate || undefined })),
           payments: rows.filter((row) => Number(row.amount) > 0).map((row) => ({ methodCd: row.methodCd, amount: row.amount, reference: row.reference || undefined })),
+          ...(overrideToken ? { overrideToken } : {}),
         },
         { 'Idempotency-Key': cart.key },
       );
@@ -234,6 +239,8 @@ export function PosPage({ trainingMode = false }: { trainingMode?: boolean }) {
     } catch (error) {
       // The cart stays as it is: fix and pay again (same key; a sale that was signed is never signed twice).
       setPayError(error);
+      const limit = creditLimitDetails(error);
+      if (limit) setOverrideFor({ details: limit, rows });
       if (error instanceof ApiClientError) {
         const field = saleClientErrorField(error);
         if (field) {
@@ -639,6 +646,15 @@ export function PosPage({ trainingMode = false }: { trainingMode?: boolean }) {
             onClose={() => setModal(null)}
           />
         )}
+        <CreditOverrideDialog
+          details={overrideFor?.details ?? null}
+          onClose={() => setOverrideFor(null)}
+          onApproved={(token) => {
+            const pending = overrideFor;
+            setOverrideFor(null);
+            if (pending) void pay(pending.rows, token);
+          }}
+        />
         {modal === 'held' && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" onMouseDown={() => setModal(null)}>
             <div role="dialog" aria-modal="true" aria-label="Held sales" className="grid w-full max-w-md gap-3 rounded-2xl bg-white p-6 shadow-pop" onMouseDown={(event) => event.stopPropagation()}>

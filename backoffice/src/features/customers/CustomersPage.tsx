@@ -1,10 +1,11 @@
 import clsx from 'clsx';
-import { ChevronLeft, ChevronRight, Info, Pencil, Plus, Power, PowerOff, Search, Users } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FileText, Info, Pencil, Plus, Power, PowerOff, Search, Users } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   CUSTOMER_ACTIVE_PERMISSIONS,
   CUSTOMER_READ_PERMISSIONS,
   CUSTOMER_WRITE_PERMISSIONS,
+  STATEMENT_READ_PERMISSIONS,
   type CustomerDto,
   type CustomerSyncStatus,
 } from '@cmsr/shared';
@@ -16,6 +17,7 @@ import { useConfirm, useToast } from '../../components/ui/feedback.js';
 import { en } from '../../i18n/en.js';
 import { useDebouncedValue } from '../../lib/useDebouncedValue.js';
 import { CustomerFormDialog } from './CustomerFormDialog.js';
+import { StatementDrawer } from './StatementDrawer.js';
 import { useCustomers, useSetCustomerActive } from './api.js';
 
 const t = en.customers;
@@ -34,6 +36,8 @@ const SYNC_TONES: Record<CustomerSyncStatus | 'NONE', 'amber' | 'green' | 'red' 
 export function CustomersPage() {
   const canWrite = usePermission(CUSTOMER_WRITE_PERMISSIONS);
   const canToggle = usePermission(CUSTOMER_ACTIVE_PERMISSIONS);
+  const canStatement = usePermission(STATEMENT_READ_PERMISSIONS);
+  const [statementOf, setStatementOf] = useState<CustomerDto | null>(null);
   const [search, setSearch] = useState('');
   const [kind, setKind] = useState<Kind>('');
   const [status, setStatus] = useState<Status>('');
@@ -142,7 +146,7 @@ export function CustomersPage() {
                       <th className="px-4 py-3 text-center">{t.columns.priceGroup}</th>
                       <th className="px-4 py-3">{t.columns.rra}</th>
                       <th className="px-4 py-3">{t.columns.status}</th>
-                      {(canWrite || canToggle) && <th className="rounded-r-lg px-4 py-3 text-center">{t.columns.actions}</th>}
+                      {(canWrite || canToggle || canStatement) && <th className="rounded-r-lg px-4 py-3 text-center">{t.columns.actions}</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -172,9 +176,14 @@ export function CustomersPage() {
                           <td className="px-4 py-3">
                             <Badge tone={customer.active ? 'green' : 'slate'}>{customer.active ? en.common.active : en.common.inactive}</Badge>
                           </td>
-                          {(canWrite || canToggle) && (
+                          {(canWrite || canToggle || canStatement) && (
                             <td className="px-4 py-3">
                               <span className="flex justify-center gap-1.5">
+                                {canStatement && (
+                                  <RowAction label={`${t.statement.open}: ${customer.custNo}`} onClick={() => setStatementOf(customer)}>
+                                    <FileText className="h-4 w-4" />
+                                  </RowAction>
+                                )}
                                 {canWrite && (
                                   <RowAction label={`${t.actions.edit}: ${customer.custNo}`} onClick={() => openForm(customer)}>
                                     <Pencil className="h-4 w-4" />
@@ -232,6 +241,7 @@ export function CustomersPage() {
             }}
           />
         )}
+        <StatementDrawer customer={statementOf} onClose={() => setStatementOf(null)} />
       </div>
     </Can>
   );

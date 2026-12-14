@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { CreateCustomerInput, CustomerDto, CustomerListDto, TaxpayerDto, UpdateCustomerInput } from '@cmsr/shared';
+import type { CreateCustomerInput, CustomerDto, CustomerListDto, StatementDto, TaxpayerDto, UpdateCustomerInput } from '@cmsr/shared';
 import { api } from '../../lib/api.js';
+import { downloadFile } from '../../lib/download.js';
 
 export type CustomersFilter = { q?: string; isBusiness?: boolean; active?: boolean; page?: number; pageSize?: number };
 
@@ -35,3 +36,23 @@ export const useSetCustomerActive = () =>
 
 /** GET /rra/taxpayers/:tin — "Check with RRA" (never cached: RRA status can change). */
 export const useTaxpayerLookup = () => useMutation({ mutationFn: (tin: string) => api.get<TaxpayerDto>(`/api/v1/rra/taxpayers/${tin}`) });
+
+/** Customer statement (CMSR-40): credit invoices, refunds and the running balance of a period. */
+export type StatementRange = { from?: string; to?: string };
+const rangeQuery = (range: StatementRange) => {
+  const params = new URLSearchParams();
+  if (range.from) params.set('from', range.from);
+  if (range.to) params.set('to', range.to);
+  const text = params.toString();
+  return text ? `?${text}` : '';
+};
+
+export const useStatement = (customerId: string | null, range: StatementRange) =>
+  useQuery({
+    queryKey: ['customers', 'statement', customerId, range],
+    queryFn: () => api.get<StatementDto>(`/api/v1/customers/${customerId}/statement${rangeQuery(range)}`),
+    enabled: Boolean(customerId),
+  });
+
+export const downloadStatementPdf = (customer: { id: string; custNo: string }, range: StatementRange) =>
+  downloadFile(`/api/v1/customers/${customer.id}/statement.pdf${rangeQuery(range)}`, `statement-${customer.custNo}.pdf`);

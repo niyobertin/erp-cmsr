@@ -1166,6 +1166,32 @@ model SalesInvoice {
   @@index([companyId, openBalance])
 }
 
+/**
+ * ---------- Manager override tokens (CMSR-40) ----------
+ * A manager types their username + POS PIN at the till; the API answers with a short-lived, single-use token
+ * that lets ONE credit sale go over the customer's credit limit. Only the SHA-256 of the token is stored, so
+ * a database leak cannot be replayed. Rows are history (never deleted): who allowed what, when, and why.
+ * No foreign keys on purpose: the row must survive whatever happens to the users or the invoice.
+ */
+model SalesOverride {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId     String    @db.Uuid
+  purpose       String    @default("CREDIT_LIMIT") @db.VarChar(20)
+  // When set the token only works for this customer.
+  customerId    String?   @db.Uuid
+  tokenHash     String    @unique @db.Char(64)
+  managerId     String    @db.Uuid
+  requestedById String    @db.Uuid
+  reason        String    @db.VarChar(400)
+  expiresAt     DateTime  @db.Timestamptz(6)
+  usedAt        DateTime? @db.Timestamptz(6)
+  usedInvoiceId String?   @db.Uuid
+  createdAt     DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([companyId, expiresAt])
+  @@index([usedInvoiceId])
+}
+
 enum SalesOrderStatus {
   DRAFT
   CONFIRMED

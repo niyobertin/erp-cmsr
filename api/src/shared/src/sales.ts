@@ -271,6 +271,8 @@ export const createSaleSchema = saleClientSchema
     lines: z.array(saleLineSchema).min(1, 'Add at least one item').max(500, 'At most 500 lines'),
     payments: z.array(salePaymentSchema).max(10, 'At most 10 payment lines'),
     remark: z.preprocess(blankToUndefined, z.string().trim().max(400).optional()),
+    /** CMSR-40: single-use manager override token (POST /auth/override) for a credit sale above the limit. */
+    overrideToken: z.preprocess(blankToUndefined, z.string().trim().min(20).max(200).optional()),
   })
   .strict();
 export type CreateSaleInput = z.input<typeof createSaleSchema>;
@@ -286,7 +288,7 @@ const calendarDateSchema = z
 
 /** POST /proformas: a sale cart with a validity date, but without payment collection. */
 export const createProformaSchema = createSaleSchema
-  .omit({ payments: true })
+  .omit({ payments: true, overrideToken: true })
   .extend({ validUntil: calendarDateSchema })
   .strict();
 export type CreateProforma = z.output<typeof createProformaSchema>;
@@ -308,7 +310,10 @@ export const emailProformaSchema = z
 export type EmailProformaInput = z.output<typeof emailProformaSchema>;
 
 export const convertProformaSchema = z
-  .object({ payments: z.array(salePaymentSchema).min(1).max(10) })
+  .object({
+    payments: z.array(salePaymentSchema).min(1).max(10),
+    overrideToken: z.preprocess(blankToUndefined, z.string().trim().min(20).max(200).optional()),
+  })
   .strict();
 export type ConvertProformaInput = z.output<typeof convertProformaSchema>;
 
