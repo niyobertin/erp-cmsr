@@ -6,6 +6,16 @@ const money = (value: string) =>
 
 const LEFT = 40;
 const RIGHT = 555;
+export type StatementPdfOptions = {
+  title?: string;
+  /** Second line under the party name; default: customer number, payment terms and credit limit. */
+  partyLine?: string;
+  increaseLabel?: string;
+  reductionLabel?: string;
+  closingLabel?: string;
+  note?: string;
+};
+
 const COLUMNS = [
   { title: 'Date', x: 40, w: 62, align: 'left' as const },
   { title: 'Document', x: 104, w: 70, align: 'left' as const },
@@ -22,7 +32,7 @@ const BOTTOM = 790;
  * document with the running balance, totals and the closing balance. Long statements continue on new pages
  * with the table header repeated.
  */
-export function renderStatementPdf(statement: StatementDto): Promise<Buffer> {
+export function renderStatementPdf(statement: StatementDto, options: StatementPdfOptions = {}): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', margin: 40, info: { Title: `Statement ${statement.customer.name}` } });
     const chunks: Buffer[] = [];
@@ -34,28 +44,30 @@ export function renderStatementPdf(statement: StatementDto): Promise<Buffer> {
     doc.font('Helvetica').fontSize(8.5).fillColor('#444444');
     doc.text(`TIN ${statement.company.tin}${statement.company.address ? ` · ${statement.company.address}` : ''}`);
     doc.fillColor('#000000');
-    doc.font('Helvetica-Bold').fontSize(13).text('CUSTOMER STATEMENT', LEFT, 40, { width: RIGHT - LEFT, align: 'right' });
+    doc.font('Helvetica-Bold').fontSize(13).text(options.title ?? 'CUSTOMER STATEMENT', LEFT, 40, { width: RIGHT - LEFT, align: 'right' });
     doc.font('Helvetica').fontSize(9).text(`${statement.from} to ${statement.to}`, LEFT, 58, { width: RIGHT - LEFT, align: 'right' });
 
     doc.moveTo(LEFT, 84).lineTo(RIGHT, 84).lineWidth(0.6).stroke();
     doc.font('Helvetica-Bold').fontSize(10).text(statement.customer.name, LEFT, 92);
     doc.font('Helvetica').fontSize(8.5);
     doc.text(
-      [
-        `Customer no. ${statement.customer.custNo}`,
-        statement.customer.tin ? `TIN ${statement.customer.tin}` : null,
-        `Payment terms ${statement.customer.paymentTermDays} day${statement.customer.paymentTermDays === 1 ? '' : 's'}`,
-        `Credit limit ${money(statement.customer.creditLimit)} RWF`,
-      ]
-        .filter(Boolean)
-        .join(' · '),
+      options.partyLine ??
+        [
+          `Customer no. ${statement.customer.custNo}`,
+          statement.customer.tin ? `TIN ${statement.customer.tin}` : null,
+          `Payment terms ${statement.customer.paymentTermDays} day${statement.customer.paymentTermDays === 1 ? '' : 's'}`,
+          `Credit limit ${money(statement.customer.creditLimit)} RWF`,
+        ]
+          .filter(Boolean)
+          .join(' · '),
     );
 
     let y = 128;
+    const columnTitles = COLUMNS.map((column, index) => (index === 3 ? (options.increaseLabel ?? column.title) : index === 4 ? (options.reductionLabel ?? column.title) : column.title));
     const header = () => {
       doc.rect(LEFT, y, RIGHT - LEFT, ROW).fill('#eef1f6').fillColor('#000000');
       doc.font('Helvetica-Bold').fontSize(8);
-      for (const column of COLUMNS) doc.text(column.title, column.x + 2, y + 4, { width: column.w - 4, align: column.align, lineBreak: false });
+      COLUMNS.forEach((column, index) => doc.text(columnTitles[index]!, column.x + 2, y + 4, { width: column.w - 4, align: column.align, lineBreak: false }));
       y += ROW;
     };
     const row = (cells: string[], bold = false) => {
@@ -86,11 +98,11 @@ export function renderStatementPdf(statement: StatementDto): Promise<Buffer> {
       ]);
     }
     row(['', '', 'Totals', money(statement.totalDebit), money(statement.totalCredit), ''], true);
-    row(['', '', 'Closing balance (RWF)', '', '', money(statement.closingBalance)], true);
+    row(['', '', options.closingLabel ?? 'Closing balance (RWF)', '', '', money(statement.closingBalance)], true);
 
     doc.font('Helvetica').fontSize(7.5).fillColor('#666666');
     doc.text(
-      'Invoiced = credit part of signed sales (NS). Credit = refunds (NR) and payments received. Training, proforma and copy documents are not included.',
+      options.note ?? 'Invoiced = credit part of signed sales (NS). Credit = refunds (NR) and payments received. Training, proforma and copy documents are not included.',
       LEFT,
       Math.min(y + 12, BOTTOM + 10),
       { width: RIGHT - LEFT },

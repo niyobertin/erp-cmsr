@@ -384,6 +384,11 @@ export async function createPurchaseReturn(originalId: string, input: PurchaseRe
       userId: ctx.userId,
       lines: purchase.lines.map((line) => ({ itemId: line.itemId!, qty: line.qty.toString(), unitPrice: line.unitPrice.toString() })),
     });
+    // CMSR-42: returning goods bought on credit reduces what we still owe for that purchase (never below 0).
+    if (original.openBalance.greaterThan(0)) {
+      const reduce = D.min(original.openBalance.toString(), purchase.totalAmount.toString());
+      await tx.purchase.update({ where: { id: original.id }, data: { openBalance: new D(original.openBalance.toString()).minus(reduce).toFixed(2) } });
+    }
     // AP is reduced by the journal entry of step 62 (CMSR-71).
     await auditService.record(tx, {
       userId: ctx.userId,

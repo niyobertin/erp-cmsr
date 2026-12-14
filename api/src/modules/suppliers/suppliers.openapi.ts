@@ -1,4 +1,6 @@
 import {
+  SUPPLIER_STATEMENT_PERMISSIONS,
+  statementQuerySchema,
   SUPPLIER_READ_PERMISSIONS,
   SUPPLIER_WRITE_PERMISSIONS,
   createSupplierSchema,
@@ -132,4 +134,79 @@ documentRoute({
   access: SUPPLIER_WRITE_PERMISSIONS,
   params: params.extend({ supplierItemCd: supplierItemCdSchema }),
   responses: { 204: { description: 'Removed' }, 404: { description: 'SUPPLIER_NOT_FOUND or SUPPLIER_ITEM_MAP_NOT_FOUND' } },
+});
+
+const supplierParams = z.object({ id: z.string().uuid().openapi({ description: 'Supplier id' }) });
+
+documentRoute({
+  method: 'get',
+  path: '/api/v1/suppliers/:id/balance',
+  tag: 'Suppliers',
+  summary: 'What we owe the supplier',
+  description:
+    'owed = Σ open balances of approved credit purchases; advance = money paid and not allocated; balance = owed − advance. Only the caller\'s branches. The AP ageing report reads the same figure.',
+  access: SUPPLIER_STATEMENT_PERMISSIONS,
+  params: supplierParams,
+  responses: {
+    200: {
+      description: 'Balance',
+      schema: registry.register('SupplierBalance', z.object({ supplierId: z.string().uuid(), owed: z.string(), advance: z.string(), balance: z.string() })),
+    },
+    404: { description: 'SUPPLIER_NOT_FOUND' },
+  },
+});
+
+const supplierStatement = registry.register(
+  'SupplierStatement',
+  z.object({
+    supplier: z.object({ id: z.string().uuid(), name: z.string(), tin: z.string().nullable(), paymentTermDays: z.number().int() }),
+    company: z.object({ tradeName: z.string(), tin: z.string(), address: z.string() }),
+    from: z.string(),
+    to: z.string(),
+    openingBalance: z.string(),
+    lines: z.array(
+      z.object({
+        date: z.string(),
+        kind: z.enum(['PURCHASE', 'RETURN', 'PAYMENT']),
+        reference: z.string().openapi({ example: 'PO 12' }),
+        documentId: z.string().uuid().nullable(),
+        description: z.string(),
+        purchased: z.string(),
+        reduced: z.string(),
+        balance: z.string(),
+      }),
+    ),
+    totalPurchased: z.string(),
+    totalReduced: z.string(),
+    closingBalance: z.string(),
+  }),
+);
+
+documentRoute({
+  method: 'get',
+  path: '/api/v1/suppliers/:id/statement',
+  tag: 'Suppliers',
+  summary: 'Supplier statement with a running balance',
+  description:
+    'Approved credit purchases (increase what we owe), their returns and payments made (reduce it). Documents of the caller\'s branches only. Defaults to the last 90 days.',
+  access: SUPPLIER_STATEMENT_PERMISSIONS,
+  params: supplierParams,
+  query: statementQuerySchema,
+  responses: {
+    200: { description: 'Statement', schema: supplierStatement },
+    400: { description: 'STATEMENT_RANGE_INVALID' },
+    404: { description: 'SUPPLIER_NOT_FOUND' },
+  },
+});
+
+documentRoute({
+  method: 'get',
+  path: '/api/v1/suppliers/:id/statement.pdf',
+  tag: 'Suppliers',
+  summary: 'Supplier statement as an A4 PDF',
+  description: 'The same data as the JSON statement. Audited as EXPORT Supplier.',
+  access: SUPPLIER_STATEMENT_PERMISSIONS,
+  params: supplierParams,
+  query: statementQuerySchema,
+  responses: { 200: { description: 'PDF file' }, 400: { description: 'STATEMENT_RANGE_INVALID' }, 404: { description: 'SUPPLIER_NOT_FOUND' } },
 });

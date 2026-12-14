@@ -1,3 +1,4 @@
+import { SupplierStatementTab } from './SupplierStatementTab.js';
 import clsx from 'clsx';
 import { Loader2, Plus, Save, SearchCheck, Trash2 } from 'lucide-react';
 import { useState } from 'react';
@@ -93,7 +94,7 @@ export function SupplierDrawer({
         />
       )}
       {tab === 'maps' && supplier && <ItemMappings supplierId={supplier.id} canWrite={canWrite} />}
-      {tab === 'statement' && <div className="p-5"><EmptyState message={t.statement} /></div>}
+      {tab === 'statement' && supplier && <SupplierStatementTab supplierId={supplier.id} />}
     </Drawer>
   );
 }

@@ -91,3 +91,42 @@ export type CreditLimitExceededDetails = {
   /** True when the limit is 0: this customer may not buy on credit at all. */
   noCredit: boolean;
 };
+
+/** Supplier statement (CMSR-42): read by purchasing, reports and the Auditor. */
+export const SUPPLIER_STATEMENT_PERMISSIONS = [
+  PERMISSIONS.PURCHASES_MANAGE,
+  PERMISSIONS.REPORTS_ALL,
+  PERMISSIONS.AUDIT_VIEW,
+] as const;
+
+export type SupplierStatementLineKind = 'PURCHASE' | 'RETURN' | 'PAYMENT';
+
+export type SupplierStatementLineDto = {
+  date: string;
+  kind: SupplierStatementLineKind;
+  /** Document label and number, e.g. "PO 12", "PR 15" (return) or "PAY 3" (payment). */
+  reference: string;
+  documentId: string | null;
+  description: string;
+  /** Increases what we owe (the credit part of a purchase). "0.00" otherwise. */
+  purchased: string;
+  /** Reduces what we owe (a return of a credit purchase, or a payment made). "0.00" otherwise. */
+  reduced: string;
+  /** Running balance due to the supplier after this line (negative = the supplier holds an advance of ours). */
+  balance: string;
+};
+
+export type SupplierStatementDto = {
+  supplier: { id: string; name: string; tin: string | null; paymentTermDays: number };
+  company: { tradeName: string; tin: string; address: string };
+  from: string;
+  to: string;
+  openingBalance: string;
+  lines: SupplierStatementLineDto[];
+  totalPurchased: string;
+  totalReduced: string;
+  closingBalance: string;
+};
+
+/** What we owe a supplier: Σ open balance of credit purchases minus advances paid (same figure as the AP ageing). */
+export type SupplierBalanceDto = { supplierId: string; owed: string; advance: string; balance: string };

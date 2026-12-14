@@ -1,7 +1,9 @@
 import { Router } from 'express';
 import {
   SUPPLIER_READ_PERMISSIONS,
+  SUPPLIER_STATEMENT_PERMISSIONS,
   SUPPLIER_WRITE_PERMISSIONS,
+  statementQuerySchema,
   createSupplierSchema,
   listSuppliersQuerySchema,
   setSupplierActiveSchema,
@@ -31,6 +33,16 @@ suppliersRouter.get('/:id', read(), validate({ params: idParams }), controller.g
 suppliersRouter.post('/', write(), validate({ body: createSupplierSchema }), audit('CREATE', 'Supplier'), controller.create);
 suppliersRouter.put('/:id', write(), validate({ params: idParams, body: updateSupplierSchema }), audit('UPDATE', 'Supplier'), controller.update);
 suppliersRouter.patch('/:id/active', write(), validate({ params: idParams, body: setSupplierActiveSchema }), audit('UPDATE', 'Supplier'), controller.setActive);
+// CMSR-42: what we owe the supplier. Documents are limited to the user's branches in the service.
+suppliersRouter.get('/:id/balance', requirePermission(...SUPPLIER_STATEMENT_PERMISSIONS), validate({ params: idParams }), controller.balance);
+suppliersRouter.get('/:id/statement', requirePermission(...SUPPLIER_STATEMENT_PERMISSIONS), validate({ params: idParams, query: statementQuerySchema }), controller.statement);
+suppliersRouter.get(
+  '/:id/statement.pdf',
+  requirePermission(...SUPPLIER_STATEMENT_PERMISSIONS),
+  validate({ params: idParams, query: statementQuerySchema }),
+  audit('EXPORT', 'Supplier'),
+  controller.statementPdf,
+);
 suppliersRouter.get('/:id/item-maps', read(), validate({ params: idParams }), controller.listItemMaps);
 suppliersRouter.post(
   '/:id/item-maps',

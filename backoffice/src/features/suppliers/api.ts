@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { CreateSupplierInput, SupplierDto, SupplierItemMapDto, SupplierListDto, UpdateSupplierInput } from '@cmsr/shared';
+import type { CreateSupplierInput, SupplierBalanceDto, SupplierStatementDto, SupplierDto, SupplierItemMapDto, SupplierListDto, UpdateSupplierInput } from '@cmsr/shared';
 import { api } from '../../lib/api.js';
+import { downloadFile } from '../../lib/download.js';
 
 export type SuppliersFilter = { q?: string; active?: boolean; page?: number; pageSize?: number };
 
@@ -43,3 +44,28 @@ export const useDeleteSupplierItemMap = (supplierId: string) =>
   useSupplierMutation((supplierItemCd: string) =>
     api.delete<void>(`/api/v1/suppliers/${supplierId}/item-maps/${encodeURIComponent(supplierItemCd)}`),
   );
+
+/** Supplier statement and what we owe the supplier (CMSR-42). */
+export type SupplierStatementRange = { from?: string; to?: string };
+const rangeQuery = (range: SupplierStatementRange) => {
+  const params = new URLSearchParams();
+  if (range.from) params.set('from', range.from);
+  if (range.to) params.set('to', range.to);
+  const text = params.toString();
+  return text ? `?${text}` : '';
+};
+
+export const useSupplierStatement = (supplierId: string, range: SupplierStatementRange) =>
+  useQuery({
+    queryKey: ['suppliers', supplierId, 'statement', range],
+    queryFn: () => api.get<SupplierStatementDto>(`/api/v1/suppliers/${supplierId}/statement${rangeQuery(range)}`),
+  });
+
+export const useSupplierBalance = (supplierId: string) =>
+  useQuery({
+    queryKey: ['suppliers', supplierId, 'balance'],
+    queryFn: () => api.get<SupplierBalanceDto>(`/api/v1/suppliers/${supplierId}/balance`),
+  });
+
+export const downloadSupplierStatementPdf = (supplierId: string, range: SupplierStatementRange) =>
+  downloadFile(`/api/v1/suppliers/${supplierId}/statement.pdf${rangeQuery(range)}`, 'supplier-statement.pdf');
