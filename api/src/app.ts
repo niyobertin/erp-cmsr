@@ -39,6 +39,7 @@ import { trainingSalesRouter } from './modules/sales/training.routes.js';
 import { proformaRouter } from './modules/sales/proforma.routes.js';
 import { posRouter } from './modules/pos/pos.routes.js';
 import { printersRouter } from './modules/printing/printers.routes.js';
+import { serviceRouter } from './modules/service-mode/serviceMode.routes.js';
 import './types/express.js';
 
 export function createApp(): Express {
@@ -85,6 +86,7 @@ export function createApp(): Express {
   app.use('/api/v1/devices', deviceRouter);
   app.use('/api/v1/vsdc', vsdcRouter);
   app.use('/api/v1/settings', settingsRouter);
+  app.use('/api/v1/service', serviceRouter);
   app.use('/api/v1/tax-rates', taxRatesRouter);
   app.use('/api/v1/version', versionRouter);
   app.use('/api/v1/dashboard', dashboardRouter);

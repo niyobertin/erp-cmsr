@@ -18,3 +18,5 @@ backoffice/src/**/*.d.ts
 !backoffice/src/vite-env.d.ts
 # VSDC simulator state kept by `pnpm harness`
 api/.vsdc-sim-*.json
+backups/
+api/backups/

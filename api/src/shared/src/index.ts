@@ -30,3 +30,4 @@ export * from './pos.js';
 export * from './reports.js';
 export * from './purchases.js';
 export * from './cash.js';
+export * from './serviceMode.js';

@@ -1,6 +1,6 @@
 import clsx from 'clsx';
 import { Building2, Check, ChevronDown, ChevronsLeft, ChevronsRight } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../../features/auth/useAuth.js';
 import { en } from '../../i18n/en.js';
@@ -8,7 +8,8 @@ import { Popover } from '../ui/Popover.js';
 import { Logo } from './Logo.js';
 import { OutboxBadge } from './OutboxBadge.js';
 import { NoticesNavBadge } from './NoticesNavBadge.js';
-import { NAVIGATION, visibleNavigation, type NavItem } from './navigation.js';
+import type { NavItem } from './navigation.js';
+import { useVisibleNavigation } from './useNavigation.js';
 
 function containsPath(item: NavItem, pathname: string): boolean {
   if (item.to && (item.to === '/' ? pathname === '/' : pathname.startsWith(item.to))) return true;
@@ -225,11 +226,7 @@ function BranchCard({ collapsed }: { collapsed: boolean }) {
 
 /** Dark sidebar shared by every page. */
 export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
-  const { user } = useAuth();
-  const items = useMemo(
-    () => visibleNavigation(NAVIGATION, new Set(user?.permissions ?? [])),
-    [user?.permissions],
-  );
+  const items = useVisibleNavigation();
 
   return (
     <aside
