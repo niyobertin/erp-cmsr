@@ -4,6 +4,7 @@
  *  - every OUTBOX_POLL_MS: re-send receipts the VSDC did not answer (same number, stored request), then
  *    ordered outbox delivery (CMSR-31): saveItems, saveStockItems → saveStockMaster…
  *  - incoming purchases from RRA every 15 minutes per branch (CMSR-62)
+ *  - customs import declarations every hour per branch (CMSR-66)
  *  - RRA syncs: on request (BullMQ queue "rra-sync"), codes + item classes daily, notices + branches hourly
  *  - proforma expiry after each Kigali midnight (CMSR-54)
  * Each loop waits for its previous run to finish, so runs never overlap within a process; the outbox
@@ -45,6 +46,7 @@ import {
   syncItemClasses,
   syncNotices,
   syncIncomingPurchases,
+  syncImports,
   type SyncDevice,
 } from '../jobs.js';
 import { checkAllDevices } from './health.js';
@@ -153,6 +155,26 @@ loop('rra-incoming-purchases', () => 15 * 60_000, async () => {
       });
     } catch (error) {
       logger.warn({ err: error, branchId: device.branchId }, 'incoming purchases sync failed');
+    }
+  }
+});
+// Customs import declarations, hourly per initialized branch device (CMSR-66).
+loop('rra-imports', () => HOUR, async () => {
+  const devices = await prisma.device.findMany({
+    where: { active: true, initializedAt: { not: null }, branch: { active: true } },
+    select: { id: true, vsdcBaseUrl: true, branchId: true, branch: { select: { bhfId: true, companyId: true, company: { select: { tin: true } } } } },
+  });
+  const seen = new Set<string>();
+  for (const device of devices) {
+    if (seen.has(device.branchId)) continue;
+    seen.add(device.branchId);
+    try {
+      await syncImports(prisma, client({ id: device.id, vsdcBaseUrl: device.vsdcBaseUrl, tin: device.branch.company.tin, bhfId: device.branch.bhfId }), {
+        companyId: device.branch.companyId,
+        branchId: device.branchId,
+      });
+    } catch (error) {
+      logger.warn({ err: error, branchId: device.branchId }, 'import declarations sync failed');
     }
   }
 });

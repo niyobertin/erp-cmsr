@@ -1261,6 +1261,46 @@ model PartyPaymentSequence {
   lastNo   Int    @default(0)
 }
 
+/**
+ * ---------- Import declarations inbox (CMSR-66, RRA #66, #67, test T24) ----------
+ * Customs declarations made under our TIN, pulled with /imports/selectImportItems. One row per declared item.
+ * statusCd is RRA code class 26: 1 unsent, 2 waiting, 3 approved, 4 cancelled. A 3 or 4 set here (CMSR-67 maps,
+ * approves or cancels) is never overwritten by a later sync; mappedItemId and landedCost belong to CMSR-67.
+ */
+model ImportItem {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId     String   @db.Uuid
+  branchId      String   @db.Uuid
+  taskCd        String   @db.VarChar(20)
+  dclDe         String   @db.Char(8) // declaration date yyyyMMdd, kept as RRA sends it
+  itemSeq       Int
+  dclNo         String   @db.VarChar(40)
+  hsCd          String   @db.VarChar(20)
+  itemName      String   @db.VarChar(200)
+  originCountry String?  @db.VarChar(5)
+  exportCountry String?  @db.VarChar(5)
+  pkg           Decimal? @db.Decimal(13, 2)
+  pkgUnitCd     String?  @db.VarChar(5)
+  qty           Decimal  @db.Decimal(13, 2)
+  qtyUnitCd     String?  @db.VarChar(5)
+  totalWeight   Decimal? @db.Decimal(13, 2)
+  netWeight     Decimal? @db.Decimal(13, 2)
+  supplierName  String?  @db.VarChar(200)
+  agentName     String?  @db.VarChar(200)
+  fcurAmount    Decimal? @db.Decimal(18, 2)
+  fcurCode      String?  @db.VarChar(5)
+  fcurRate      Decimal? @db.Decimal(18, 2)
+  statusCd      String   @db.Char(1)
+  mappedItemId  String?  @db.Uuid
+  landedCost    Decimal? @db.Decimal(18, 2)
+  createdAt     DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@unique([companyId, taskCd, dclDe, itemSeq])
+  @@index([branchId, dclDe])
+  @@index([branchId, statusCd])
+}
+
 enum SalesOrderStatus {
   DRAFT
   CONFIRMED

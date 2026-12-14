@@ -23,3 +23,4 @@ export { STOCK_MOVEMENT_SOURCE_TYPE, markStockMovementFailed, markStockMovementS
 export { CUSTOMER_SOURCE_TYPE, markCustomerFailed, markCustomerSent } from './modules/customers/customers.onSent.js';
 export { PURCHASE_SOURCE_TYPE, markPurchaseFailed, markPurchaseSent } from './modules/purchases/purchases.onSent.js';
 export { syncIncomingPurchases } from './modules/purchases/incoming.service.js';
+export { syncImports } from './modules/imports/imports.service.js';

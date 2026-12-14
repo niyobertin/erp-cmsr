@@ -1,0 +1,34 @@
+import type { Request, Response } from 'express';
+import type { ListImportsQuery, SyncImportsInput } from '@cmsr/shared';
+import { AppError } from '../../lib/errors.js';
+import { prisma } from '../../lib/prisma.js';
+import { requireCompany, tenantContext } from '../../lib/tenant.js';
+import { VsdcUnavailableError } from '../../lib/vsdc/client.js';
+import { clientFor } from '../rra/rra.service.js';
+import { findSyncDevice } from '../rra/rra.sync.js';
+import * as service from './imports.service.js';
+
+const ctxOf = (req: Request) => ({ userId: req.user!.id, companyId: requireCompany(tenantContext(req)), branchId: req.branchId!, ip: req.ip });
+
+export async function list(req: Request, res: Response) {
+  res.json(await service.listImports(req.query as unknown as ListImportsQuery, ctxOf(req)));
+}
+
+export async function get(req: Request, res: Response) {
+  res.json(await service.getImport(req.params.id as string, ctxOf(req)));
+}
+
+/** POST /rra/sync/imports: pulls the branch's import declarations from RRA now. */
+export async function sync(req: Request, res: Response) {
+  const ctx = ctxOf(req);
+  const device = await findSyncDevice(prisma, { branchId: ctx.branchId, companyId: ctx.companyId });
+  if (!device || !(await prisma.device.findFirst({ where: { id: device.id, branchId: ctx.branchId } }))) {
+    throw new AppError(423, 'DEVICE_NOT_INITIALIZED', "Initialize this branch's VSDC device first");
+  }
+  try {
+    res.json(await service.syncImports(prisma, clientFor(device), { ...ctx, lastReqDt: (req.body as SyncImportsInput).lastReqDt }));
+  } catch (error) {
+    if (error instanceof VsdcUnavailableError) throw new AppError(503, 'VSDC_UNAVAILABLE', 'The VSDC did not answer. Try again in a moment.');
+    throw error;
+  }
+}
