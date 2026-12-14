@@ -87,6 +87,14 @@ export const accountingHook = {
   async postRefund(_tx: Prisma.TransactionClient, _refundId: string): Promise<void> {
     // No-op until STEP 62 (chart of accounts + automatic journal entries).
   },
+
+  /**
+   * CMSR-70: a customer receipt (Dr Cash/Bank, Cr AR) or a supplier payment (Dr AP, Cr Cash/Bank).
+   * Intentionally a no-op until STEP 62 (chart of accounts + automatic journal entries).
+   */
+  async postPayment(_tx: Prisma.TransactionClient, _paymentId: string): Promise<void> {
+    // No-op until STEP 62.
+  },
 };
 
 /* ---------- Pricing ---------- */

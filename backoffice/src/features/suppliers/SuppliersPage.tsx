@@ -1,7 +1,7 @@
 import clsx from 'clsx';
-import { ChevronLeft, ChevronRight, Eye, Handshake, Plus, Power, PowerOff, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Eye, Handshake, Plus, Power, PowerOff, Search, Wallet } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
-import { SUPPLIER_READ_PERMISSIONS, SUPPLIER_WRITE_PERMISSIONS, type SupplierDto } from '@cmsr/shared';
+import { PERMISSIONS, SUPPLIER_READ_PERMISSIONS, SUPPLIER_WRITE_PERMISSIONS, type SupplierDto } from '@cmsr/shared';
 import { Can, usePermission } from '@cmsr/shared/react';
 import { Button } from '../../components/ui/Button.js';
 import { Badge, Card, EmptyState, ErrorState, LoadingState, PageHeader } from '../../components/ui/Card.js';
@@ -9,6 +9,7 @@ import { SearchSelect } from '../../components/ui/SearchSelect.js';
 import { useConfirm, useToast } from '../../components/ui/feedback.js';
 import { en } from '../../i18n/en.js';
 import { useDebouncedValue } from '../../lib/useDebouncedValue.js';
+import { RecordPaymentDialog } from '../payments/RecordPaymentDialog.js';
 import { SupplierDrawer } from './SupplierDrawer.js';
 import { useSetSupplierActive, useSuppliers } from './api.js';
 
@@ -19,6 +20,8 @@ type Status = '' | 'active' | 'inactive';
 /** Purchases > Suppliers (CMSR-41): list, search and the supplier drawer (details, item mappings). */
 export function SuppliersPage() {
   const canWrite = usePermission(SUPPLIER_WRITE_PERMISSIONS);
+  const canPay = usePermission(PERMISSIONS.PURCHASES_MANAGE);
+  const [payFor, setPayFor] = useState<SupplierDto | null>(null);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<Status>('');
   const [page, setPage] = useState(1);
@@ -140,6 +143,11 @@ export function SuppliersPage() {
                             <RowAction label={`${t.actions.open}: ${supplier.name}`} onClick={() => open(supplier)}>
                               <Eye className="h-4 w-4" />
                             </RowAction>
+                            {canPay && supplier.active && (
+                              <RowAction label={`${en.payments.record}: ${supplier.name}`} onClick={() => setPayFor(supplier)}>
+                                <Wallet className="h-4 w-4" />
+                              </RowAction>
+                            )}
                             {canWrite && (
                               <RowAction
                                 label={`${supplier.active ? t.actions.deactivate : t.actions.activate}: ${supplier.name}`}
@@ -174,6 +182,17 @@ export function SuppliersPage() {
           )}
         </Card>
 
+        {payFor && (
+          <RecordPaymentDialog
+            partyType="SUPPLIER"
+            partyId={payFor.id}
+            onClose={() => setPayFor(null)}
+            onRecorded={(payment) => {
+              setPayFor(null);
+              toast.success(en.payments.done(payment.paymentNo));
+            }}
+          />
+        )}
         {drawer && (
           <SupplierDrawer
             key={drawer.seq}

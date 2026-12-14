@@ -14,22 +14,46 @@ import { prisma } from '../../lib/prisma.js';
 import { outstandingBalance } from '../sales/ar.service.js';
 
 /**
- * Customer statement (CMSR-40): what a customer was invoiced on credit, what was refunded, and the running
+ * Customer statement (CMSR-40, payments CMSR-70): what a customer was invoiced on credit, what was refunded, and the running
  * balance. Only real fiscal documents count: approved normal sales (NS) with a credit payment line, and approved
  * normal refunds (NR) of them. Training, proforma and copy documents never appear (AGENTS §5.5).
  *
- * Money received from the customer (customer receipts, CMSR-70) will add PAYMENT lines through `paymentLines()`;
- * until that step exists the statement has no payment lines, and the closing balance equals the open balance.
+ * Money received from the customer (CMSR-70) adds PAYMENT lines for the full amount received. The part that was not
+ * allocated to an invoice is customer credit, so the balance can go below zero: that is what we owe the customer.
  */
 const CREDIT_METHOD = '02';
 type Money = Decimal.Value;
 const d2 = (value: Money) => new Decimal(value).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2);
 
-type Entry = { sortAt: number; invcNo: number; line: Omit<StatementLineDto, 'balance'> };
+type Entry = {
+  sortAt: number;
+  invcNo: number;
+  line: Omit<StatementLineDto, 'balance'>;
+  /** Credit invoices this payment reduced (the credit still owed on them shrinks). */
+  allocations?: { documentId: string; amount: string }[];
+};
 
-/** CMSR-70 plugs in here: customer receipts as `PAYMENT` entries (credit side). None exist yet. */
-async function paymentLines(_customerId: string, _companyId: string): Promise<Entry[]> {
-  return [];
+/** Customer receipts (CMSR-70): the money received, with the invoices it was allocated to. */
+async function paymentLines(customerId: string, companyId: string): Promise<Entry[]> {
+  const rows = await prisma.partyPayment.findMany({
+    where: { companyId, partyType: 'CUSTOMER', partyId: customerId },
+    orderBy: [{ paidAt: 'asc' }, { createdAt: 'asc' }],
+  });
+  return rows.map((row) => ({
+    sortAt: row.paidAt.getTime(),
+    // Payments sort after documents of the same instant: they settle what was invoiced.
+    invcNo: Number.MAX_SAFE_INTEGER,
+    line: {
+      date: toKigaliIsoDate(row.paidAt),
+      kind: 'PAYMENT' as const,
+      reference: `PR ${row.paymentNo}`,
+      invoiceId: null,
+      description: row.reference ? `Payment received (${row.reference})` : 'Payment received',
+      debit: '0.00',
+      credit: d2(row.amount.toString()),
+    },
+    allocations: (row.allocations as unknown as { documentId: string; amount: string }[]) ?? [],
+  }));
 }
 
 export async function getCustomerCredit(customerId: string, ctx: { companyId: string }): Promise<CustomerCreditDto> {
@@ -90,9 +114,25 @@ export async function getStatement(
   });
 
   // Credit still owed per credit invoice: a refund only cancels what is still owed on its original sale.
+  // One chronological pass over sales, refunds and payments. creditLeft is what is still owed on each credit
+  // invoice: payments reduce it by what they were allocated, and a refund only cancels what is still owed.
+  type Event = { sortAt: number; seq: number; doc?: (typeof documents)[number]; payment?: Entry };
+  const events: Event[] = documents.map((doc) => ({ sortAt: (doc.confirmedAt ?? doc.createdAt).getTime(), seq: doc.invcNo, doc }));
+  for (const payment of await paymentLines(customerId, ctx.companyId)) events.push({ sortAt: payment.sortAt, seq: payment.invcNo, payment });
+  events.sort((a, b) => a.sortAt - b.sortAt || a.seq - b.seq);
+
   const creditLeft = new Map<string, Decimal>();
   const entries: Entry[] = [];
-  for (const doc of documents) {
+  for (const event of events) {
+    if (event.payment) {
+      for (const allocation of event.payment.allocations ?? []) {
+        const left = creditLeft.get(allocation.documentId);
+        if (left) creditLeft.set(allocation.documentId, Decimal.max(left.minus(allocation.amount), 0));
+      }
+      entries.push(event.payment);
+      continue;
+    }
+    const doc = event.doc!;
     const at = doc.confirmedAt ?? doc.createdAt;
     const label = receiptLabel(doc.salesType, doc.receiptType);
     if (doc.receiptType === 'SALE') {
@@ -135,8 +175,6 @@ export async function getStatement(
       });
     }
   }
-  entries.push(...(await paymentLines(customerId, ctx.companyId)));
-  entries.sort((a, b) => a.sortAt - b.sortAt || a.invcNo - b.invcNo);
 
   let balance = new Decimal(0);
   let opening = new Decimal(0);

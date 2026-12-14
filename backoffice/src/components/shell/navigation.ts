@@ -17,6 +17,7 @@ import {
   Megaphone,
   Building2,
   Package,
+  Landmark,
   Printer,
   Settings,
   Wrench,
@@ -163,6 +164,12 @@ export const NAVIGATION: NavItem[] = [
         icon: Printer,
         to: '/settings/printers',
         permission: [P.SETTINGS_MANAGE, P.AUDIT_VIEW],
+      },
+      {
+        label: en.nav.bankAccounts,
+        icon: Landmark,
+        to: '/settings/bank-accounts',
+        permission: [P.ACCOUNTING_MANAGE, P.AUDIT_VIEW],
       },
       {
         label: en.nav.serviceMode,

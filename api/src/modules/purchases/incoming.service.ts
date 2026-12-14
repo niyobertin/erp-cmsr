@@ -378,6 +378,8 @@ function purchaseData(input: {
     purchaseNo: String(input.invcNo),
     supplierName: sale.spplrNm ?? sale.spplrTin,
     totalAmount: d2(sale.totAmt),
+    // CMSR-70: a credit purchase (payment type 02) is owed to the supplier until payments reduce it.
+    openBalance: input.paymentTypeCd === '02' ? d2(sale.totAmt) : '0',
     purchasedAt: now,
     deviceId: input.deviceId,
     warehouseId: input.warehouseId,

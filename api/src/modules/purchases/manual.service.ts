@@ -198,6 +198,8 @@ export async function createPurchase(input: CreatePurchase, ctx: PurchaseContext
         remark: input.remark ?? null,
         createdById: ctx.userId,
         ...totalsData(totals),
+        // CMSR-70: a credit purchase (payment type 02) is owed to the supplier until payments reduce it.
+        openBalance: input.paymentTypeCd === '02' ? d2(totals.totAmt) : '0',
         lines: {
           create: taxed.map(({ line, tax }) => {
             const item = items.get(line.itemId)!;

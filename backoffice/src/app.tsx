@@ -25,6 +25,7 @@ import { MarginPage } from './features/reports/MarginPage.js';
 import { StockValuationPage } from './features/reports/StockValuationPage.js';
 import { PurchasesPage } from './features/purchases/PurchasesPage.js';
 import { IncomingPurchasesPage } from './features/purchases/IncomingPurchasesPage.js';
+import { BankAccountsPage } from './features/payments/BankAccountsPage.js';
 import { SalesOrdersPage } from './features/sales/SalesOrdersPage.js';
 import { WholesaleInvoicePage } from './features/sales/WholesaleInvoicePage.js';
 import { ProformasPage } from './features/sales/ProformasPage.js';
@@ -111,6 +112,7 @@ export function App() {
         <Route path="settings/devices/:deviceId" element={<DeviceInitializationPage />} />
         <Route path="settings/system" element={<SystemSettingsPage />} />
         <Route path="settings/service-mode" element={<ServiceModePage />} />
+        <Route path="settings/bank-accounts" element={<BankAccountsPage />} />
         <Route path="settings/printers" element={<PrintersPage />} />
         <Route path="settings/rra-data" element={<RraDataPage />} />
         <Route path="settings/rra-sync-queue" element={<SyncQueuePage />} />

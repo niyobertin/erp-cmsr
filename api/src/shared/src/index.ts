@@ -33,3 +33,4 @@ export * from './cash.js';
 export * from './serviceMode.js';
 export * from './salesOrders.js';
 export * from './statements.js';
+export * from './payments.js';

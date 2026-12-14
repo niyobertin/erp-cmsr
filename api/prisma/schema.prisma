@@ -413,6 +413,8 @@ model Purchase {
   syncStatus         SyncStatus           @default(PENDING)
   syncError          String?              @db.VarChar(500)
   originalPurchaseId String?              @db.Uuid // a return (rcptTyCd R) points at the purchase it returns
+  // CMSR-70: what is still owed to the supplier on a credit purchase (payment type 02); payments reduce it.
+  openBalance        Decimal              @default(0) @db.Decimal(18, 2)
   lines              PurchaseLine[]
   rraIncoming        RraIncomingPurchase?
 
@@ -1190,6 +1192,73 @@ model SalesOverride {
 
   @@index([companyId, expiresAt])
   @@index([usedInvoiceId])
+}
+
+/**
+ * ---------- Customer receipts and supplier payments (CMSR-70) ----------
+ * A PartyPayment is money received from a customer or paid to a supplier, allocated to specific documents
+ * (credit invoices / credit purchases) whose openBalance it reduces. Whatever is not allocated stays as
+ * PartyCredit: customer credit or supplier advance. Payments are history: never edited or deleted.
+ * A customer receipt is NOT a tax document (no VSDC call, no fiscal counter); its PDF says so.
+ */
+enum PartyType {
+  CUSTOMER
+  SUPPLIER
+}
+
+model BankAccount {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String   @db.Uuid
+  name      String   @db.VarChar(80)
+  bankName  String   @db.VarChar(80)
+  // Ledger account the bank account posts to (chart of accounts arrives with CMSR-71).
+  accountId String   @db.VarChar(40)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@unique([companyId, name])
+}
+
+model PartyPayment {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId      String    @db.Uuid
+  branchId       String    @db.Uuid
+  // Per-branch number without gaps, printed on the payment receipt.
+  paymentNo      Int
+  partyType      PartyType
+  partyId        String    @db.Uuid
+  methodCd       String    @db.VarChar(2) // code class 07
+  bankAccountId  String?   @db.Uuid
+  amount         Decimal   @db.Decimal(18, 2)
+  // [{ "documentId": "<invoice or purchase id>", "amount": "50000.00" }]
+  allocations    Json
+  unallocated    Decimal   @default(0) @db.Decimal(18, 2)
+  paidAt         DateTime  @db.Timestamptz(6)
+  reference      String?   @db.VarChar(50)
+  createdById    String    @db.Uuid
+  idempotencyKey String?   @unique @db.VarChar(100)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@unique([branchId, paymentNo])
+  @@index([companyId, partyType, partyId, paidAt])
+}
+
+// Unallocated money: what we owe a customer (credit) or what a supplier holds for us (advance).
+model PartyCredit {
+  companyId String    @db.Uuid
+  partyType PartyType
+  partyId   String    @db.Uuid
+  balance   Decimal   @default(0) @db.Decimal(18, 2)
+  updatedAt DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@id([companyId, partyType, partyId])
+}
+
+// Last paymentNo per branch, locked with SELECT ... FOR UPDATE.
+model PartyPaymentSequence {
+  branchId String @id @db.Uuid
+  lastNo   Int    @default(0)
 }
 
 enum SalesOrderStatus {

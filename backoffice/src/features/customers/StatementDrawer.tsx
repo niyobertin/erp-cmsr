@@ -1,12 +1,16 @@
-import { Download } from 'lucide-react';
+import { Download, Wallet } from 'lucide-react';
 import { useState } from 'react';
-import { ApiClientError, addDaysIso, toKigaliIsoDate, type CustomerDto } from '@cmsr/shared';
+import { ApiClientError, PERMISSIONS, addDaysIso, toKigaliIsoDate, type CustomerDto } from '@cmsr/shared';
+import { usePermission } from '@cmsr/shared/react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '../../components/ui/Button.js';
 import { Card, EmptyState, ErrorState, LoadingState } from '../../components/ui/Card.js';
 import { Drawer } from '../../components/ui/Drawer.js';
 import { useToast } from '../../components/ui/feedback.js';
 import { en } from '../../i18n/en.js';
 import { useCustomerCredit } from '../sales/api.js';
+import { RecordPaymentDialog } from '../payments/RecordPaymentDialog.js';
+import { downloadPaymentReceipt } from '../payments/api.js';
 import { downloadStatementPdf, useStatement } from './api.js';
 
 const t = en.customers.statement;
@@ -19,6 +23,9 @@ export function StatementDrawer({ customer, onClose }: { customer: CustomerDto |
   const [range, setRange] = useState({ from: addDaysIso(today, -90), to: today });
   const [downloading, setDownloading] = useState(false);
   const toast = useToast();
+  const queryClient = useQueryClient();
+  const canPay = usePermission(PERMISSIONS.SALES_CREATE);
+  const [paying, setPaying] = useState(false);
   const id = customer?.id ?? null;
   const credit = useCustomerCredit(id);
   const statement = useStatement(id, range);
@@ -65,6 +72,11 @@ export function StatementDrawer({ customer, onClose }: { customer: CustomerDto |
           <Button variant="secondary" icon={<Download className="h-4 w-4" />} disabled={downloading || !statement.data} onClick={() => void download()}>
             {t.download}
           </Button>
+          {canPay && (
+            <Button icon={<Wallet className="h-4 w-4" />} onClick={() => setPaying(true)}>
+              {en.payments.record}
+            </Button>
+          )}
         </div>
 
         {statement.isLoading && <LoadingState />}
@@ -112,6 +124,21 @@ export function StatementDrawer({ customer, onClose }: { customer: CustomerDto |
           </div>
         )}
       </div>
+      {paying && (
+        <RecordPaymentDialog
+          partyType="CUSTOMER"
+          partyId={id}
+          onClose={() => setPaying(false)}
+          onRecorded={(payment) => {
+            setPaying(false);
+            toast.success(en.payments.done(payment.paymentNo));
+            void queryClient.invalidateQueries({ queryKey: ['customers'] });
+            void queryClient.invalidateQueries({ queryKey: ['payments'] });
+            void queryClient.invalidateQueries({ queryKey: ['invoices'] });
+            void downloadPaymentReceipt(payment);
+          }}
+        />
+      )}
     </Drawer>
   );
 }

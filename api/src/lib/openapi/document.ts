@@ -30,6 +30,7 @@ import '../../modules/printing/printers.openapi.js';
 import '../../modules/pos/pos.openapi.js';
 import '../../modules/service-mode/serviceMode.openapi.js';
 import '../../modules/sales-orders/salesOrders.openapi.js';
+import '../../modules/payments/payments.openapi.js';
 
 type OpenAPIObject = ReturnType<OpenApiGeneratorV3['generateDocument']>;
 let cached: OpenAPIObject | undefined;
