@@ -332,7 +332,7 @@ export function renderLayout(input: ReceiptInput): ReceiptBlock[] {
 }
 
 /** Splits text into lines of at most `width` characters, at spaces when possible. */
-function wrap(text: string, width: number): string[] {
+export function wrap(text: string, width: number): string[] {
   const out: string[] = [];
   let current = '';
   for (const word of text.split(/\s+/).filter(Boolean)) {
@@ -355,13 +355,13 @@ function wrap(text: string, width: number): string[] {
   return out;
 }
 
-function centerLine(text: string, width: number): string {
+export function centerLine(text: string, width: number): string {
   const pad = Math.max(0, Math.floor((width - text.length) / 2));
   return `${' '.repeat(pad)}${text}`.trimEnd();
 }
 
 /** Left text and right text on one line; when they do not fit, the right part goes on its own line. */
-function pairLines(left: string, right: string, width: number): string[] {
+export function pairLines(left: string, right: string, width: number): string[] {
   if (left.length + 1 + right.length <= width)
     return [`${left}${' '.repeat(width - left.length - right.length)}${right}`];
   return [...wrap(left, width), right.padStart(width)];

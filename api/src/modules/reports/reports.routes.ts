@@ -1,5 +1,7 @@
 import { Router } from 'express';
-import { REPORT_READ_PERMISSIONS, marginQuerySchema, stockValuationQuerySchema } from '@cmsr/shared';
+import { REPORT_READ_PERMISSIONS, XZ_READ_PERMISSIONS, XZ_WRITE_PERMISSIONS, listZReportsQuerySchema, marginQuerySchema, stockValuationQuerySchema } from '@cmsr/shared';
+import { z } from 'zod';
+import { audit } from '../../middleware/audit.js';
 import { branchScope } from '../../middleware/branchScope.js';
 import { requirePermission } from '../../middleware/requirePermission.js';
 import { validate } from '../../middleware/validate.js';
@@ -24,3 +26,11 @@ reportsRouter.get(
   validate({ query: marginQuerySchema }),
   controller.margin,
 );
+
+/* ---------- X and Z reports (CMSR-76): reports.xz to create, also reports.all / audit.view to read ---------- */
+const zNoParams = z.object({ no: z.coerce.number().int().min(1) });
+reportsRouter.get('/x', requirePermission(...XZ_READ_PERMISSIONS), branchScope, controller.xReport);
+reportsRouter.post('/x/print', requirePermission(...XZ_WRITE_PERMISSIONS), branchScope, audit('CREATE', 'XReport'), controller.printXReport);
+reportsRouter.post('/z', requirePermission(...XZ_WRITE_PERMISSIONS), branchScope, audit('CREATE', 'ZReport'), controller.createZReport);
+reportsRouter.get('/z', requirePermission(...XZ_READ_PERMISSIONS), branchScope, validate({ query: listZReportsQuerySchema }), controller.listZReports);
+reportsRouter.get('/z/:no', requirePermission(...XZ_READ_PERMISSIONS), branchScope, validate({ params: zNoParams }), controller.getZReport);

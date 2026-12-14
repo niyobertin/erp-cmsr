@@ -42,7 +42,7 @@ import {
   TrendingUp,
   Wallet,
 } from 'lucide-react';
-import { CASH_READ_PERMISSIONS, CUSTOMER_READ_PERMISSIONS, INVOICE_READ_PERMISSIONS, JOURNAL_PERMISSIONS, REPORT_READ_PERMISSIONS, PURCHASE_READ_PERMISSIONS, SALE_PERMISSIONS, SUPPLIER_READ_PERMISSIONS, ITEM_READ_PERMISSIONS, IMPORT_READ_PERMISSIONS, TRANSFER_READ_PERMISSIONS, STOCK_COUNT_READ_PERMISSIONS, PERMISSIONS as P, STOCK_READ_PERMISSIONS, type PermissionCode } from '@cmsr/shared';
+import { CASH_READ_PERMISSIONS, CUSTOMER_READ_PERMISSIONS, INVOICE_READ_PERMISSIONS, JOURNAL_PERMISSIONS, REPORT_READ_PERMISSIONS, PURCHASE_READ_PERMISSIONS, SALE_PERMISSIONS, SUPPLIER_READ_PERMISSIONS, ITEM_READ_PERMISSIONS, IMPORT_READ_PERMISSIONS, TRANSFER_READ_PERMISSIONS, STOCK_COUNT_READ_PERMISSIONS, XZ_READ_PERMISSIONS, PERMISSIONS as P, STOCK_READ_PERMISSIONS, type PermissionCode } from '@cmsr/shared';
 import { en } from '../../i18n/en.js';
 
 export type NavItem = {
@@ -135,7 +135,8 @@ export const NAVIGATION: NavItem[] = [
     label: en.nav.reports,
     icon: BarChart3,
     children: [
-      // X/Z, PLU and detailed reports arrive in steps 55–57.
+      // PLU and detailed reports arrive in steps 56–57.
+      { label: en.nav.dailyReports, icon: FileText, to: '/reports/daily', permission: XZ_READ_PERMISSIONS },
       { label: en.nav.stockValuation, icon: Scale, to: '/reports/stock-valuation', permission: REPORT_READ_PERMISSIONS },
       { label: en.nav.margin, icon: TrendingUp, to: '/reports/margin', permission: REPORT_READ_PERMISSIONS },
       { label: en.nav.journal, icon: BookLock, to: '/reports/journal', permission: JOURNAL_PERMISSIONS },

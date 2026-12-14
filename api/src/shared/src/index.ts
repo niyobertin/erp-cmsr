@@ -21,6 +21,7 @@ export * from './pricing.js';
 export * from './bom.js';
 export * from './stock.js';
 export * from './stockCounts.js';
+export * from './xzReports.js';
 export * from './customers.js';
 export * from './suppliers.js';
 export * from './receipts.js';

@@ -3,3 +3,4 @@ export * from './sdc-format.js';
 export * from './receipt.js';
 export * from './escpos.js';
 export * from './invoice-template.js';
+export * from './xz-report.js';

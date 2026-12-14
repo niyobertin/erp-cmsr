@@ -1,5 +1,5 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import type { MarginGrouping, MarginReportDto, StockValuationDto } from '@cmsr/shared';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { MarginGrouping, MarginReportDto, StockValuationDto, XReportDto, ZReportDto, ZReportListDto } from '@cmsr/shared';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../auth/useAuth.js';
 import { toQueryString } from '../inventory/api.js';
@@ -27,3 +27,29 @@ export function useMarginReport(filter: MarginFilter, enabled: boolean) {
     enabled: enabled && branch !== '',
   });
 }
+
+/* ---------- X and Z reports (CMSR-76) ---------- */
+export function useXReport(enabled = true) {
+  const branch = useAuth().activeBranchId ?? '';
+  return useQuery({
+    queryKey: ['reports', branch, 'x'],
+    queryFn: () => api.get<XReportDto>('/api/v1/reports/x'),
+    enabled: enabled && branch !== '',
+  });
+}
+
+export function useZReports(page: number) {
+  const branch = useAuth().activeBranchId ?? '';
+  return useQuery({
+    queryKey: ['reports', branch, 'z', page],
+    queryFn: () => api.get<ZReportListDto>(`/api/v1/reports/z?${toQueryString({ page, pageSize: 25 })}`),
+    placeholderData: keepPreviousData,
+    enabled: branch !== '',
+  });
+}
+
+export const useCreateZReport = () => {
+  const queryClient = useQueryClient();
+  return useMutation({ mutationFn: () => api.post<ZReportDto>('/api/v1/reports/z', {}), onSuccess: () => queryClient.invalidateQueries({ queryKey: ['reports'] }) });
+};
+export const usePrintXReport = () => useMutation({ mutationFn: () => api.post<XReportDto>('/api/v1/reports/x/print', {}) });

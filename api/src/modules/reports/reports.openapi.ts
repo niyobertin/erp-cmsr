@@ -1,3 +1,4 @@
+import { XZ_READ_PERMISSIONS, XZ_WRITE_PERMISSIONS, listZReportsQuerySchema } from '@cmsr/shared';
 import { z } from 'zod';
 import { documentRoute, registry } from '../../lib/openapi/registry.js';
 import { REPORT_ACCESS } from './reports.routes.js';
@@ -80,4 +81,94 @@ documentRoute({
     groupBy: z.enum(['item', 'category']).optional(),
   }),
   responses: { 200: { description: 'Margin report', schema: marginSchema } },
+});
+
+/* ---------- X and Z reports (CMSR-76) ---------- */
+const amt = z.string().openapi({ example: '125000.00', description: 'RWF, 2 decimals (string)' });
+const pair = z.object({ label: z.string(), sales: amt, refunds: amt });
+const xzData = registry.register(
+  'XZReportData',
+  z.object({
+    tradeName: z.string(),
+    tin: z.string(),
+    reportType: z.enum(['X', 'Z']),
+    reportNo: z.number().int().optional().openapi({ description: 'Z only: the rptNo printed on the receipts of the period' }),
+    generatedAt: z.string().datetime(),
+    periodFrom: z.string().datetime(),
+    periodTo: z.string().datetime(),
+    cisDesignation: z.string(),
+    mrc: z.string(),
+    nsTotal: amt,
+    nsTotalByGroup: z.record(amt),
+    nsCount: z.number().int(),
+    nrTotal: amt,
+    nrCount: z.number().int(),
+    taxableByRate: z.array(pair),
+    taxByRate: z.array(pair),
+    openingDeposit: amt,
+    itemsSold: z.string(),
+    copies: z.object({ count: z.number().int(), amount: amt }).openapi({ description: 'CS + CR' }),
+    training: z.object({ count: z.number().int(), amount: amt }).openapi({ description: 'TS + TR' }),
+    proforma: z.object({ count: z.number().int(), amount: amt }).openapi({ description: 'PS' }),
+    paymentsByMethod: z.array(z.object({ methodCd: z.string(), sales: amt, refunds: amt })),
+    discounts: amt,
+    otherReductions: amt,
+    incompleteSales: z.number().int(),
+  }),
+);
+const zSchema = registry.register(
+  'ZReport',
+  z.object({ id: z.string().uuid(), reportNo: z.number().int(), periodFrom: z.string().datetime(), periodTo: z.string().datetime(), createdAt: z.string().datetime(), createdBy: z.string(), data: xzData, printedText: z.string() }),
+);
+const xSchema = registry.register('XReport', z.object({ data: xzData, printedText: z.string() }));
+
+documentRoute({
+  method: 'get',
+  path: '/api/v1/reports/x',
+  tag: 'Reports',
+  summary: 'X report: everything since the last Z',
+  description: 'Changes nothing and resets nothing. printedText is the fixed-width text for the receipt printer.',
+  access: XZ_READ_PERMISSIONS,
+  branchScoped: true,
+  responses: { 200: { description: 'X report', schema: xSchema }, 423: { description: 'DEVICE_NOT_INITIALIZED' } },
+});
+documentRoute({
+  method: 'post',
+  path: '/api/v1/reports/x/print',
+  tag: 'Reports',
+  summary: 'Print an X report (written to the electronic journal)',
+  access: XZ_WRITE_PERMISSIONS,
+  branchScoped: true,
+  responses: { 200: { description: 'X report', schema: xSchema }, 423: { description: 'DEVICE_NOT_INITIALIZED' } },
+});
+documentRoute({
+  method: 'post',
+  path: '/api/v1/reports/z',
+  tag: 'Reports',
+  summary: 'Close the day with a numbered Z report',
+  description:
+    'Covers everything since the previous Z (a skipped day is included, CIS 20). The report number is the rptNo of the receipts of the period. Stored immutably and written to the electronic journal in the same transaction.',
+  access: XZ_WRITE_PERMISSIONS,
+  branchScoped: true,
+  responses: { 201: { description: 'Z report', schema: zSchema }, 423: { description: 'DEVICE_NOT_INITIALIZED' } },
+});
+documentRoute({
+  method: 'get',
+  path: '/api/v1/reports/z',
+  tag: 'Reports',
+  summary: 'Z reports of the branch, newest first',
+  access: XZ_READ_PERMISSIONS,
+  branchScoped: true,
+  query: listZReportsQuerySchema,
+  responses: { 200: { description: 'Page of Z reports', schema: z.object({ data: z.array(zSchema), page: z.number(), pageSize: z.number(), total: z.number() }) } },
+});
+documentRoute({
+  method: 'get',
+  path: '/api/v1/reports/z/:no',
+  tag: 'Reports',
+  summary: 'One Z report by its number',
+  access: XZ_READ_PERMISSIONS,
+  branchScoped: true,
+  params: z.object({ no: z.coerce.number().int().min(1).openapi({ description: 'Report number (rptNo)' }) }),
+  responses: { 200: { description: 'Z report', schema: zSchema }, 404: { description: 'Z_REPORT_NOT_FOUND' } },
 });

@@ -8,6 +8,7 @@
  *   Refund flow (CMSR-51): same pattern, with rcptTyCd 'R', orgInvcNo, salesSttsCd '05', rfdDt, rfdRsnCd.
  */
 
+import { openZReportNo } from '../reports/zNumber.js';
 import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import {
@@ -1197,6 +1198,7 @@ async function createSaleWithType(
         deviceId: ctx.deviceId,
         warehouseId: cart.warehouseId,
         invcNo,
+        zReportNo: await openZReportNo(tx, ctx.deviceId),
         salesType,
         receiptType: 'SALE',
         status: 'PENDING_SIGNATURE',
@@ -1897,6 +1899,7 @@ async function refundSaleWithType(
         deviceId: ctx.deviceId,
         warehouseId: original.warehouseId,
         invcNo,
+        zReportNo: await openZReportNo(tx, ctx.deviceId),
         salesType,
         receiptType: 'REFUND',
         status: 'PENDING_SIGNATURE',

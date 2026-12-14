@@ -1024,6 +1024,29 @@ model InvoiceSignature {
   @@index([deviceId, label, rcptNo])
 }
 
+/**
+ * ---------- Z reports (CMSR-76, RRA #20, CIS 18–20, Test T20) ----------
+ * End-of-day report of one device. reportNo (1, 2, 3 …) is the rptNo every receipt issued after the previous Z
+ * carries. periodFrom is the previous Z's periodTo, so a skipped day is covered by the next report. Append-only
+ * (trigger): a Z report is never edited or deleted.
+ */
+model ZReport {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String   @db.Uuid
+  branchId    String   @db.Uuid
+  deviceId    String   @db.Uuid
+  reportNo    Int
+  periodFrom  DateTime @db.Timestamptz(6)
+  periodTo    DateTime @db.Timestamptz(6)
+  data        Json
+  printedText String
+  createdById String   @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([deviceId, reportNo])
+  @@index([branchId, createdAt])
+}
+
 model ReceiptCounter {
   deviceId     String    @db.Uuid
   label        String    @db.Char(2)
