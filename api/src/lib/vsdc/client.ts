@@ -39,7 +39,11 @@ export interface VsdcClientOptions {
 
 // -- Core client class --
 
+export type VsdcAnswer = { baseUrl: string; tin: string; bhfId: string; endpoint: string; resultCd: string };
+
 export class VsdcClient {
+  /** CMSR-33: called with every answer the VSDC gives (any result code). Set once at start-up; must not throw. */
+  static onAnswer: ((answer: VsdcAnswer) => void) | null = null;
   opts: VsdcClientOptions & { timeoutMs: number; retries: number };
   constructor(opts: VsdcClientOptions) {
     this.opts = { timeoutMs: 10000, retries: 2, warnAfterFailures: 3, ...opts };
@@ -63,6 +67,11 @@ export class VsdcClient {
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const parsed = (await response.json()) as Partial<VsdcResponse<T>>;
         if (typeof parsed?.resultCd !== 'string') throw new Error('The VSDC answer has no resultCd');
+        try {
+          VsdcClient.onAnswer?.({ baseUrl: this.opts.baseUrl, tin: this.opts.tin, bhfId: this.opts.bhfId, endpoint, resultCd: parsed.resultCd });
+        } catch {
+          // the hook is bookkeeping: it must never break a VSDC call
+        }
         return {
           resultCd: parsed.resultCd,
           resultMsg: parsed.resultMsg ?? '',

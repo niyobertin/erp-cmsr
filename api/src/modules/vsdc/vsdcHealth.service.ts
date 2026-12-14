@@ -1,4 +1,5 @@
-import { VSDC_HEALTH, computeVsdcStatus, type VsdcHealthDto } from '@cmsr/shared';
+import { VSDC_HEALTH, computeOfflineState, computeVsdcStatus, type VsdcHealthDto } from '@cmsr/shared';
+import { config } from '../../lib/config.js';
 import { AppError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 import { prisma } from '../../lib/prisma.js';
@@ -25,10 +26,11 @@ async function readState(deviceId: string): Promise<RedisState> {
 export async function status(deviceId: string): Promise<VsdcHealthDto> {
   const device = await prisma.device.findUnique({
     where: { id: deviceId },
-    select: { id: true, branchId: true, lastHealthOkAt: true },
+    select: { id: true, branchId: true, lastHealthOkAt: true, lastRraContactAt: true, salesBlockedReason: true },
   });
   if (!device) throw new AppError(404, 'DEVICE_NOT_FOUND', 'Device not found');
   const state = await readState(deviceId);
+  const offline = computeOfflineState({ lastContactAt: device.lastRraContactAt, warnHours: config.OFFLINE_WARN_HOURS, maxHours: config.VSDC_OFFLINE_MAX_HOURS });
   return {
     deviceId: device.id,
     branchId: device.branchId,
@@ -37,6 +39,11 @@ export async function status(deviceId: string): Promise<VsdcHealthDto> {
     failures: state.failures,
     since: state.since,
     checkedAt: state.checkedAt,
+    lastRraContactAt: device.lastRraContactAt?.toISOString() ?? null,
+    hoursSinceRraContact: offline.hours,
+    offlineWarning: offline.warning || device.salesBlockedReason !== null,
+    hoursUntilBlock: device.salesBlockedReason ? null : offline.hoursUntilBlock,
+    salesBlockedReason: device.salesBlockedReason,
   };
 }
 

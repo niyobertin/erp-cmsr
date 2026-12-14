@@ -34,6 +34,8 @@ function toDto(device: DeviceRow): DeviceDto {
     lastSaleInvcNo: device.lastSaleInvcNo,
     lastPchsInvcNo: device.lastPchsInvcNo,
     lastSaleRcptNo: device.lastSaleRcptNo,
+    lastRraContactAt: device.lastRraContactAt?.toISOString() ?? null,
+    salesBlockedReason: device.salesBlockedReason,
     active: device.active,
     createdAt: device.createdAt.toISOString(),
   };
@@ -210,6 +212,7 @@ export async function initializeDevice(id: string, ctx: ServiceContext): Promise
         lastSaleRcptNo: data.lastSaleRcptNo ?? 0,
         initializedAt: new Date(),
         lastHealthOkAt: new Date(),
+        lastRraContactAt: new Date(),
       },
     });
     if (claimed.count === 0) throw new AppError(409, 'DEVICE_ALREADY_INITIALIZED', 'This device is already initialized');

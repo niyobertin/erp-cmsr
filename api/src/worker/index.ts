@@ -8,16 +8,18 @@
  *  - stock movements RRA lists for each branch (inter-branch transfers seen on RRA) every 15 minutes (CMSR-46)
  *  - RRA syncs: on request (BullMQ queue "rra-sync"), codes + item classes daily, notices + branches hourly
  *  - proforma expiry after each Kigali midnight (CMSR-54)
+ *  - 24-hour offline watch every 15 minutes (CMSR-33)
  *  - nightly encrypted backup + off-site copy, weekly restore test (CMSR-82)
  * Each loop waits for its previous run to finish, so runs never overlap within a process; the outbox
  * also holds a per-device advisory lock, so several workers can run side by side.
  */
-import { JOB_QUEUES, NOTICES, OUTBOX, addDaysIso, kigaliDayStart, toKigaliIsoDate, type RraSyncJob } from '@cmsr/shared';
+import { JOB_QUEUES, NOTICES, OFFLINE_WATCH, OUTBOX, addDaysIso, kigaliDayStart, toKigaliIsoDate, type RraSyncJob } from '@cmsr/shared';
 import { Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { config } from '../lib/config.js';
 import { logger } from '../lib/logger.js';
 import { prisma } from '../lib/prisma.js';
+import { installRraContactHook, runOfflineWatch } from '../lib/rraContact.js';
 import { runScheduled as runScheduledBackups } from '../modules/backups/backups.service.js';
 import {
   CUSTOMER_SOURCE_TYPE,
@@ -220,6 +222,13 @@ loop('proforma-expiry', () => kigaliDayStart(addDaysIso(toKigaliIsoDate(), 1)).g
 loop('backups', () => HOUR, async () => {
   const done = await runScheduledBackups();
   if (done.backup || done.restoreTest) logger.info(done, 'scheduled backup run');
+});
+
+// 24-hour offline watch (CMSR-33): warn at OFFLINE_WARN_HOURS without RRA contact, block at VSDC_OFFLINE_MAX_HOURS.
+installRraContactHook();
+loop('offline-watch', () => OFFLINE_WATCH.intervalMs, async () => {
+  const done = await runOfflineWatch();
+  if (done.warned || done.blocked) logger.warn(done, 'offline watch');
 });
 
 logger.info('worker started');

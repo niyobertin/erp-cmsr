@@ -27,6 +27,8 @@ const deviceSchema = registry.register(
     lastSaleInvcNo: z.number().int(),
     lastPchsInvcNo: z.number().int(),
     lastSaleRcptNo: z.number().int(),
+    lastRraContactAt: z.string().datetime().nullable().openapi({ description: 'When the VSDC host last reached RRA (any 000/001 answer); CMSR-33 offline watch' }),
+    salesBlockedReason: z.string().nullable().openapi({ description: 'RRA_OFFLINE_24H while receipts are blocked by the 24-hour rule' }),
     active: z.boolean(),
     createdAt: z.string().datetime(),
   }),

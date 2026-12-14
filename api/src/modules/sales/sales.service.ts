@@ -9,6 +9,7 @@
  */
 
 import { openZReportNo } from '../reports/zNumber.js';
+import { blockSales, isOfflineLimitCode } from '../../lib/rraContact.js';
 import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import {
@@ -711,6 +712,11 @@ async function markFailed(
   resultMsg: string,
   convertedProformaId?: string,
 ) {
+  // CMSR-33: the VSDC refuses to issue numbers because of the 24-hour offline limit: stop all receipts until RRA answers.
+  if (isOfflineLimitCode(resultCd)) {
+    const row = await prisma.salesInvoice.findUnique({ where: { id: invoiceId }, select: { deviceId: true } });
+    if (row) await blockSales(row.deviceId);
+  }
   // The key is released so the same cart can be sent again (as a new invoice) once fixed.
   await prisma.$transaction(async (tx) => {
     await tx.salesInvoice.update({

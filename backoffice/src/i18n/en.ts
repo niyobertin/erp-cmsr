@@ -219,6 +219,17 @@ export const en = {
     count: (n: number) => (n === 1 ? '1 assigned branch' : `${n} assigned branches`),
     switch: 'Switch branch',
   },
+  offlineWatch: {
+    warning: (hours: number) => `No connection to RRA for ${Math.floor(hours)} h. Connect the VSDC computer to the internet.`,
+    countdown: (left: string) => `Sales will be blocked in ${left} (24-hour rule).`,
+    blocked: 'Sales are blocked: the VSDC computer has had no connection to RRA for 24 hours. Connect it to the internet; sales resume as soon as RRA answers.',
+    left: (hours: number) => {
+      const minutes = Math.max(0, Math.round(hours * 60));
+      return minutes >= 60 ? `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} min` : `${minutes} min`;
+    },
+    lastContact: 'Last RRA contact',
+    never: 'Not recorded yet',
+  },
   vsdcStatus: {
     label: 'VSDC',
     status: { OK: 'OK', DEGRADED: 'Degraded', BLOCKED: 'Blocked' },

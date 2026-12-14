@@ -47,6 +47,7 @@ import { creditLimitDetails } from '../sales/creditOverride.js';
 import { priceCart, useCart, useProformaCart, useTrainingCart } from './cart.js';
 import { ProformaDialog, ProformaIssued } from './ProformaParts.js';
 import { FefoHint } from './FefoHint.js';
+import { OfflineBanner } from '../../components/shell/OfflineBanner.js';
 import { FitText } from './FitText.js';
 import { formatAmount, formatQty } from './format.js';
 import { holdCart, listHeldCarts, recallCart, type HeldCart } from './heldCarts.js';
@@ -58,6 +59,7 @@ import { useBarcodeWedge } from './useBarcodeWedge.js';
 /** The catalogue is refreshed every 15 minutes (ETag: unchanged → 304, nothing downloaded). */
 const BOOTSTRAP_REFRESH_MS = 15 * 60 * 1000;
 const NO_DEVICE_REASON = 'Payment is disabled: this branch has no initialized VSDC device.';
+const OFFLINE_LIMIT_REASON = 'Payment is disabled: no connection to RRA for 24 hours (24-hour rule). Connect the VSDC computer to the internet.';
 const BLOCKED_REASON = 'Payment is disabled: the VSDC is not answering, so no receipt can be issued (RRA).';
 const trainingText = en.sales.training;
 const proformaText = en.sales.proformaPos;
@@ -192,7 +194,7 @@ export function PosPage({ trainingMode = false, proformaMode = false }: { traini
       .map((line) => [line.itemId, line]),
   );
 
-  const blockedReason = vsdc.noDevice ? NO_DEVICE_REASON : vsdc.health?.status === 'BLOCKED' ? BLOCKED_REASON : null;
+  const blockedReason = vsdc.noDevice ? NO_DEVICE_REASON : vsdc.health?.salesBlockedReason ? OFFLINE_LIMIT_REASON : vsdc.health?.status === 'BLOCKED' ? BLOCKED_REASON : null;
   const canPay = cart.lines.length > 0 && Boolean(priced?.lines.every((line) => line.valid)) && !blockedReason;
   const maxDiscount = data?.canOverridePrice ? 100 : (data?.settings.maxLineDiscountPct ?? 0);
 
@@ -544,6 +546,8 @@ export function PosPage({ trainingMode = false, proformaMode = false }: { traini
           </section>
           {/* Current sale: a compact column (the products take ~75 % of the width) */}
           <section className="flex min-h-0 flex-col border-l border-slate-200 bg-white px-3 pb-3 pt-3" aria-label="Current sale">
+            {/* CMSR-33: amber from 20 h without RRA contact, with the time left (the shell banner is hidden in full screen) */}
+            {!blockedReason && fullScreen && <OfflineBanner health={vsdc.health} />}
             {blockedReason && (
               <div role="alert" data-status={vsdc.health?.status ?? 'NO_DEVICE'} className="mb-2 flex items-start gap-2 rounded-xl bg-red-600 px-3 py-2 text-xs font-semibold text-white">
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> {blockedReason}

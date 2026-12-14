@@ -52,4 +52,42 @@ export type VsdcHealthDto = {
   since: string | null;
   /** When the device was last checked. */
   checkedAt: string | null;
+  /** CMSR-33: when the VSDC host last reached RRA (any 000/001 answer); null = never recorded. */
+  lastRraContactAt?: string | null;
+  /** Hours since that contact (1 decimal); null when unknown. */
+  hoursSinceRraContact?: number | null;
+  /** True from OFFLINE_WARN_HOURS (20 h) without RRA contact: "connect the VSDC computer to the internet". */
+  offlineWarning?: boolean;
+  /** Hours left before the 24-hour rule blocks sales; null when not offline or already blocked. */
+  hoursUntilBlock?: number | null;
+  /** 'RRA_OFFLINE_24H' while sales are blocked by the offline limit; cleared by the next RRA contact. */
+  salesBlockedReason?: string | null;
 };
+
+/** CMSR-33 24-hour offline watch. */
+export const OFFLINE_WATCH = {
+  blockedReason: 'RRA_OFFLINE_24H',
+  /** The warning is repeated this often while the host stays offline. */
+  renotifyMs: 2 * 3_600_000,
+  /** The worker checks every 15 minutes. */
+  intervalMs: 15 * 60_000,
+} as const;
+
+/** Hours offline, warning and time left, from the last RRA contact. Pure: the API and the worker share it. */
+export function computeOfflineState(input: {
+  lastContactAt: Date | string | null;
+  warnHours: number;
+  maxHours: number;
+  now?: Date;
+}): { hours: number | null; warning: boolean; overLimit: boolean; hoursUntilBlock: number | null } {
+  if (!input.lastContactAt) return { hours: null, warning: false, overLimit: false, hoursUntilBlock: null };
+  const now = input.now ?? new Date();
+  const hours = Math.max(0, (now.getTime() - new Date(input.lastContactAt).getTime()) / 3_600_000);
+  const overLimit = hours >= input.maxHours;
+  return {
+    hours: Math.round(hours * 10) / 10,
+    warning: hours >= input.warnHours,
+    overLimit,
+    hoursUntilBlock: hours >= input.warnHours && !overLimit ? Math.round((input.maxHours - hours) * 10) / 10 : null,
+  };
+}

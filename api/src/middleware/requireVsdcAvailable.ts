@@ -18,5 +18,14 @@ export async function requireVsdcAvailable(req: Request, _res: Response, next: N
       }),
     );
   }
+  // CMSR-33: the 24-hour rule. The VSDC cannot issue numbers after a day without RRA contact, so none is attempted.
+  if (health.salesBlockedReason) {
+    return next(
+      new AppError(423, 'VSDC_OFFLINE_LIMIT', 'The VSDC computer has had no connection to RRA for too long (24-hour rule). Connect it to the internet: receipts can be issued again once RRA answers.', {
+        lastRraContactAt: health.lastRraContactAt,
+        hoursSinceRraContact: health.hoursSinceRraContact,
+      }),
+    );
+  }
   next();
 }

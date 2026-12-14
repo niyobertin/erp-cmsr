@@ -102,6 +102,7 @@ export function DeviceInitializationPage() {
                 />
                 <Detail label={en.init.fields.lastSaleInvcNo} value={d.lastSaleInvcNo} />
                 <Detail label={en.init.fields.lastSaleRcptNo} value={d.lastSaleRcptNo} />
+                <Detail label={en.offlineWatch.lastContact} value={d.lastRraContactAt ? new Date(d.lastRraContactAt).toLocaleString() : en.offlineWatch.never} />
                 <Detail label={en.init.fields.lastPchsInvcNo} value={d.lastPchsInvcNo} />
               </dl>
             </Card>

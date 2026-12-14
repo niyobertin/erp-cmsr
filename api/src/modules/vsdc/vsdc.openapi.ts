@@ -14,6 +14,11 @@ const vsdcHealthSchema = registry.register(
     failures: z.number().int().openapi({ description: 'Consecutive failed checks' }),
     since: z.string().datetime().nullable().openapi({ description: 'When the current status started' }),
     checkedAt: z.string().datetime().nullable(),
+    lastRraContactAt: z.string().datetime().nullable().optional().openapi({ description: 'CMSR-33: when the VSDC host last reached RRA' }),
+    hoursSinceRraContact: z.number().nullable().optional(),
+    offlineWarning: z.boolean().optional().openapi({ description: 'True from 20 h without RRA contact (and while blocked)' }),
+    hoursUntilBlock: z.number().nullable().optional().openapi({ description: 'Hours left before the 24-hour rule blocks sales' }),
+    salesBlockedReason: z.string().nullable().optional().openapi({ description: 'RRA_OFFLINE_24H while blocked; receipt routes answer 423 VSDC_OFFLINE_LIMIT until RRA answers again' }),
   }),
 );
 

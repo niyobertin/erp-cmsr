@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { Sidebar } from './Sidebar.js';
 import { Topbar } from './Topbar.js';
+import { ShellOfflineBanner } from './ShellOfflineBanner.js';
 
 const COLLAPSE_KEY = 'cmsr.sidebarCollapsed';
 
@@ -11,7 +12,7 @@ export function AppShell() {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSE_KEY) === '1');
   const [mobileOpen, setMobileOpen] = useState(false);
   const { pathname } = useLocation();
-  const flush = pathname === '/sales/pos' || pathname === '/sales/training';
+  const flush = pathname === '/sales/pos' || pathname === '/sales/training' || pathname === '/sales/proforma-pos';
 
   useEffect(() => localStorage.setItem(COLLAPSE_KEY, collapsed ? '1' : '0'), [collapsed]);
   useEffect(() => setMobileOpen(false), [pathname]);
@@ -55,6 +56,7 @@ export function AppShell() {
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <Topbar onMenu={toggleMenu} />
+        <ShellOfflineBanner />
         {/* relative: absolutely positioned descendants (e.g. sr-only labels) stay inside the scroll area */}
         {flush ? (
           // The POS (CMSR-49) fills the content area edge to edge and scrolls inside its own panels.

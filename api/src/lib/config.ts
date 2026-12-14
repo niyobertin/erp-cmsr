@@ -22,6 +22,11 @@ const environmentSchema = z.object({
   VSDC_BHF_ID: z.string().min(1),
   VSDC_DEVICE_SERIAL: z.string().min(1),
   VSDC_OFFLINE_MAX_HOURS: z.coerce.number().positive(),
+  // CMSR-33: warn admins after this many hours without RRA contact (the block comes at VSDC_OFFLINE_MAX_HOURS).
+  OFFLINE_WARN_HOURS: z.coerce.number().positive().default(20),
+  // Result codes that mean "the VSDC refuses to issue numbers because of the offline limit" (comma separated).
+  // TODO(RRA): confirm the exact code on the Test VSDC; 921 (sales data cannot be received) is the closest in spec v1.0.5.
+  VSDC_OFFLINE_LIMIT_CODES: z.string().default('921').transform((value) => value.split(',').map((code) => code.trim()).filter(Boolean)),
   VSDC_STOCK_IO_PATH: z.string().startsWith('/'),
   // Worker (CMSR-30 / CMSR-31): VSDC health checks and outbox polling. 45 s keeps a stopped VSDC within
   // the 60 s "blocked" target even when the first failed check waits for its timeout.

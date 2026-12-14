@@ -269,6 +269,12 @@ model Device {
   lastPchsInvcNo     Int                 @default(0)
   lastSaleRcptNo     Int                 @default(0)
   lastHealthOkAt     DateTime?           @db.Timestamptz(6)
+  // CMSR-33 24-hour offline watch: last time the VSDC host reached RRA (any 000/001 answer), the last warning sent,
+  // and why sales are blocked ('RRA_OFFLINE_24H') until RRA is reached again.
+  lastRraContactAt   DateTime?           @db.Timestamptz(6)
+  offlineWarnedAt    DateTime?           @db.Timestamptz(6)
+  salesBlockedReason String?             @db.VarChar(40)
+  salesBlockedAt     DateTime?           @db.Timestamptz(6)
   active             Boolean             @default(true)
   createdAt          DateTime            @default(now()) @db.Timestamptz(6)
   updatedAt          DateTime            @default(now()) @updatedAt @db.Timestamptz(6)

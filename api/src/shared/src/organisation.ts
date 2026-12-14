@@ -148,6 +148,10 @@ export type DeviceDto = {
   lastSaleInvcNo: number;
   lastPchsInvcNo: number;
   lastSaleRcptNo: number;
+  /** CMSR-33: when the VSDC host last reached RRA; null = not recorded yet. */
+  lastRraContactAt: string | null;
+  /** 'RRA_OFFLINE_24H' while sales are blocked by the 24-hour rule. */
+  salesBlockedReason: string | null;
   active: boolean;
   createdAt: string;
 };
