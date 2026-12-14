@@ -30,6 +30,7 @@ export declare const en: {
         trainingDocuments: string;
         invoices: string;
         printers: string;
+        serviceMode: string;
         soon: string;
         collapse: string;
         expand: string;
@@ -1250,6 +1251,24 @@ export declare const en: {
             empty: string;
             openTill: string;
         };
+    };
+    serviceMode: {
+        title: string;
+        intro: string;
+        adminOnly: string;
+        disabled: string;
+        dangerTitle: string;
+        consequences: string[];
+        currentTin: string;
+        newTin: string;
+        tinInvalid: string;
+        typeToConfirm: (text: string) => string;
+        submit: string;
+        working: string;
+        finalTitle: string;
+        finalMessage: (from: string, to: string) => string;
+        finalConfirm: string;
+        done: (tin: string, file: string) => string;
     };
     printers: {
         title: string;

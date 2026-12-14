@@ -1,7 +1,7 @@
 import { jsx as _jsx, Fragment as _Fragment, jsxs as _jsxs } from "react/jsx-runtime";
 import clsx from 'clsx';
 import { Building2, Check, ChevronDown, ChevronsLeft, ChevronsRight } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../../features/auth/useAuth.js';
 import { en } from '../../i18n/en.js';
@@ -9,7 +9,7 @@ import { Popover } from '../ui/Popover.js';
 import { Logo } from './Logo.js';
 import { OutboxBadge } from './OutboxBadge.js';
 import { NoticesNavBadge } from './NoticesNavBadge.js';
-import { NAVIGATION, visibleNavigation } from './navigation.js';
+import { useVisibleNavigation } from './useNavigation.js';
 function containsPath(item, pathname) {
     if (item.to && (item.to === '/' ? pathname === '/' : pathname.startsWith(item.to)))
         return true;
@@ -66,8 +66,7 @@ function BranchCard({ collapsed }) {
 }
 /** Dark sidebar shared by every page. */
 export function Sidebar({ collapsed, onToggle }) {
-    const { user } = useAuth();
-    const items = useMemo(() => visibleNavigation(NAVIGATION, new Set(user?.permissions ?? [])), [user?.permissions]);
+    const items = useVisibleNavigation();
     return (_jsxs("aside", { className: clsx('relative flex h-full flex-col overflow-hidden bg-gradient-to-b from-navy-800 via-navy-900 to-navy-950 text-white transition-[width] duration-200', collapsed ? 'w-[84px]' : 'w-[284px]'), children: [_jsxs("div", { className: clsx('flex h-[72px] shrink-0 items-center', collapsed ? 'justify-center' : 'justify-between px-6'), children: [_jsx(Logo, { showName: !collapsed }), !collapsed && (_jsx("button", { type: "button", onClick: onToggle, "aria-label": en.nav.collapse, className: "hidden rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white lg:block", children: _jsx(ChevronsLeft, { className: "h-5 w-5" }) }))] }), _jsxs("nav", { "aria-label": en.nav.main, className: clsx('relative z-10 flex-1 space-y-1 overflow-y-auto py-4', collapsed ? 'px-3' : 'px-4'), children: [items.map((item) => item.children ? (_jsx(NavGroup, { item: item, collapsed: collapsed }, item.label)) : (_jsx(NavRow, { item: item, collapsed: collapsed }, item.label))), collapsed && (_jsx("button", { type: "button", onClick: onToggle, "aria-label": en.nav.expand, className: "mt-4 flex w-full justify-center rounded-xl py-2.5 text-slate-400 hover:bg-white/5 hover:text-white", children: _jsx(ChevronsRight, { className: "h-5 w-5" }) }))] }), _jsxs("svg", { className: "pointer-events-none absolute bottom-0 left-0 w-full text-brand-500", viewBox: "0 0 284 180", preserveAspectRatio: "none", "aria-hidden": true, children: [_jsx("path", { d: "M0 70c40-30 80-34 120-10s90 30 164-24v144H0Z", fill: "currentColor", opacity: ".10" }), _jsx("path", { d: "M0 110c50-26 96-22 140 0s92 18 144-14v84H0Z", fill: "currentColor", opacity: ".10" })] }), _jsx("div", { className: clsx('relative z-10 shrink-0 pb-5 pt-3', collapsed ? 'px-3' : 'px-4'), children: _jsx(BranchCard, { collapsed: collapsed }) })] }));
 }
 //# sourceMappingURL=Sidebar.js.map

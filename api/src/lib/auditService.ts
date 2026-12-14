@@ -8,7 +8,8 @@ export type AuditAction =
   | 'LOGIN_FAILED'
   | 'LOGOUT'
   | 'SETTING_CHANGE'
-  | 'EXPORT';
+  | 'EXPORT'
+  | 'TIN_RESET';
 
 /**
  * Record an audit log entry inside the given Prisma transaction.

@@ -25,6 +25,10 @@ const environmentSchema = z.object({
   VSDC_STOCK_IO_PATH: z.string().startsWith('/'),
   // Receipt printing (CMSR-61): time to connect and flush a network print job.
   PRINT_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
+  // Service mode (CMSR-21): the TIN-change reset is only available when this is true. Off by default.
+  SERVICE_MODE_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  // Where encrypted database backups are written (TIN reset now, nightly backups in CMSR-82).
+  BACKUP_DIR: z.string().min(1).default('./backups'),
   CIS_NAME: z.string().min(1),
   CIS_VERSION: z.string().min(1),
   REQUIRE_OPEN_SHIFT: z.enum(['true', 'false']).transform((value) => value === 'true'),
