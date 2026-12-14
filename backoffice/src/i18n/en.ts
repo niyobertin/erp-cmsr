@@ -41,7 +41,7 @@ export const en = {
     invoices: 'Invoices',
     proformas: 'Proformas',
     salesOrders: 'Sales orders',
-    newInvoice: 'New invoice',
+    newInvoice: 'Wholesale invoice',
     printers: 'Printers',
     bankAccounts: 'Bank accounts',
     serviceMode: 'Service mode',
@@ -679,7 +679,7 @@ export const en = {
     seriesPurchases: 'Purchases',
     quickActions: 'Quick Actions',
     actions: {
-      newSale: 'New Sale',
+      newSale: 'Open POS',
       stockIn: 'Stock In',
       expense: 'Expense',
       customerPayment: 'Customer Payment',

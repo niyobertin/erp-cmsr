@@ -107,7 +107,7 @@ describe('Dashboard period filter and quick actions', () => {
     expect(document.activeElement).toBe(button);
 
     fireEvent.click(button);
-    fireEvent.click(screen.getByRole('menuitem', { name: /New Sale/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Open POS/ }));
     expect(await screen.findByText('POS screen')).toBeTruthy();
   });
 });

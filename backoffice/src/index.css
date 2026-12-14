@@ -60,6 +60,10 @@
     @apply outline-none;
     box-shadow: var(--focus-ring);
   }
+  /* A bare input inside a styled wrapper (search boxes) leaves the focus ring to the wrapper (focus-within). */
+  input.outline-none:focus-visible {
+    box-shadow: none;
+  }
 
   /* Checkbox and radio: 15px, brand accent, no extra chrome. [type] keeps specificity above the old h-4 w-4 utilities. */
   input[type='checkbox'],

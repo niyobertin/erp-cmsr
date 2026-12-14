@@ -452,9 +452,9 @@ export function PosPage({ trainingMode = false, proformaMode = false }: { traini
         <main className="grid min-h-0 grid-cols-[minmax(0,3fr)_minmax(320px,1fr)]">
           {/* Products */}
           <section className="flex min-h-0 flex-col px-4 pb-4 pt-4 xl:px-5" aria-label="Products">
-            <h2 className="text-2xl font-bold tracking-tight xl:text-3xl">Products</h2>
-            <label className="mt-4 flex h-14 items-center gap-3 rounded-xl border-2 border-brand-500 bg-white px-4 focus-within:ring-4 focus-within:ring-brand-100">
-              <Barcode className="h-6 w-6 text-slate-700" aria-hidden />
+            <h2 className="text-xl font-semibold tracking-tight">Products</h2>
+            <label className="mt-3 flex h-11 items-center gap-2.5 rounded-control border border-line-input bg-white px-3 transition-colors hover:border-line-hover focus-within:border-brand-600 focus-within:shadow-[var(--focus-ring)]">
+              <Barcode className="h-[18px] w-[18px] text-slate-500" aria-hidden />
               <input
                 ref={searchRef}
                 data-barcode="true"
@@ -474,9 +474,9 @@ export function PosPage({ trainingMode = false, proformaMode = false }: { traini
                     }
                   }
                 }}
-                className="h-full min-w-0 flex-1 bg-transparent text-lg outline-none"
+                className="h-full min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-ink-muted"
               />
-              <Search className="h-5 w-5 text-slate-500" aria-hidden />
+              <Search className="h-4 w-4 text-slate-400" aria-hidden />
             </label>
             <div className="mt-3 flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Categories">
               {[{ id: '', name: 'All' }, ...categories].map((row) => (
@@ -487,8 +487,8 @@ export function PosPage({ trainingMode = false, proformaMode = false }: { traini
                   aria-selected={category === row.id}
                   onClick={() => setCategory(row.id)}
                   className={clsx(
-                    'h-11 shrink-0 rounded-xl border px-5 font-semibold',
-                    category === row.id ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-brand-300',
+                    'h-9 shrink-0 rounded-control border px-4 text-sm font-medium transition-colors',
+                    category === row.id ? 'border-brand-600 bg-brand-600 text-white' : 'border-line-input bg-white text-slate-700 hover:border-line-hover',
                   )}
                 >
                   {row.name}
