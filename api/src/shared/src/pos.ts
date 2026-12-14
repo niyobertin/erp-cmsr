@@ -12,6 +12,8 @@ export type PosItemDto = {
   categoryId: string | null;
   itemTyCd: ProductType;
   taxTyCd: string;
+  /** Tracked by expiry: the till shows the batch the sale will take from (FEFO, CMSR-47). */
+  trackExpiry?: boolean;
   /** VAT-inclusive prices, 2-decimal strings; price levels used by price groups 1–5. */
   defaultPrice: string;
   priceL1: string | null;

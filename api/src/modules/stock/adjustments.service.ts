@@ -11,6 +11,7 @@ import {
   PROCESSING_IN_SAR_TYPE,
   PROCESSING_OUT_SAR_TYPE,
   quantity,
+  stockDirection,
   type AdjustmentSarType,
   type CreateStockAdjustment,
   type CreateStockProcessing,
@@ -97,6 +98,9 @@ export async function createAdjustment(input: CreateStockAdjustment, ctx: StockC
       if (item.itemTyCd === 'SERVICE') {
         throw new AppError(422, 'SERVICE_HAS_NO_STOCK', `${item.name} is a service and holds no stock`, { field: `lines.${index}.itemId` });
       }
+      if (item.trackExpiry && stockDirection(input.sarTyCd) === 'IN' && !line.expiryDate) {
+        throw new AppError(422, 'EXPIRY_REQUIRED', `${item.name} is tracked by expiry: enter the expiry date`, { field: `lines.${index}.expiryDate` });
+      }
     });
     const costs = await unitCosts(tx, warehouse.id, items);
     const adjustmentId = randomUUID();
@@ -112,7 +116,13 @@ export async function createAdjustment(input: CreateStockAdjustment, ctx: StockC
       remark: input.reason,
       allowNegative: false,
       userId: ctx.userId,
-      lines: input.lines.map((line) => ({ itemId: line.itemId, qty: line.qty, unitPrice: costs.get(line.itemId)!.toString() })),
+      lines: input.lines.map((line) => ({
+        itemId: line.itemId,
+        qty: line.qty,
+        unitPrice: costs.get(line.itemId)!.toString(),
+        batchId: line.batchNo ?? null,
+        expiryDate: line.expiryDate ? new Date(`${line.expiryDate}T00:00:00Z`) : null,
+      })),
     });
     if (!posted) throw new AppError(422, 'SERVICE_HAS_NO_STOCK', 'Services hold no stock');
 

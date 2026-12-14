@@ -142,6 +142,37 @@ async function averageCosts(tx: Tx, warehouseId: string, itemIds: string[]): Pro
   return new Map(rows.map((row) => [row.itemId, new Decimal(row.avgCost.toString())]));
 }
 
+type BatchRow = { itemId: string; batchNo: string; expiryDate: Date | null; qty: Decimal };
+
+/** Batches with stock of the items, first-expiry-first-out (no expiry last), rows locked. */
+async function lockBatches(tx: Tx, warehouseId: string, itemIds: string[]): Promise<Map<string, BatchRow[]>> {
+  const map = new Map<string, BatchRow[]>();
+  if (itemIds.length === 0) return map;
+  const rows = await tx.$queryRaw<{ itemId: string; batchNo: string; expiryDate: Date | null; qty: PrismaNs.Decimal }[]>`
+    SELECT "itemId"::text AS "itemId", "batchNo", "expiryDate", "qty" FROM "StockBatch"
+    WHERE "warehouseId" = ${warehouseId}::uuid AND "itemId" = ANY(${[...itemIds].sort()}::uuid[]) AND "qty" > 0
+    ORDER BY "itemId", "expiryDate" ASC NULLS LAST, "createdAt", "batchNo" FOR UPDATE`;
+  for (const row of rows) {
+    const list = map.get(row.itemId) ?? [];
+    list.push({ itemId: row.itemId, batchNo: row.batchNo, expiryDate: row.expiryDate, qty: new Decimal(row.qty.toString()) });
+    map.set(row.itemId, list);
+  }
+  return map;
+}
+
+/** Day in Kigali (UTC+2, no DST) as yyyy-MM-dd. */
+function kigaliDay(at: Date): string {
+  return new Date(at.getTime() + 2 * 3_600_000).toISOString().slice(0, 10);
+}
+
+/** Types that must not take expired stock: sale (11) and outgoing return (12) and transfer (13); 14–16 may write it off. */
+const SKIPS_EXPIRED = new Set(['11', '12', '13']);
+
+/** Batch number when stock comes in with an expiry date but no batch number. */
+export const autoBatchNo = (expiry: Date): string => `AUTO-${expiry.toISOString().slice(0, 10).replace(/-/g, '')}`;
+
+type BatchDelta = { itemId: string; batchNo: string; expiryDate: Date | null; delta: Decimal };
+
 /** Posts one movement (see the file header). Returns null when every line is a service (nothing to post). */
 export async function post(tx: Tx, input: StockLedgerInput): Promise<PostedStockMovement | null> {
   const direction = stockDirection(input.sarTyCd);
@@ -189,10 +220,73 @@ export async function post(tx: Tx, input: StockLedgerInput): Promise<PostedStock
   const balances = await lockBalances(tx, warehouse.id, [...new Set(lines.map((line) => line.itemId))]);
   const averages = await averageCosts(tx, warehouse.id, [...balances.keys()]);
 
+  // Expiry-tracked items (CMSR-47): IN lines with an expiry date fill a batch; OUT lines are split over the batches
+  // first-expiry-first-out (expired ones skipped for sales), the rest comes from stock without a batch.
+  const trackedIds = [...new Set(lines.filter((line) => line.item.trackExpiry).map((line) => line.itemId))];
+  const batches = await lockBatches(tx, warehouse.id, trackedIds);
+  const unbatched = new Map<string, Decimal>(
+    trackedIds.map((id) => {
+      const inBatches = (batches.get(id) ?? []).reduce((sum, row) => sum.plus(row.qty), new Decimal(0));
+      const free = (balances.get(id) ?? new Decimal(0)).minus(inBatches);
+      return [id, free.isNegative() ? new Decimal(0) : free];
+    }),
+  );
+  const today = kigaliDay(input.occurredAt);
+  const deltas: BatchDelta[] = [];
+  const expandedLines: typeof lines = [];
+  for (const line of lines) {
+    if (!line.item.trackExpiry) {
+      expandedLines.push(line);
+      continue;
+    }
+    if (direction === 'IN') {
+      if (line.expiryDate) {
+        const batchNo = line.batchId ?? autoBatchNo(line.expiryDate);
+        deltas.push({ itemId: line.itemId, batchNo, expiryDate: line.expiryDate, delta: line.qty });
+        expandedLines.push({ ...line, batchId: batchNo });
+      } else {
+        expandedLines.push(line);
+      }
+      continue;
+    }
+    const skipExpired = SKIPS_EXPIRED.has(input.sarTyCd);
+    const rows = batches.get(line.itemId) ?? [];
+    let left = line.qty;
+    let expiredHeld = new Decimal(0);
+    const parts: typeof lines = [];
+    for (const row of rows) {
+      if (left.lessThanOrEqualTo(0)) break;
+      const expired = row.expiryDate !== null && row.expiryDate.toISOString().slice(0, 10) < today;
+      if (expired && skipExpired) {
+        expiredHeld = expiredHeld.plus(row.qty);
+        continue;
+      }
+      const take = Decimal.min(left, row.qty);
+      if (take.lessThanOrEqualTo(0)) continue;
+      row.qty = row.qty.minus(take);
+      left = left.minus(take);
+      deltas.push({ itemId: line.itemId, batchNo: row.batchNo, expiryDate: row.expiryDate, delta: take.negated() });
+      parts.push({ ...line, qty: take, batchId: row.batchNo, expiryDate: row.expiryDate });
+    }
+    if (left.greaterThan(0)) {
+      const free = unbatched.get(line.itemId) ?? new Decimal(0);
+      const fromFree = Decimal.min(left, free);
+      if (left.greaterThan(fromFree) && expiredHeld.greaterThan(0) && !input.allowNegative) {
+        throw new AppError(422, 'STOCK_EXPIRED', `${line.item.name}: ${expiredHeld.toFixed(3)} in stock is past its expiry date and cannot be sold or moved`, {
+          itemId: line.itemId,
+          expired: expiredHeld.toFixed(3),
+        });
+      }
+      unbatched.set(line.itemId, free.minus(fromFree));
+      parts.push({ ...line, qty: left, batchId: null, expiryDate: null });
+    }
+    expandedLines.push(...parts);
+  }
+
   const running = new Map(balances);
   const requested = new Map<string, Decimal>();
   const shortages = new Map<string, StockShortage>();
-  const computed = lines.map((line, index) => {
+  const computed = expandedLines.map((line, index) => {
     const before = running.get(line.itemId) ?? new Decimal(0);
     const after = direction === 'IN' ? before.plus(line.qty) : before.minus(line.qty);
     requested.set(line.itemId, (requested.get(line.itemId) ?? new Decimal(0)).plus(line.qty));
@@ -283,6 +377,19 @@ export async function post(tx: Tx, input: StockLedgerInput): Promise<PostedStock
     include: { lines: { orderBy: { itemSeq: 'asc' } } },
   });
 
+  for (const row of deltas) {
+    if (row.delta.greaterThan(0)) {
+      await tx.$executeRaw`
+        INSERT INTO "StockBatch" ("itemId", "warehouseId", "batchNo", "expiryDate", "qty")
+        VALUES (${row.itemId}::uuid, ${warehouse.id}::uuid, ${row.batchNo}, ${row.expiryDate}::date, ${row.delta.toFixed(3)}::numeric)
+        ON CONFLICT ("itemId", "warehouseId", "batchNo")
+        DO UPDATE SET "qty" = "StockBatch"."qty" + EXCLUDED."qty", "expiryDate" = COALESCE("StockBatch"."expiryDate", EXCLUDED."expiryDate"), "updatedAt" = now()`;
+    } else {
+      await tx.$executeRaw`
+        UPDATE "StockBatch" SET "qty" = "qty" + ${row.delta.toFixed(3)}::numeric, "updatedAt" = now()
+        WHERE "itemId" = ${row.itemId}::uuid AND "warehouseId" = ${warehouse.id}::uuid AND "batchNo" = ${row.batchNo}`;
+    }
+  }
   for (const [itemId, qty] of running) await writeBalance(tx, warehouse.id, itemId, qty, averages.get(itemId) ?? new Decimal(0));
 
   const actor = await tx.user.findUniqueOrThrow({ where: { id: input.userId }, select: { username: true, fullName: true } });

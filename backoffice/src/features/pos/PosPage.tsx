@@ -44,6 +44,7 @@ import { ApiErrorAlert } from './ApiErrorAlert.js';
 import { CreditOverrideDialog } from '../sales/CreditOverrideDialog.js';
 import { creditLimitDetails } from '../sales/creditOverride.js';
 import { priceCart, useCart, useTrainingCart } from './cart.js';
+import { FefoHint } from './FefoHint.js';
 import { FitText } from './FitText.js';
 import { formatAmount, formatQty } from './format.js';
 import { holdCart, listHeldCarts, recallCart, type HeldCart } from './heldCarts.js';
@@ -562,6 +563,7 @@ export function PosPage({ trainingMode = false }: { trainingMode?: boolean }) {
                           </span>
                         </span>
                         {shortage && <span className="block text-[11px] font-semibold text-red-700">Only {formatQty(shortage.available)} in stock</span>}
+                        {line.item.trackExpiry && <FefoHint itemId={line.item.id} />}
                       </span>
                       <span className="whitespace-nowrap font-mono text-sm font-bold text-slate-900" data-testid="line-total">
                         {formatAmount(line.total)}

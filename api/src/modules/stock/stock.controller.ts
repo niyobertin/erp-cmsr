@@ -1,5 +1,11 @@
 import type { Request, Response } from 'express';
 import type {
+  ClosingStockQuery,
+  CreateStockCount,
+  ListBatchesQuery,
+  ListStockCountsQuery,
+  SaveStockCountLines,
+  StockCountLinesQuery,
   CreateTransfer,
   ListTransfersQuery,
   ReceiveTransfer,
@@ -16,6 +22,7 @@ import { VsdcUnavailableError } from '../../lib/vsdc/client.js';
 import { clientFor } from '../rra/rra.service.js';
 import { findSyncDevice } from '../rra/rra.sync.js';
 import * as transfers from './transfers.service.js';
+import * as counts from './counts.service.js';
 import * as adjustments from './adjustments.service.js';
 import * as service from './stock.service.js';
 import type { StockContext } from './stock.service.js';
@@ -87,4 +94,30 @@ export async function syncTransfers(req: Request, res: Response) {
     if (error instanceof VsdcUnavailableError) throw new AppError(503, 'VSDC_UNAVAILABLE', 'The VSDC did not answer. Try again in a moment.');
     throw error;
   }
+}
+
+/* ---------- Counts, closing stock, batches, low stock (CMSR-47) ---------- */
+export async function listCounts(req: Request, res: Response) {
+  res.json(await counts.listCounts(req.query as unknown as ListStockCountsQuery, context(req)));
+}
+export async function createCount(req: Request, res: Response) {
+  res.status(201).json(await counts.createCount(req.body as CreateStockCount, context(req)));
+}
+export async function getCount(req: Request, res: Response) {
+  res.json(await counts.getCount(req.params.id as string, context(req), req.query as unknown as StockCountLinesQuery));
+}
+export async function saveCountLines(req: Request, res: Response) {
+  res.json(await counts.saveLines(req.params.id as string, req.body as SaveStockCountLines, context(req)));
+}
+export async function postCount(req: Request, res: Response) {
+  res.json(await counts.postCount(req.params.id as string, context(req)));
+}
+export async function closingStock(req: Request, res: Response) {
+  res.json(await counts.closingStock(req.query as unknown as ClosingStockQuery, context(req)));
+}
+export async function listBatches(req: Request, res: Response) {
+  res.json({ data: await counts.listBatches(req.query as unknown as ListBatchesQuery, context(req)) });
+}
+export async function lowStock(req: Request, res: Response) {
+  res.json({ data: await counts.lowStock((req.query as { warehouseId?: string }).warehouseId, context(req)) });
 }

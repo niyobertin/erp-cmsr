@@ -158,6 +158,7 @@ export async function createPurchase(input: CreatePurchase, ctx: PurchaseContext
       const item = items.get(line.itemId);
       if (!item) throw new AppError(404, 'ITEM_NOT_FOUND', 'Item not found', { field: `lines.${index}.itemId` });
       if (!item.active) throw new AppError(422, 'ITEM_INACTIVE', `${item.name} is deactivated`, { field: `lines.${index}.itemId` });
+      if (item.trackExpiry && !line.expiryDate) throw new AppError(422, 'EXPIRY_REQUIRED', `${item.name} is tracked by expiry: enter the expiry date of this delivery`, { field: `lines.${index}.expiryDate` });
     });
     const { taxed, totals } = await price(
       tx,

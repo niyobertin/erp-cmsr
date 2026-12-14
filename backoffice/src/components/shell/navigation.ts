@@ -2,6 +2,10 @@ import {
   ArrowLeftRight,
   BarChart3,
   BookLock,
+  AlertTriangle,
+  CalendarClock,
+  CalendarDays,
+  ClipboardCheck,
   ClipboardEdit,
   Factory,
   FileText,
@@ -38,7 +42,7 @@ import {
   TrendingUp,
   Wallet,
 } from 'lucide-react';
-import { CASH_READ_PERMISSIONS, CUSTOMER_READ_PERMISSIONS, INVOICE_READ_PERMISSIONS, JOURNAL_PERMISSIONS, REPORT_READ_PERMISSIONS, PURCHASE_READ_PERMISSIONS, SALE_PERMISSIONS, SUPPLIER_READ_PERMISSIONS, ITEM_READ_PERMISSIONS, IMPORT_READ_PERMISSIONS, TRANSFER_READ_PERMISSIONS, PERMISSIONS as P, STOCK_READ_PERMISSIONS, type PermissionCode } from '@cmsr/shared';
+import { CASH_READ_PERMISSIONS, CUSTOMER_READ_PERMISSIONS, INVOICE_READ_PERMISSIONS, JOURNAL_PERMISSIONS, REPORT_READ_PERMISSIONS, PURCHASE_READ_PERMISSIONS, SALE_PERMISSIONS, SUPPLIER_READ_PERMISSIONS, ITEM_READ_PERMISSIONS, IMPORT_READ_PERMISSIONS, TRANSFER_READ_PERMISSIONS, STOCK_COUNT_READ_PERMISSIONS, PERMISSIONS as P, STOCK_READ_PERMISSIONS, type PermissionCode } from '@cmsr/shared';
 import { en } from '../../i18n/en.js';
 
 export type NavItem = {
@@ -104,6 +108,10 @@ export const NAVIGATION: NavItem[] = [
       { label: en.inventory.nav.adjustments, icon: ClipboardEdit, to: '/inventory/adjustments', permission: STOCK_READ_PERMISSIONS },
       { label: en.inventory.nav.processing, icon: Factory, to: '/inventory/processing', permission: STOCK_READ_PERMISSIONS },
       { label: en.inventory.nav.transfers, icon: Send, to: '/inventory/transfers', permission: TRANSFER_READ_PERMISSIONS },
+      { label: en.inventory.nav.counts, icon: ClipboardCheck, to: '/inventory/counts', permission: STOCK_COUNT_READ_PERMISSIONS },
+      { label: en.inventory.nav.expiry, icon: CalendarClock, to: '/inventory/expiry', permission: STOCK_COUNT_READ_PERMISSIONS },
+      { label: en.inventory.nav.closing, icon: CalendarDays, to: '/inventory/closing', permission: STOCK_COUNT_READ_PERMISSIONS },
+      { label: en.inventory.nav.low, icon: AlertTriangle, to: '/inventory/low', permission: STOCK_COUNT_READ_PERMISSIONS },
     ],
   },
   {

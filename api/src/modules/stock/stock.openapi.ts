@@ -1,4 +1,14 @@
 import {
+  STOCK_COUNT_READ_PERMISSIONS,
+  STOCK_COUNT_STATUSES,
+  STOCK_COUNT_WRITE_PERMISSIONS,
+  closingStockQuerySchema,
+  createStockCountSchema,
+  listBatchesQuerySchema,
+  listStockCountsQuerySchema,
+  lowStockQuerySchema,
+  saveStockCountLinesSchema,
+  stockCountLinesQuerySchema,
   ADJUSTMENT_SAR_TYPES,
   TRANSFER_READ_PERMISSIONS,
   TRANSFER_STATUSES,
@@ -339,5 +349,153 @@ documentRoute({
     409: { description: 'TRANSFER_ALREADY_RECEIVED' },
     422: { description: 'RECEIVED_EXCEEDS_SENT, TRANSFER_LINES_MISSING or TRANSFER_LINE_INVALID' },
     423: { description: 'DEVICE_NOT_INITIALIZED' },
+  },
+});
+
+/* ---------- Stock counts, closing stock, batches / expiry, low stock (CMSR-47) ---------- */
+const countIdParams = z.object({ id: z.string().uuid().openapi({ description: 'Stock count id' }) });
+const countSchema = registry.register(
+  'StockCount',
+  z.object({
+    id: z.string().uuid(),
+    countNo: z.number().int(),
+    status: z.enum(STOCK_COUNT_STATUSES),
+    warehouseId: z.string().uuid(),
+    warehouseName: z.string(),
+    note: z.string().nullable(),
+    snapshotAt: z.string().datetime(),
+    createdBy: z.string(),
+    createdAt: z.string().datetime(),
+    postedBy: z.string().nullable(),
+    postedAt: z.string().datetime().nullable(),
+    lineCount: z.number().int(),
+    countedCount: z.number().int(),
+    varianceValue: money('-12500.00'),
+    sarNos: z.array(z.number().int()).openapi({ description: 'Adjustment movements (06 more, 16 less) once posted' }),
+  }),
+);
+const countLineSchema = z.object({
+  itemId: z.string().uuid(),
+  itemCd: z.string(),
+  itemName: z.string(),
+  barcode: z.string().nullable(),
+  systemQty: qty(),
+  countedQty: qty().nullable(),
+  expectedQty: qty(),
+  difference: qty('-2.000').nullable(),
+  unitCost: money(),
+  varianceValue: money('-70000.00').nullable(),
+});
+const countDetailSchema = registry.register('StockCountDetail', countSchema.extend({ lines: z.array(countLineSchema) }));
+const countErrors = { 404: { description: 'COUNT_NOT_FOUND' }, 409: { description: 'COUNT_POSTED' } };
+
+documentRoute({
+  method: 'get',
+  path: '/api/v1/stock/counts',
+  tag,
+  summary: 'Stock counts of the branch',
+  access: STOCK_COUNT_READ_PERMISSIONS,
+  branchScoped: true,
+  query: listStockCountsQuerySchema,
+  responses: { 200: { description: 'Page of counts, newest first', schema: paged(countSchema) } },
+});
+documentRoute({
+  method: 'post',
+  path: '/api/v1/stock/counts',
+  tag,
+  summary: 'Open a stock count',
+  description: 'Snapshots the balances of the items holding stock in the warehouse. One OPEN count per warehouse.',
+  access: STOCK_COUNT_WRITE_PERMISSIONS,
+  branchScoped: true,
+  body: registry.register('CreateStockCountRequest', createStockCountSchema),
+  responses: { 201: { description: 'Count opened', schema: countDetailSchema }, 409: { description: 'COUNT_ALREADY_OPEN' } },
+});
+documentRoute({
+  method: 'get',
+  path: '/api/v1/stock/counts/:id',
+  tag,
+  summary: 'A count with its lines',
+  description: 'expectedQty is the live balance while OPEN (snapshot plus movements since) and the value used at posting once POSTED. `q` matches name, itemCd or barcode.',
+  access: STOCK_COUNT_READ_PERMISSIONS,
+  branchScoped: true,
+  params: countIdParams,
+  query: stockCountLinesQuerySchema,
+  responses: { 200: { description: 'Count', schema: countDetailSchema }, 404: { description: 'COUNT_NOT_FOUND' } },
+});
+documentRoute({
+  method: 'put',
+  path: '/api/v1/stock/counts/:id/lines',
+  tag,
+  summary: 'Save counted quantities',
+  description: 'Sets countedQty per item (0 allowed); an item not yet on the count is added.',
+  access: STOCK_COUNT_WRITE_PERMISSIONS,
+  branchScoped: true,
+  params: countIdParams,
+  body: registry.register('SaveStockCountLinesRequest', saveStockCountLinesSchema),
+  responses: { 200: { description: 'Count', schema: countDetailSchema }, ...countErrors, 422: { description: 'DUPLICATE_LINE or SERVICE_HAS_NO_STOCK' } },
+});
+documentRoute({
+  method: 'post',
+  path: '/api/v1/stock/counts/:id/post',
+  tag,
+  summary: 'Post the count as stock adjustments',
+  description:
+    'For every counted item: difference = countedQty − the ledger balance now. More → movement 06, less → movement 16 (remark "Stock count <no>"), through the stock ledger, so RRA receives them with saveStockItems + saveStockMaster. Uncounted items are left alone.',
+  access: STOCK_COUNT_WRITE_PERMISSIONS,
+  branchScoped: true,
+  params: countIdParams,
+  responses: { 200: { description: 'Count POSTED', schema: countDetailSchema }, ...countErrors, 422: { description: 'COUNT_EMPTY' }, 423: { description: 'DEVICE_NOT_INITIALIZED' } },
+});
+documentRoute({
+  method: 'get',
+  path: '/api/v1/stock/closing',
+  tag,
+  summary: 'Closing stock at the end of a day',
+  description: 'The ledger replayed to 23:59:59 Africa/Kigali of `date`: balanceAfter and average cost of each item\'s last movement line. Items with a nil balance are left out.',
+  access: STOCK_COUNT_READ_PERMISSIONS,
+  branchScoped: true,
+  query: closingStockQuerySchema,
+  responses: {
+    200: {
+      description: 'Closing stock',
+      schema: z.object({
+        date: z.string(),
+        totalValue: money(),
+        rows: z.array(z.object({ itemId: z.string().uuid(), itemCd: z.string(), itemName: z.string(), warehouseId: z.string().uuid(), warehouseName: z.string(), qty: qty(), avgCost: money(), value: money() })),
+      }),
+    },
+  },
+});
+documentRoute({
+  method: 'get',
+  path: '/api/v1/stock/batches',
+  tag,
+  summary: 'Batches with stock (expiry report)',
+  description: 'Earliest expiry first. `expiringWithinDays` keeps batches that expire within that many days, expired ones included (daysLeft < 0).',
+  access: STOCK_COUNT_READ_PERMISSIONS,
+  branchScoped: true,
+  query: listBatchesQuerySchema,
+  responses: {
+    200: {
+      description: 'Batches',
+      schema: z.object({
+        data: z.array(z.object({ itemId: z.string().uuid(), itemCd: z.string(), itemName: z.string(), warehouseId: z.string().uuid(), warehouseName: z.string(), batchNo: z.string(), expiryDate: z.string().nullable(), qty: qty(), daysLeft: z.number().int().nullable() })),
+      }),
+    },
+  },
+});
+documentRoute({
+  method: 'get',
+  path: '/api/v1/stock/low',
+  tag,
+  summary: 'Items below their safety quantity',
+  access: STOCK_COUNT_READ_PERMISSIONS,
+  branchScoped: true,
+  query: lowStockQuerySchema,
+  responses: {
+    200: {
+      description: 'Low-stock items',
+      schema: z.object({ data: z.array(z.object({ itemId: z.string().uuid(), itemCd: z.string(), itemName: z.string(), warehouseId: z.string().uuid(), warehouseName: z.string(), qty: qty(), safetyQty: qty(), shortBy: qty() })) }),
+    },
   },
 });

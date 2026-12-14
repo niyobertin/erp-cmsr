@@ -133,6 +133,9 @@ export const adjustmentLineSchema = z
   .object({
     itemId: z.string({ required_error: 'Choose an item' }).uuid('Choose an item'),
     qty: stockQtySchema,
+    /** Items tracked by expiry need these on stock-in adjustments (06); ignored on stock-out, which goes FEFO. */
+    batchNo: z.preprocess(blank, z.string().trim().min(1).max(100).optional()),
+    expiryDate: isoDate,
   })
   .strict();
 

@@ -1,5 +1,14 @@
 import { Router } from 'express';
 import {
+  STOCK_COUNT_READ_PERMISSIONS,
+  STOCK_COUNT_WRITE_PERMISSIONS,
+  closingStockQuerySchema,
+  createStockCountSchema,
+  listBatchesQuerySchema,
+  listStockCountsQuerySchema,
+  lowStockQuerySchema,
+  saveStockCountLinesSchema,
+  stockCountLinesQuerySchema,
   TRANSFER_READ_PERMISSIONS,
   TRANSFER_WRITE_PERMISSIONS,
   createTransferSchema,
@@ -67,3 +76,15 @@ stockRouter.post(
   audit('UPDATE', 'StockTransfer'),
   controller.receiveTransfer,
 );
+
+/* ---------- Stock counts, closing stock, batches / expiry, low stock (CMSR-47) ---------- */
+const countRead = () => requirePermission(...STOCK_COUNT_READ_PERMISSIONS);
+const countWrite = () => requirePermission(...STOCK_COUNT_WRITE_PERMISSIONS);
+stockRouter.get('/counts', countRead(), branchScope, validate({ query: listStockCountsQuerySchema }), controller.listCounts);
+stockRouter.post('/counts', countWrite(), branchScope, validate({ body: createStockCountSchema }), audit('CREATE', 'StockCount'), controller.createCount);
+stockRouter.get('/counts/:id', countRead(), branchScope, validate({ params: idParams, query: stockCountLinesQuerySchema }), controller.getCount);
+stockRouter.put('/counts/:id/lines', countWrite(), branchScope, validate({ params: idParams, body: saveStockCountLinesSchema }), audit('UPDATE', 'StockCount'), controller.saveCountLines);
+stockRouter.post('/counts/:id/post', countWrite(), branchScope, validate({ params: idParams }), audit('UPDATE', 'StockCount'), controller.postCount);
+stockRouter.get('/closing', countRead(), branchScope, validate({ query: closingStockQuerySchema }), controller.closingStock);
+stockRouter.get('/batches', countRead(), branchScope, validate({ query: listBatchesQuerySchema }), controller.listBatches);
+stockRouter.get('/low', countRead(), branchScope, validate({ query: lowStockQuerySchema }), controller.lowStock);

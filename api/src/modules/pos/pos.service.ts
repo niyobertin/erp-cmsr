@@ -18,7 +18,7 @@ export async function bootstrap(ctx: { userId: string; roleId: string | null; co
     prisma.item.findMany({
       where: { companyId: ctx.companyId, active: true },
       orderBy: [{ name: 'asc' }, { itemCd: 'asc' }],
-      select: { id: true, itemCd: true, name: true, barcode: true, categoryId: true, itemTyCd: true, taxTyCd: true, defaultPrice: true, priceL1: true, priceL2: true, priceL3: true, priceL4: true, priceL5: true },
+      select: { id: true, itemCd: true, name: true, barcode: true, categoryId: true, itemTyCd: true, taxTyCd: true, trackExpiry: true, defaultPrice: true, priceL1: true, priceL2: true, priceL3: true, priceL4: true, priceL5: true },
     }),
     prisma.category.findMany({ where: { companyId: ctx.companyId, active: true }, orderBy: { name: 'asc' }, select: { id: true, name: true, parentId: true } }),
     prisma.code.findMany({ where: { cls: CODE_CLASSES.PAYMENT_METHOD, active: true }, orderBy: { cd: 'asc' }, select: { cd: true, name: true } }),

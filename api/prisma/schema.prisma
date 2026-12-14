@@ -741,6 +741,7 @@ model Item {
   salesInvoiceLines   SalesInvoiceLine[]
   salesOrderLines     SalesOrderLine[]
   transferLines       StockTransferLine[]
+  countLines          StockCountLine[]
   purchaseLines       PurchaseLine[]
 
   @@unique([companyId, itemCd])
@@ -1359,6 +1360,79 @@ model StockTransferLine {
 
   @@unique([transferId, itemId])
   @@index([itemId])
+}
+
+/**
+ * ---------- Batches, expiry and stock counts (CMSR-47, CIS 7.31) ----------
+ * StockBatch holds what is on hand per batch of an expiry-tracked item. Stock in with an expiry date creates or
+ * increases a batch; stock out takes from the batches first-expiry-first-out (FEFO) inside StockLedgerService and
+ * writes the batch and expiry on the movement line (itemExprDt). Stock without a batch (before tracking, returns)
+ * is the unbatched remainder: balance minus the batches, used last.
+ */
+model StockBatch {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  itemId      String    @db.Uuid
+  warehouseId String    @db.Uuid
+  batchNo     String    @db.VarChar(100)
+  expiryDate  DateTime? @db.Date
+  qty         Decimal   @default(0) @db.Decimal(13, 3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@unique([itemId, warehouseId, batchNo])
+  @@index([warehouseId, expiryDate])
+}
+
+enum StockCountStatus {
+  OPEN
+  POSTED
+}
+
+/**
+ * A stock count of one warehouse. systemQty is the balance when the count was opened (the snapshot); counting adds
+ * countedQty per item. Posting books the difference against what the ledger says NOW (the snapshot plus the movements
+ * since) as adjustments 06 (more) and 16 (less) through the ledger, so RRA receives them like any other movement.
+ */
+model StockCount {
+  id          String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String           @db.Uuid
+  branchId    String           @db.Uuid
+  warehouseId String           @db.Uuid
+  countNo     Int
+  status      StockCountStatus @default(OPEN)
+  note        String?          @db.VarChar(400)
+  snapshotAt  DateTime         @default(now()) @db.Timestamptz(6)
+  createdById String           @db.Uuid
+  postedById  String?          @db.Uuid
+  postedAt    DateTime?        @db.Timestamptz(6)
+  createdAt   DateTime         @default(now()) @db.Timestamptz(6)
+  lines       StockCountLine[]
+
+  @@unique([branchId, countNo])
+  @@index([companyId, branchId, status])
+}
+
+model StockCountLine {
+  id          String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  countId     String     @db.Uuid
+  itemId      String     @db.Uuid
+  systemQty   Decimal    @db.Decimal(13, 3)
+  countedQty  Decimal?   @db.Decimal(13, 3)
+  // Filled when the count is posted: what the ledger held then, and counted − expected.
+  expectedQty Decimal?   @db.Decimal(13, 3)
+  difference  Decimal?   @db.Decimal(13, 3)
+  unitCost    Decimal?   @db.Decimal(18, 2)
+  count       StockCount @relation(fields: [countId], references: [id], onDelete: Cascade)
+  item        Item       @relation(fields: [itemId], references: [id])
+
+  @@unique([countId, itemId])
+  @@index([itemId])
+}
+
+// Last countNo per branch, locked with SELECT ... FOR UPDATE.
+model StockCountSequence {
+  branchId String @id @db.Uuid
+  lastNo   Int    @default(0)
 }
 
 enum SalesOrderStatus {

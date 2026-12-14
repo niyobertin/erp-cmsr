@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
-import { PERMISSIONS, POS_PERMISSIONS } from '@cmsr/shared';
+import { PERMISSIONS, POS_PERMISSIONS, fefoQuerySchema, type FefoQuery } from '@cmsr/shared';
+import { validate } from '../../middleware/validate.js';
+import { fefoSuggestion } from '../stock/counts.service.js';
 import { branchScope } from '../../middleware/branchScope.js';
 import { requirePermission } from '../../middleware/requirePermission.js';
 import { requireCompany, tenantContext } from '../../lib/tenant.js';
@@ -27,5 +29,17 @@ posRouter.get(
     return;
   }
   res.json({ ...data, generatedAt: new Date().toISOString() });
+  },
+);
+
+/** GET /pos/fefo-suggestion?itemId=: the batches a cashier should take from, earliest expiry first (CMSR-47). */
+posRouter.get(
+  '/fefo-suggestion',
+  requirePermission(...POS_PERMISSIONS, PERMISSIONS.SALES_TRAINING, PERMISSIONS.AUDIT_VIEW),
+  branchScope,
+  validate({ query: fefoQuerySchema }),
+  async (req: Request, res: Response) => {
+    const ctx = tenantContext(req);
+    res.json(await fefoSuggestion(req.query as unknown as FefoQuery, { ...ctx, branchId: req.branchId! }));
   },
 );

@@ -33,6 +33,8 @@ import { ProformasPage } from './features/sales/ProformasPage.js';
 import { AdjustmentsPage } from './features/inventory/AdjustmentsPage.js';
 import { ProcessingPage } from './features/inventory/ProcessingPage.js';
 import { TransfersPage } from './features/inventory/TransfersPage.js';
+import { StockCountsPage } from './features/inventory/StockCountsPage.js';
+import { ClosingStockPage, ExpiryPage, LowStockPage } from './features/inventory/StockReportsPages.js';
 import { StockBalancesPage } from './features/inventory/StockBalancesPage.js';
 import { StockMovementsPage } from './features/inventory/StockMovementsPage.js';
 import { CompaniesPage } from './features/organisation/CompaniesPage.js';
@@ -107,6 +109,10 @@ export function App() {
         <Route path="inventory/movements" element={<StockMovementsPage />} />
         <Route path="inventory/adjustments" element={<AdjustmentsPage />} />
         <Route path="inventory/transfers" element={<TransfersPage />} />
+        <Route path="inventory/counts" element={<StockCountsPage />} />
+        <Route path="inventory/expiry" element={<ExpiryPage />} />
+        <Route path="inventory/closing" element={<ClosingStockPage />} />
+        <Route path="inventory/low" element={<LowStockPage />} />
         <Route path="inventory/processing" element={<ProcessingPage />} />
         <Route path="users" element={<UsersPage />} />
         <Route path="settings/roles" element={<RolesPage />} />
