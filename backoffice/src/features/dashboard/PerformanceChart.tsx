@@ -2,9 +2,9 @@ import { useId } from 'react';
 
 type Point = { x: number; y: number };
 
-const W = 640;
-const H = 236;
-const PAD = { top: 10, right: 14, bottom: 28, left: 44 };
+const W = 900;
+const H = 250;
+const PAD = { top: 10, right: 14, bottom: 28, left: 48 };
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 
 /** Rounded axis maximum and 5 equal steps (e.g. max 8.9M -> 0, 2M … 10M). */
@@ -94,7 +94,7 @@ export function PerformanceChart({
             y={yPos(t)}
             textAnchor="end"
             dominantBaseline="middle"
-            className="fill-slate-500 text-[11px]"
+            className="fill-slate-500 text-2xs"
           >
             {compact.format(t)}
           </text>
@@ -107,7 +107,7 @@ export function PerformanceChart({
           x={PAD.left + (i * innerW) / Math.max(1, xLabels.length - 1)}
           y={H - 8}
           textAnchor={i === 0 ? 'start' : i === xLabels.length - 1 ? 'end' : 'middle'}
-          className="fill-slate-500 text-[11px]"
+          className="fill-slate-500 text-2xs"
         >
           {l}
         </text>

@@ -110,7 +110,7 @@ export function AuditTablesPage() {
           {tables.isLoading && <LoadingState />}
           {tables.isError && <ErrorState message={tables.error.message} />}
           {tables.data && (
-            <label className="block text-sm font-semibold text-slate-800">
+            <label className="block text-xs font-medium text-ink-label">
               {t.tables.pick}
               <select
                 className="field-input mt-1 w-72"

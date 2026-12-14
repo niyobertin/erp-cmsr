@@ -120,7 +120,7 @@ export function ImportsPage() {
                   <table className="w-full min-w-[1100px] text-left text-sm">
                     <caption className="sr-only">{t.title}</caption>
                     <thead>
-                      <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                      <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                         <th scope="col" className="rounded-l-lg px-3 py-3">{t.columns.date}</th>
                         <th scope="col" className="px-3 py-3">{t.columns.declaration}</th>
                         <th scope="col" className="px-3 py-3">{t.columns.hsCode}</th>

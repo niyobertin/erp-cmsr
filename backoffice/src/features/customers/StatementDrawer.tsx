@@ -85,7 +85,7 @@ export function StatementDrawer({ customer, onClose }: { customer: CustomerDto |
           <div className="overflow-x-auto">
             <table className="w-full min-w-[620px] text-left text-sm">
               <thead>
-                <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                   <th className="rounded-l-lg px-3 py-2">{t.columns.date}</th>
                   <th className="px-3 py-2">{t.columns.document}</th>
                   <th className="px-3 py-2">{t.columns.description}</th>

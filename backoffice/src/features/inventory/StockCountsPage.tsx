@@ -57,7 +57,7 @@ export function StockCountsPage() {
                 <table className="w-full min-w-[760px] text-left text-sm">
                   <caption className="sr-only">{t.title}</caption>
                   <thead>
-                    <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                    <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                       <th scope="col" className="rounded-l-lg px-4 py-3">{t.columns.no}</th>
                       <th scope="col" className="px-4 py-3">{t.columns.warehouse}</th>
                       <th scope="col" className="px-4 py-3 text-right">{t.columns.items}</th>
@@ -266,7 +266,7 @@ function CountDialog({ id, canWrite, onClose }: { id: string | null; canWrite: b
                   </Field>
                 </form>
                 <div>
-                  <span className="mb-1.5 block text-sm font-semibold text-slate-800">{t.detail.addItem}</span>
+                  <span className="mb-1.5 block text-xs font-medium text-ink-label">{t.detail.addItem}</span>
                   <ItemSearchPicker
                     placeholder={t.detail.addItem}
                     exclude={lines.map((line) => line.itemId)}
@@ -287,7 +287,7 @@ function CountDialog({ id, canWrite, onClose }: { id: string | null; canWrite: b
             <div className="max-h-[48vh] overflow-auto rounded-lg border border-slate-200">
               <table className="w-full min-w-[700px] text-left text-sm">
                 <thead className="sticky top-0">
-                  <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                  <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                     <th scope="col" className="px-3 py-2">{t.detail.item}</th>
                     <th scope="col" className="px-3 py-2 text-right">{t.detail.system}</th>
                     <th scope="col" className="px-3 py-2 text-right">{t.detail.expected}</th>

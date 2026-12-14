@@ -32,7 +32,7 @@ export function AuthLayout({
             value="en"
             onChange={() => undefined}
             icon={<Globe className="h-4 w-4 shrink-0 text-slate-500" aria-hidden />}
-            triggerClassName="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50"
+            triggerClassName="h-10 w-full border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50"
             options={[
               { value: 'en', label: 'English' },
               { value: 'rw', label: 'Kinyarwanda', disabled: true, tag: en.nav.soon },
@@ -43,15 +43,15 @@ export function AuthLayout({
 
         <div className="flex flex-1 items-center justify-center py-4 lg:py-6">
           <div
-            className={`relative w-full ${wide ? 'max-w-[600px]' : 'max-w-[500px]'} overflow-hidden rounded-3xl border border-slate-200/70 bg-white px-6 pb-12 pt-7 shadow-pop sm:px-10`}
+            className={`relative w-full ${wide ? 'max-w-[600px]' : 'max-w-[500px]'} overflow-hidden rounded-dialog border border-line bg-white px-6 pb-10 pt-6 shadow-dialog sm:px-8`}
           >
             <div className="flex justify-center">
               <Logo tone="dark" />
             </div>
-            <h2 className="mt-4 text-center text-2xl font-extrabold tracking-tight text-slate-900">
+            <h2 className="mt-3 text-center text-2xl font-semibold tracking-tight text-ink">
               {title}
             </h2>
-            {subtitle && <p className="mt-1.5 text-center text-sm text-slate-500">{subtitle}</p>}
+            {subtitle && <p className="mt-1 text-center text-sm text-ink-muted">{subtitle}</p>}
             {children}
             <Hills />
           </div>
@@ -103,13 +103,13 @@ export function AuthField({
     <div>
       <label
         htmlFor={id}
-        className="mb-1.5 flex items-center gap-2 text-sm font-semibold text-slate-800"
+        className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-ink-label"
       >
         {icon} {label}
       </label>
       {children}
       {error ? (
-        <p role="alert" className="mt-1 text-xs text-red-600">
+        <p role="alert" className="mt-1 text-xs leading-4 text-red-600">
           {error}
         </p>
       ) : (
@@ -128,16 +128,16 @@ export const PasswordInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HT
         <input
           ref={ref}
           type={visible ? 'text' : 'password'}
-          className="field-input h-11 pr-12 text-base"
+          className="field-input pr-10"
           {...props}
         />
         <button
           type="button"
           onClick={() => setVisible((value) => !value)}
           aria-label={visible ? en.login.hidePassword : en.login.showPassword}
-          className="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-slate-500 hover:text-slate-800"
+          className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-slate-400 hover:text-slate-700"
         >
-          {visible ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+          {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
         </button>
       </div>
     );
@@ -148,7 +148,7 @@ export function AuthError({ children }: { children: ReactNode }) {
   return (
     <p
       role="alert"
-      className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700"
+      className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
     >
       {children}
     </p>

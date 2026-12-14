@@ -18,27 +18,27 @@ function containsPath(item: NavItem, pathname: string): boolean {
 
 function SoonTag() {
   return (
-    <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-300">
+    <span className="rounded bg-white/10 px-1.5 text-2xs font-medium text-slate-300">
       {en.nav.soon}
     </span>
   );
 }
 
 const rowBase =
-  'group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[14px] font-medium transition';
+  'group relative flex h-9 w-full items-center gap-2.5 rounded-control px-2.5 text-sm font-medium transition-colors duration-150';
 
 function NavRow({
   item,
   collapsed,
-  nested = false,
 }: {
   item: NavItem;
   collapsed: boolean;
+  /** Kept for callers; nested rows look the same since the compact refinement. */
   nested?: boolean;
 }) {
   const Icon = item.icon;
   const icon = (
-    <Icon className={clsx('shrink-0', nested ? 'h-[18px] w-[18px]' : 'h-5 w-5')} aria-hidden />
+    <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden />
   );
 
   if (item.soon || !item.to) {
@@ -73,8 +73,8 @@ function NavRow({
           rowBase,
           collapsed && 'justify-center px-0',
           isActive
-            ? 'bg-gradient-to-r from-brand-600 to-brand-500 text-white shadow-lg shadow-brand-900/40'
-            : 'text-slate-300 hover:bg-white/5 hover:text-white',
+            ? 'bg-white/[0.12] text-white'
+            : 'text-slate-300 hover:bg-white/[0.06] hover:text-white',
         )
       }
     >
@@ -107,7 +107,7 @@ function NavGroup({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
   }
 
   return (
-    <div className={clsx('rounded-xl', open && active && 'bg-white/[0.04]')}>
+    <div>
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
@@ -117,15 +117,15 @@ function NavGroup({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
           active ? 'text-white' : 'text-slate-300 hover:bg-white/5 hover:text-white',
         )}
       >
-        <Icon className="h-5 w-5 shrink-0" aria-hidden />
+        <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden />
         <span className="flex-1 truncate text-left">{item.label}</span>
         <ChevronDown
-          className={clsx('h-4 w-4 transition-transform', open && 'rotate-180')}
+          className={clsx('h-3.5 w-3.5 text-slate-400 transition-transform', open && 'rotate-180')}
           aria-hidden
         />
       </button>
       {open && (
-        <div className="relative ml-[22px] space-y-1 border-l border-white/10 py-1 pl-3 pr-1">
+        <div className="relative ml-[19px] space-y-0.5 border-l border-white/10 py-0.5 pl-2.5">
           {item.children?.map((child) => (
             <NavRow key={child.label} item={child} collapsed={false} nested />
           ))}
@@ -149,13 +149,13 @@ function BranchCard({ collapsed }: { collapsed: boolean }) {
 
   const face = (
     <>
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/10 text-slate-200">
-        <Building2 className="h-5 w-5" aria-hidden />
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-white/10 text-slate-200">
+        <Building2 className="h-4 w-4" aria-hidden />
       </span>
       {!collapsed && (
         <span className="min-w-0 flex-1 text-left">
-          <span className="block truncate text-sm font-semibold text-white">{current}</span>
-          <span className="block truncate text-xs text-slate-400">
+          <span className="block truncate text-sm font-medium text-white">{current}</span>
+          <span className="block truncate text-2xs text-slate-400">
             {en.branch.count(branches.length)}
           </span>
         </span>
@@ -167,8 +167,8 @@ function BranchCard({ collapsed }: { collapsed: boolean }) {
     return (
       <div
         className={clsx(
-          'flex items-center gap-3 rounded-xl border border-white/10 bg-navy-900/80 p-3',
-          collapsed && 'justify-center p-2',
+          'flex items-center gap-2.5 rounded-control bg-white/[0.06] p-2',
+          collapsed && 'justify-center p-1.5',
         )}
       >
         {face}
@@ -187,18 +187,18 @@ function BranchCard({ collapsed }: { collapsed: boolean }) {
           aria-expanded={open}
           aria-label={en.branch.switch}
           className={clsx(
-            'flex w-full items-center gap-3 rounded-xl border border-white/10 bg-navy-900/80 p-3 transition hover:border-white/20',
-            collapsed && 'justify-center p-2',
+            'flex w-full items-center gap-2.5 rounded-control bg-white/[0.06] p-2 transition-colors hover:bg-white/10',
+            collapsed && 'justify-center p-1.5',
           )}
         >
           {face}
-          {!collapsed && <ChevronDown className="h-4 w-4 text-slate-400" aria-hidden />}
+          {!collapsed && <ChevronDown className="h-3.5 w-3.5 text-slate-400" aria-hidden />}
         </button>
       )}
     >
       {(close) => (
         <div role="listbox" aria-label={en.branch.switch}>
-          <p className="px-2.5 pb-1 pt-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <p className="px-2.5 pb-1 pt-1.5 text-xs font-medium text-ink-muted">
             {en.branch.switch}
           </p>
           {branches.map((id) => (
@@ -211,7 +211,7 @@ function BranchCard({ collapsed }: { collapsed: boolean }) {
                 setActiveBranchId(id);
                 close();
               }}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-slate-700 hover:bg-slate-100"
+              className="flex w-full items-center gap-2 rounded-control px-2.5 py-1.5 text-left text-sm text-slate-700 hover:bg-slate-100"
             >
               <Building2 className="h-4 w-4 text-slate-400" aria-hidden />
               <span className="flex-1 truncate">{label(id)}</span>
@@ -232,13 +232,13 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
     <aside
       className={clsx(
         'relative flex h-full flex-col overflow-hidden bg-gradient-to-b from-navy-800 via-navy-900 to-navy-950 text-white transition-[width] duration-200',
-        collapsed ? 'w-[84px]' : 'w-[284px]',
+        collapsed ? 'w-sidebar-collapsed' : 'w-sidebar',
       )}
     >
       <div
         className={clsx(
-          'flex h-[72px] shrink-0 items-center',
-          collapsed ? 'justify-center' : 'justify-between px-6',
+          'flex h-topbar shrink-0 items-center',
+          collapsed ? 'justify-center' : 'justify-between px-4',
         )}
       >
         <Logo showName={!collapsed} />
@@ -247,9 +247,9 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
             type="button"
             onClick={onToggle}
             aria-label={en.nav.collapse}
-            className="hidden rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white lg:block"
+            className="hidden rounded-control p-1.5 text-slate-400 hover:bg-white/10 hover:text-white lg:block"
           >
-            <ChevronsLeft className="h-5 w-5" />
+            <ChevronsLeft className="h-4 w-4" />
           </button>
         )}
       </div>
@@ -257,8 +257,8 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
       <nav
         aria-label={en.nav.main}
         className={clsx(
-          'relative z-10 flex-1 space-y-1 overflow-y-auto py-4',
-          collapsed ? 'px-3' : 'px-4',
+          'relative z-10 flex-1 space-y-0.5 overflow-y-auto py-2',
+          collapsed ? 'px-2' : 'px-3',
         )}
       >
         {items.map((item) =>
@@ -273,25 +273,14 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
             type="button"
             onClick={onToggle}
             aria-label={en.nav.expand}
-            className="mt-4 flex w-full justify-center rounded-xl py-2.5 text-slate-400 hover:bg-white/5 hover:text-white"
+            className="mt-3 flex h-9 w-full items-center justify-center rounded-control text-slate-400 hover:bg-white/[0.06] hover:text-white"
           >
-            <ChevronsRight className="h-5 w-5" />
+            <ChevronsRight className="h-4 w-4" />
           </button>
         )}
       </nav>
 
-      {/* Decorative waves */}
-      <svg
-        className="pointer-events-none absolute bottom-0 left-0 w-full text-brand-500"
-        viewBox="0 0 284 180"
-        preserveAspectRatio="none"
-        aria-hidden
-      >
-        <path d="M0 70c40-30 80-34 120-10s90 30 164-24v144H0Z" fill="currentColor" opacity=".10" />
-        <path d="M0 110c50-26 96-22 140 0s92 18 144-14v84H0Z" fill="currentColor" opacity=".10" />
-      </svg>
-
-      <div className={clsx('relative z-10 shrink-0 pb-5 pt-3', collapsed ? 'px-3' : 'px-4')}>
+      <div className={clsx('relative z-10 shrink-0 pb-3 pt-2', collapsed ? 'px-2' : 'px-3')}>
         <BranchCard collapsed={collapsed} />
       </div>
     </aside>

@@ -67,7 +67,7 @@ export function SignupPage() {
               id="fullName"
               autoComplete="name"
               autoFocus
-              className="field-input h-11 text-base"
+              className="field-input"
               aria-invalid={Boolean(errors.fullName)}
               {...form.register('fullName')}
             />
@@ -83,7 +83,7 @@ export function SignupPage() {
               id="signupUsername"
               autoComplete="username"
               autoCapitalize="none"
-              className="field-input h-11 text-base"
+              className="field-input"
               aria-invalid={Boolean(errors.username)}
               {...form.register('username')}
             />
@@ -104,7 +104,7 @@ export function SignupPage() {
             id="email"
             type="email"
             autoComplete="email"
-            className="field-input h-11 text-base"
+            className="field-input"
             aria-invalid={Boolean(errors.email)}
             {...form.register('email')}
           />
@@ -146,7 +146,7 @@ export function SignupPage() {
           type="submit"
           size="lg"
           disabled={isSubmitting}
-          className="h-12 w-full rounded-xl text-base shadow-lg shadow-brand-600/30"
+          className="w-full"
           icon={
             isSubmitting ? (
               <Loader2 className="h-5 w-5 animate-spin" />

@@ -21,7 +21,7 @@ export function AuditLogPage() {
           title={en.audit.title}
           description={en.audit.description}
         />
-        <Card className="space-y-2 p-6">
+        <Card className="space-y-2 p-5">
           {entity && entityId && (
             <p className="text-sm text-slate-500">{en.audit.filter(entity, entityId)}</p>
           )}

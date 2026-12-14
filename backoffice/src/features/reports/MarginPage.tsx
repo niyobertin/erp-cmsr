@@ -94,7 +94,7 @@ export function MarginPage() {
                   ] as const
                 ).map(([name, value]) => (
                   <div key={name}>
-                    <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">{name}</dt>
+                    <dt className="text-xs font-semibold text-slate-500">{name}</dt>
                     <dd className="font-mono text-xl font-bold text-slate-900">{value}</dd>
                   </div>
                 ))}
@@ -136,7 +136,7 @@ export function MarginPage() {
                   <table className="w-full min-w-[820px] text-left text-sm">
                     <caption className="sr-only">{t.title}</caption>
                     <thead>
-                      <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                      <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                         <th scope="col" className="rounded-l-lg px-4 py-3">{t.columns.label}</th>
                         {groupBy === 'item' && <th scope="col" className="px-4 py-3">{t.columns.itemCd}</th>}
                         <th scope="col" className="px-4 py-3 text-right">{t.columns.qty}</th>

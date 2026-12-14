@@ -70,21 +70,21 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
   const displayName = user?.fullName || user?.username || '';
 
   return (
-    <header className="sticky top-0 z-30 flex h-[72px] items-center gap-3 border-b border-slate-200/80 bg-white/90 px-4 backdrop-blur sm:px-6">
+    <header className="sticky top-0 z-30 flex h-topbar items-center gap-2 border-b border-line bg-white px-4 sm:px-5">
       <IconButton label={en.nav.openMenu} onClick={onMenu}>
-        <Menu className="h-6 w-6" />
+        <Menu className="h-5 w-5" />
       </IconButton>
-      <span className="text-lg font-semibold text-slate-900">{en.app.backOffice}</span>
+      <span className="text-lg font-semibold text-ink">{en.app.backOffice}</span>
 
       <div className="ml-auto flex items-center gap-1 sm:gap-2">
         <button
           type="button"
           onClick={() => setSearchOpen(true)}
-          className="hidden h-11 w-80 items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 text-sm text-slate-500 transition hover:border-slate-300 md:flex"
+          className="hidden h-control w-72 items-center gap-2 rounded-control border border-line-input bg-white px-3 text-sm text-ink-muted transition-colors hover:border-line-hover md:flex"
         >
-          <Search className="h-5 w-5" aria-hidden />
+          <Search className="h-4 w-4" aria-hidden />
           <span className="flex-1 text-left">{en.topbar.search}</span>
-          <kbd className="rounded-md bg-slate-200/70 px-2 py-0.5 text-xs font-semibold text-slate-600">
+          <kbd className="rounded bg-slate-100 px-1.5 text-2xs font-medium text-slate-500">
             {isMac ? '⌘ K' : 'Ctrl K'}
           </kbd>
         </button>
@@ -94,7 +94,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
           className="md:hidden"
           onClick={() => setSearchOpen(true)}
         >
-          <Search className="h-5 w-5" />
+          <Search className="h-4 w-4" />
         </IconButton>
 
         <NoticesBell />
@@ -103,7 +103,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
           className="w-64 p-1.5"
           trigger={({ toggle }) => (
             <IconButton label={en.topbar.help} onClick={toggle}>
-              <CircleHelp className="h-6 w-6" />
+              <CircleHelp className="h-4 w-4" />
             </IconButton>
           )}
         >
@@ -115,7 +115,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
                   close();
                   setAboutOpen(true);
                 }}
-                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-slate-700 hover:bg-slate-100"
+                className="flex w-full items-center gap-2.5 rounded-control px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100"
               >
                 <Info className="h-4 w-4 text-slate-400" aria-hidden /> {en.topbar.about}
               </button>
@@ -128,7 +128,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
           )}
         </Popover>
 
-        <span className="mx-1 hidden h-10 w-px bg-slate-200 sm:block" aria-hidden />
+        <span className="mx-1 hidden h-6 w-px bg-line sm:block" aria-hidden />
 
         <Popover
           className="w-60 p-1.5"
@@ -138,18 +138,18 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
               onClick={toggle}
               aria-expanded={open}
               aria-label={en.topbar.userMenu}
-              className="flex items-center gap-3 rounded-xl py-1 pl-1 pr-2 transition hover:bg-slate-100"
+              className="flex items-center gap-2 rounded-control py-1 pl-1 pr-2 transition-colors hover:bg-slate-100"
             >
-              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-brand-700 text-sm font-bold text-white">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-600 text-xs font-semibold text-white">
                 {initials(displayName)}
               </span>
               <span className="hidden text-left leading-tight sm:block">
-                <span className="block text-[14px] font-semibold capitalize text-slate-900">
+                <span className="block text-sm font-medium capitalize text-ink">
                   {displayName}
                 </span>
-                <span className="block text-xs text-slate-500">{user?.roleName ?? '—'}</span>
+                <span className="block text-xs text-ink-muted">{user?.roleName ?? '—'}</span>
               </span>
-              <ChevronDown className="hidden h-4 w-4 text-slate-500 sm:block" aria-hidden />
+              <ChevronDown className="hidden h-3.5 w-3.5 text-slate-400 sm:block" aria-hidden />
             </button>
           )}
         >
@@ -166,7 +166,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
                   close();
                   setConfirmSignOut(true);
                 }}
-                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-red-600 hover:bg-red-50"
+                className="flex w-full items-center gap-2.5 rounded-control px-3 py-1.5 text-left text-red-600 hover:bg-red-50"
               >
                 <LogOut className="h-4 w-4" aria-hidden /> {en.common.signOut}
               </button>
@@ -183,7 +183,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
         title={en.signOutConfirm.title}
         className="max-w-md"
       >
-        <div className="space-y-5 p-5">
+        <div className="space-y-4 p-5 pt-3">
           <p className="text-sm text-slate-600">{en.signOutConfirm.text}</p>
           <div className="flex justify-end gap-3">
             <Button variant="secondary" onClick={() => setConfirmSignOut(false)} autoFocus>

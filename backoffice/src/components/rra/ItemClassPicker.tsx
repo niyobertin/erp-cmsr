@@ -68,7 +68,7 @@ export function ItemClassPicker({ value, onChange, level, id, disabled, invalid,
       {value && !open ? (
         <div
           className={clsx(
-            'flex h-10 w-full items-center gap-2 rounded-lg border bg-white px-3 text-sm shadow-sm',
+            'flex h-control w-full items-center gap-2 rounded-control border bg-white px-3 text-sm',
             invalid ? 'border-red-400' : 'border-slate-300',
             disabled && 'bg-slate-50 text-slate-400',
           )}
@@ -118,7 +118,7 @@ export function ItemClassPicker({ value, onChange, level, id, disabled, invalid,
             onBlur={() => setTimeout(() => setOpen(false), 150)}
             onKeyDown={onKeyDown}
             className={clsx(
-              'h-10 w-full rounded-lg border bg-white pl-9 pr-9 text-sm shadow-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100',
+              'h-control w-full rounded-control border border-line-input bg-white pl-9 pr-9 text-sm outline-none focus:border-brand-600 focus:shadow-[var(--focus-ring)]',
               invalid ? 'border-red-400' : 'border-slate-300',
             )}
             {...aria}

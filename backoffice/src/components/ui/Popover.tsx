@@ -39,7 +39,7 @@ export function Popover({
       {open && (
         <div
           className={clsx(
-            'absolute z-40 mt-2 origin-top rounded-xl border border-slate-200 bg-white shadow-pop motion-safe:animate-pop-in',
+            'absolute z-40 mt-1.5 origin-top rounded-popover border border-line bg-white shadow-pop motion-safe:animate-pop-in',
             align === 'right' ? 'right-0' : 'left-0',
             className,
           )}
@@ -103,7 +103,7 @@ export function Dialog({
   return createPortal(
     <div
       className={clsx(
-        'fixed inset-0 z-50 flex items-start justify-center bg-slate-950/40 p-4 pt-[12vh] backdrop-blur-sm',
+        'fixed inset-0 z-50 flex items-start justify-center bg-slate-950/40 p-4 pt-[8vh]',
         closing
           ? 'pointer-events-none motion-safe:animate-overlay-out'
           : 'motion-safe:animate-overlay-in',
@@ -115,20 +115,20 @@ export function Dialog({
         aria-modal="true"
         aria-label={title}
         className={clsx(
-          'w-full max-w-lg rounded-2xl bg-white shadow-pop',
+          'w-full max-w-lg rounded-dialog bg-white shadow-dialog',
           closing ? 'motion-safe:animate-dialog-out' : 'motion-safe:animate-dialog-in',
           className,
         )}
         onMouseDown={(event) => event.stopPropagation()}
       >
         {title && (
-          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-            <h2 className="text-base font-semibold">{title}</h2>
+          <div className="flex items-center justify-between px-5 pb-1 pt-5">
+            <h2 className="text-xl font-semibold text-ink">{title}</h2>
             <button
               type="button"
               aria-label="Close"
               onClick={onClose}
-              className="rounded-md p-1 text-slate-500 transition hover:bg-slate-100"
+              className="rounded-control p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
             >
               <X className="h-4 w-4" />
             </button>

@@ -115,7 +115,7 @@ export function LoginHero() {
       <div className="relative z-10 flex min-h-0 flex-1 flex-col px-12 py-8 xl:px-16">
         <Logo />
         <div className="mt-[6vh] max-w-lg">
-          <h1 className="text-4xl font-extrabold leading-[1.15] tracking-tight xl:text-5xl">
+          <h1 className="text-4xl font-semibold leading-[1.15] tracking-tight xl:text-5xl">
             {en.login.heroTitle}
             <br />
             <span className="bg-gradient-to-r from-brand-300 to-brand-400 bg-clip-text text-transparent">

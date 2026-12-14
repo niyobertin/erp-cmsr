@@ -59,7 +59,7 @@ export function DeviceInitializationPage() {
         />
 
         <div className="grid gap-6 lg:grid-cols-2">
-          <Card className="space-y-5 p-6">
+          <Card className="space-y-5 p-5">
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-base font-semibold text-slate-900">{en.init.identity}</h2>
               <Badge tone={d.initialized ? 'green' : 'amber'}>
@@ -83,7 +83,7 @@ export function DeviceInitializationPage() {
           </Card>
 
           {d.initialized ? (
-            <Card className="space-y-5 p-6">
+            <Card className="space-y-5 p-5">
               <p
                 role="status"
                 className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
@@ -107,7 +107,7 @@ export function DeviceInitializationPage() {
               </dl>
             </Card>
           ) : (
-            <Card className="space-y-5 p-6">
+            <Card className="space-y-5 p-5">
               <ul className="space-y-2.5">
                 {en.init.steps.map((step) => (
                   <li key={step} className="flex items-start gap-2.5 text-sm text-slate-700">

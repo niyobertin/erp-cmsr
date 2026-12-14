@@ -245,14 +245,14 @@ export function ItemFormDialog({
       >
         {error && <ErrorState message={error} />}
         {missingLists.length > 0 && (
-          <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2.5 text-sm text-amber-800">
+          <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
             {t.missingRraCodes(missingLists)}
           </p>
         )}
 
         <div className="flex flex-wrap items-end gap-4 rounded-xl bg-slate-50 px-4 py-3">
           <div className="min-w-0 flex-1">
-            <span className="block text-xs font-medium uppercase tracking-wide text-slate-500">
+            <span className="block text-xs font-medium text-slate-500">
               {t.fields.itemCd}
             </span>
             {item ? (
@@ -289,7 +289,7 @@ export function ItemFormDialog({
         </div>
 
         <section className="space-y-4">
-          <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+          <h3 className="text-sm font-semibold text-slate-500">
             {t.sections.rra}
           </h3>
           <Field
@@ -340,7 +340,7 @@ export function ItemFormDialog({
                       <label
                         key={type}
                         className={clsx(
-                          'flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-sm transition',
+                          'flex items-start gap-2.5 rounded-lg border px-3 py-2 text-sm transition',
                           checked ? 'border-brand-300 bg-brand-50/60' : 'border-slate-200',
                           locked
                             ? 'cursor-not-allowed opacity-70'
@@ -460,7 +460,7 @@ export function ItemFormDialog({
         </section>
 
         <section className="space-y-4">
-          <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+          <h3 className="text-sm font-semibold text-slate-500">
             {t.sections.prices}
           </h3>
           <div className="grid gap-4 sm:grid-cols-3">
@@ -490,7 +490,7 @@ export function ItemFormDialog({
         </section>
 
         <section className="space-y-4">
-          <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+          <h3 className="text-sm font-semibold text-slate-500">
             {isService ? t.sections.other : t.sections.stock}
           </h3>
           {!isService && (

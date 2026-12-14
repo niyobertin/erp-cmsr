@@ -112,7 +112,7 @@ export function RolesPage() {
             <div className="overflow-x-auto">
               <table className="w-full min-w-[720px] text-left text-sm">
                 <thead>
-                  <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                  <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                     <th className="rounded-l-lg px-4 py-3">
                       <button
                         type="button"
@@ -169,7 +169,7 @@ export function RolesPage() {
                             }}
                             aria-label={en.roles.editRole(role.name)}
                             title={en.roles.editRole(role.name)}
-                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:border-brand-300 hover:text-brand-600"
+                            className="inline-flex h-control-sm w-control-sm items-center justify-center rounded-control text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
                           >
                             <Pencil className="h-4 w-4" />
                           </button>

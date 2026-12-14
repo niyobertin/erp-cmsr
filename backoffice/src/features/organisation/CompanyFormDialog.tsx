@@ -113,7 +113,7 @@ export function CompanyForm({
           />
         </Field>
         <Field label={en.org.fields.currency} error={errors.currency?.message}>
-          <input className="field-input uppercase" maxLength={3} {...form.register('currency')} />
+          <input className="field-input" maxLength={3} {...form.register('currency')} />
         </Field>
         <Field label={en.org.fields.legalName} required error={errors.legalName?.message}>
           <input className="field-input" {...form.register('legalName')} />

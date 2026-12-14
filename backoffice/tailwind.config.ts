@@ -16,18 +16,45 @@ export default {
         ],
         mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
       },
-      // Compact type scale (one step below Tailwind's defaults).
+      // Compact type scale (size / line-height). 2xs = badges, xs = labels, table headers, helper text, sm = body, tables, inputs.
       fontSize: {
-        xs: ['11px', { lineHeight: '16px' }],
+        '2xs': ['11px', { lineHeight: '16px' }],
+        xs: ['12px', { lineHeight: '18px' }],
         sm: ['13px', { lineHeight: '20px' }],
-        base: ['14px', { lineHeight: '22px' }],
+        base: ['13px', { lineHeight: '20px' }],
         lg: ['16px', { lineHeight: '24px' }],
-        xl: ['18px', { lineHeight: '26px' }],
+        xl: ['17px', { lineHeight: '24px' }],
         '2xl': ['21px', { lineHeight: '28px' }],
-        '3xl': ['26px', { lineHeight: '32px' }],
+        '3xl': ['24px', { lineHeight: '30px' }],
         '4xl': ['32px', { lineHeight: '38px' }],
         '5xl': ['40px', { lineHeight: '46px' }],
       },
+      // One step lighter: "bold" is 600 (headings, key figures); only extrabold stays heavy (POS totals).
+      fontWeight: { bold: '600' },
+      // Radii: inputs/buttons 6, dropdowns 8, cards/tables 10, dialogs/drawers 12, POS dialogs 16, tags 4.
+      borderRadius: {
+        DEFAULT: '4px',
+        sm: '4px',
+        md: '6px',
+        lg: '6px',
+        xl: '8px',
+        '2xl': '10px',
+        '3xl': '16px',
+        control: '6px',
+        popover: '8px',
+        card: '10px',
+        dialog: '12px',
+      },
+      // Control heights come from CSS variables (index.css) so a mobile or density change is one edit.
+      height: {
+        'control-xs': '26px',
+        'control-sm': '30px',
+        control: '34px',
+        'control-lg': '38px',
+        'topbar': '60px',
+        'row': '40px',
+      },
+      width: { sidebar: '248px', 'sidebar-collapsed': '68px' },
       colors: {
         brand: {
           50: '#eef4ff',
@@ -43,6 +70,10 @@ export default {
         },
         navy: { 700: '#13265a', 800: '#0d1d47', 900: '#0a1636', 950: '#060e26' },
         canvas: '#f4f7fc',
+        // Structural neutrals (design-tokens.md): borders, text, table surfaces.
+        line: { DEFAULT: '#E4E7EC', subtle: '#EEF1F5', input: '#D8DEE8', row: '#EDF0F4', hover: '#B8C2D1' },
+        ink: { DEFAULT: '#182230', label: '#344054', muted: '#667085' },
+        surface: { head: '#F8FAFC', hover: '#F7F9FC' },
       },
       // Modal and popup motion. Used with motion-safe: so reduced-motion users get no animation.
       keyframes: {
@@ -78,9 +109,12 @@ export default {
         'drawer-in': 'drawer-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both',
         'drawer-out': 'drawer-out 180ms ease-in both',
       },
+      // Minimal shadows: cards 1px, dropdowns 4/12, dialogs 12/32.
       boxShadow: {
-        card: '0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.06)',
-        pop: '0 12px 32px -8px rgba(16, 24, 40, 0.18)',
+        sm: '0 1px 2px rgba(16, 24, 40, 0.04)',
+        card: '0 1px 2px rgba(16, 24, 40, 0.04)',
+        pop: '0 4px 12px rgba(16, 24, 40, 0.08)',
+        dialog: '0 12px 32px rgba(16, 24, 40, 0.12)',
       },
     },
   },

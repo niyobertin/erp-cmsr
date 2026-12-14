@@ -38,7 +38,7 @@ export function RraDataPage() {
 
         <div className="grid gap-6 2xl:grid-cols-2">
           <CodeBrowser />
-          <Card className="p-6">
+          <Card className="p-5">
             <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
               <ListTree className="h-4 w-4 text-brand-600" aria-hidden /> {t.search}
             </h2>
@@ -65,7 +65,7 @@ function SyncCard({ state, canManage }: { state: SyncStateDto; canManage: boolea
   };
   const failed = state.lastResultCd && !['000', '001'].includes(state.lastResultCd);
   return (
-    <Card className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center">
+    <Card className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
       <div className="min-w-0 flex-1 space-y-1">
         <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
           <Tags className="h-4 w-4 text-brand-600" aria-hidden /> {label}
@@ -109,7 +109,7 @@ function RestoreItemsCard() {
     }
   };
   return (
-    <Card className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center">
+    <Card className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
       <div className="min-w-0 flex-1 space-y-1">
         <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
           <DownloadCloud className="h-4 w-4 text-brand-600" aria-hidden /> {r.title}
@@ -207,7 +207,7 @@ function CodeBrowser() {
               <div className="max-h-[380px] overflow-auto">
                 <table className="w-full text-left text-sm">
                   <thead className="sticky top-0 bg-white">
-                    <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                    <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                       <th className="rounded-l-lg px-3 py-2">{t.columns.cd}</th>
                       <th className="px-3 py-2">{t.columns.name}</th>
                       <th className="px-3 py-2">{t.columns.value}</th>

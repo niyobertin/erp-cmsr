@@ -92,7 +92,7 @@ export function TransfersPage() {
                     role="tab"
                     aria-selected={tab === value}
                     onClick={() => setTab(value)}
-                    className={clsx('rounded-lg px-3.5 py-1.5 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300', tab === value ? 'bg-brand-600 text-white' : 'text-slate-700 hover:bg-slate-100')}
+                    className={clsx('rounded-control px-3 py-1 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300', tab === value ? 'bg-brand-600 text-white' : 'text-slate-700 hover:bg-slate-100')}
                   >
                     {label}
                   </button>
@@ -116,7 +116,7 @@ export function TransfersPage() {
                   <table className="w-full min-w-[820px] text-left text-sm">
                     <caption className="sr-only">{t.title}</caption>
                     <thead>
-                      <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                      <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                         <th scope="col" className="rounded-l-lg px-4 py-3">{t.columns.no}</th>
                         <th scope="col" className="px-4 py-3">{t.columns.from}</th>
                         <th scope="col" className="px-4 py-3">{t.columns.to}</th>
@@ -328,7 +328,7 @@ function ReceiveDialog({ transfer, onClose }: { transfer: StockTransferDto | nul
           <p className="text-sm text-slate-600">{t.receiveDialog.intro}</p>
           <table className="w-full text-left text-sm">
             <thead>
-              <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+              <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                 <th className="rounded-l-lg px-3 py-2">{t.detail.item}</th>
                 <th className="px-3 py-2 text-right">{t.receiveDialog.sent}</th>
                 <th className="px-3 py-2 text-right">{t.receiveDialog.received}</th>
@@ -409,7 +409,7 @@ function DetailsDialog({ transfer, onClose }: { transfer: StockTransferDto | nul
           {transfer.note && <p className="rounded-lg bg-slate-50 p-3">{transfer.note}</p>}
           <table className="w-full text-left">
             <thead>
-              <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+              <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                 <th className="rounded-l-lg px-3 py-2" />
                 <th className="px-3 py-2 text-right">{t.receiveDialog.sent}</th>
                 <th className="px-3 py-2 text-right">{t.receiveDialog.received}</th>

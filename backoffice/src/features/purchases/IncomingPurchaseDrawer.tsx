@@ -68,32 +68,32 @@ function DrawerBody({ purchase, canManage, onDone }: { purchase: IncomingPurchas
     <div className="space-y-5">
       <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
         <div>
-          <dt className="text-xs font-semibold uppercase text-slate-500">{t.columns.supplier}</dt>
+          <dt className="text-xs font-semibold text-slate-500">{t.columns.supplier}</dt>
           <dd className="font-medium text-slate-900">{purchase.spplrNm ?? purchase.spplrTin}</dd>
           <dd className="font-mono text-xs text-slate-500">TIN {purchase.spplrTin} · {purchase.spplrBhfId}</dd>
         </div>
         <div>
-          <dt className="text-xs font-semibold uppercase text-slate-500">{t.columns.invoice}</dt>
+          <dt className="text-xs font-semibold text-slate-500">{t.columns.invoice}</dt>
           <dd className="font-mono">{purchase.spplrInvcNo}</dd>
         </div>
         <div>
-          <dt className="text-xs font-semibold uppercase text-slate-500">{t.columns.status}</dt>
+          <dt className="text-xs font-semibold text-slate-500">{t.columns.status}</dt>
           <dd>
             <Badge tone={STATUS_TONE[purchase.status]}>{t.statuses[purchase.status]}</Badge>
             {purchase.purchaseInvcNo !== null && <span className="ml-2 font-mono text-xs">{t.purchaseNo(purchase.purchaseInvcNo)}</span>}
           </dd>
         </div>
         <div>
-          <dt className="text-xs font-semibold uppercase text-slate-500">{t.columns.total}</dt>
+          <dt className="text-xs font-semibold text-slate-500">{t.columns.total}</dt>
           <dd className="font-mono font-semibold">{formatMoney(purchase.totAmt)}</dd>
         </div>
         <div>
-          <dt className="text-xs font-semibold uppercase text-slate-500">{t.vat}</dt>
+          <dt className="text-xs font-semibold text-slate-500">{t.vat}</dt>
           <dd className="font-mono">{formatMoney(purchase.totTaxAmt)}</dd>
         </div>
         {purchase.reason && (
           <div className="col-span-full">
-            <dt className="text-xs font-semibold uppercase text-slate-500">{t.reason}</dt>
+            <dt className="text-xs font-semibold text-slate-500">{t.reason}</dt>
             <dd>{purchase.reason}</dd>
           </div>
         )}

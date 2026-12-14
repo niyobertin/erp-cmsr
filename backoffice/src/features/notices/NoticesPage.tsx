@@ -95,7 +95,7 @@ export function NoticesPage() {
               >
                 {value === 'all' ? t.all : t.unread}
                 {value === 'unread' && data && data.unread > 0 && (
-                  <span className="ml-1.5 rounded-full bg-red-500 px-1.5 text-[11px] font-bold text-white tabular-nums">
+                  <span className="ml-1.5 rounded-full bg-red-500 px-1.5 text-2xs font-bold text-white tabular-nums">
                     {data.unread}
                   </span>
                 )}
@@ -176,7 +176,7 @@ export function NoticesPage() {
           )}
         </Card>
 
-        <Card className="min-h-[420px] p-6">
+        <Card className="min-h-[420px] p-5">
           {!selected ? (
             <EmptyState message={t.pick} />
           ) : (

@@ -17,7 +17,7 @@ export function ReceiptCountersPanel({ deviceId }: { deviceId: string }) {
     queryFn: () => api.get<ReceiptCountersDto>(`/api/v1/receipts/counters?deviceId=${deviceId}`),
   });
   return (
-    <Card className="space-y-4 p-6">
+    <Card className="space-y-4 p-5">
       <div className="flex items-center gap-2">
         <Hash className="h-5 w-5 text-brand-600" aria-hidden />
         <h2 className="text-base font-semibold">{t.title}</h2>
@@ -28,14 +28,14 @@ export function ReceiptCountersPanel({ deviceId }: { deviceId: string }) {
       {counters.data && (
         <>
           {counters.data.lastMismatch && (
-            <p role="alert" className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
+            <p role="alert" className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
               {t.mismatch(counters.data.lastMismatch.label, new Date(counters.data.lastMismatch.at).toLocaleString('en-GB', { timeZone: 'Africa/Kigali' }), counters.data.lastMismatch.note)}
             </p>
           )}
           <table className="w-full text-left text-sm">
             <thead>
-              <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+              <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                 <th className="rounded-l-lg px-3 py-2">{t.label}</th>
                 <th className="px-3 py-2">{t.meaning}</th>
                 <th className="rounded-r-lg px-3 py-2 text-right">{t.last}</th>

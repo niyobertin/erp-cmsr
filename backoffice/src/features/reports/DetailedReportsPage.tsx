@@ -70,7 +70,7 @@ export function DetailedReportsPage() {
                   role="tab"
                   aria-selected={kind === value}
                   onClick={() => setKind(value)}
-                  className={clsx('rounded-lg px-3.5 py-1.5 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300', kind === value ? 'bg-brand-600 text-white' : 'text-slate-700 hover:bg-slate-100')}
+                  className={clsx('rounded-control px-3 py-1 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300', kind === value ? 'bg-brand-600 text-white' : 'text-slate-700 hover:bg-slate-100')}
                 >
                   {t.kinds[value]}
                 </button>
@@ -79,24 +79,24 @@ export function DetailedReportsPage() {
             <div className="flex flex-wrap items-end gap-3 border-b border-slate-100 p-4">
               {!NO_DATES.includes(kind) && (
                 <>
-                  <label className="block text-sm font-semibold text-slate-800">
+                  <label className="block text-xs font-medium text-ink-label">
                     {t.from}
                     <input type="date" className="field-input mt-1 w-44" value={from} max={to || today} onChange={(event) => setFrom(event.target.value)} />
                   </label>
-                  <label className="block text-sm font-semibold text-slate-800">
+                  <label className="block text-xs font-medium text-ink-label">
                     {t.to}
                     <input type="date" className="field-input mt-1 w-44" value={to} min={from} max={today} onChange={(event) => setTo(event.target.value)} />
                   </label>
                 </>
               )}
               {SEARCHABLE.includes(kind) && (
-                <label className="block text-sm font-semibold text-slate-800">
+                <label className="block text-xs font-medium text-ink-label">
                   {t.search}
                   <input className="field-input mt-1 w-56" placeholder={t.searchPlaceholder} value={text} onChange={(event) => setText(event.target.value)} />
                 </label>
               )}
               {kind === 'vat' && (
-                <label className="block text-sm font-semibold text-slate-800">
+                <label className="block text-xs font-medium text-ink-label">
                   {t.period}
                   <select className="field-input mt-1 w-36" value={groupBy} onChange={(event) => setGroupBy(event.target.value)}>
                     <option value="month">{t.month}</option>
@@ -115,7 +115,7 @@ export function DetailedReportsPage() {
                   <table className="w-full min-w-[800px] text-left text-sm">
                     <caption className="sr-only">{data.title}</caption>
                     <thead>
-                      <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                      <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                         {data.columns.map((column) => (
                           <th key={column.key} scope="col" className={clsx('px-3 py-3', column.align === 'right' && 'text-right')}>
                             {column.label}

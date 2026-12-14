@@ -264,7 +264,7 @@ function PrinterDrawer({ open, printer, onClose }: { open: boolean; printer: Pri
               </select>
             </Field>
           </div>
-          <label className="flex items-start gap-2 rounded-lg border border-slate-200 px-3 py-2.5 text-sm text-slate-700">
+          <label className="flex items-start gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700">
             <input type="checkbox" className="mt-0.5" {...form.register('isDefault')} />
             <span>
               <span className="block font-semibold text-slate-900">{t.setDefault}</span>

@@ -5,7 +5,7 @@ import { en } from '../../i18n/en.js';
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <div className={clsx('rounded-2xl border border-slate-200/80 bg-white shadow-card', className)}>
+    <div className={clsx('rounded-card border border-line bg-white shadow-card', className)}>
       {children}
     </div>
   );
@@ -31,7 +31,7 @@ export function IconTile({
   size?: 'sm' | 'md' | 'lg';
   children: ReactNode;
 }) {
-  const box = { sm: 'h-8 w-8 rounded-lg', md: 'h-12 w-12 rounded-xl', lg: 'h-16 w-16 rounded-2xl' }[
+  const box = { sm: 'h-7 w-7 rounded-md', md: 'h-9 w-9 rounded-lg', lg: 'h-10 w-10 rounded-lg' }[
     size
   ];
   return (
@@ -41,6 +41,7 @@ export function IconTile({
   );
 }
 
+/** Compact KPI card: 12px label, 22-24px value, small icon. */
 export function StatCard({
   icon,
   tone,
@@ -53,39 +54,39 @@ export function StatCard({
   label: string;
 }) {
   return (
-    <Card className="flex items-center gap-4 p-5">
-      <IconTile tone={tone}>{icon}</IconTile>
+    <Card className="flex items-center gap-3 p-4">
+      <IconTile tone={tone} size="sm">
+        {icon}
+      </IconTile>
       <div className="min-w-0">
-        <p className="text-2xl font-bold leading-tight text-slate-900">{value}</p>
-        <p className="truncate text-sm text-slate-500">{label}</p>
+        <p className="truncate text-xs text-ink-muted">{label}</p>
+        <p className="text-2xl font-semibold leading-[30px] tabular-nums text-ink">{value}</p>
       </div>
     </Card>
   );
 }
 
+/**
+ * Page title row: 21px/600 title, one muted helper line, actions on the right. No icon box (the icon prop is kept so
+ * pages need no change, but the page title carries the hierarchy now).
+ */
 export function PageHeader({
-  icon,
   title,
   description,
   actions,
 }: {
-  icon: ReactNode;
+  icon?: ReactNode;
   title: string;
   description?: string;
   actions?: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-4">
-      <div className="flex items-center gap-4">
-        <IconTile size="lg">{icon}</IconTile>
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-[24px]">
-            {title}
-          </h1>
-          {description && <p className="mt-0.5 text-slate-600">{description}</p>}
-        </div>
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <div className="min-w-0">
+        <h1 className="text-2xl font-semibold tracking-tight text-ink">{title}</h1>
+        {description && <p className="mt-0.5 max-w-3xl text-sm text-ink-muted">{description}</p>}
       </div>
-      {actions}
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }
@@ -107,7 +108,7 @@ export function Badge({
   return (
     <span
       className={clsx(
-        'inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium ring-1 ring-inset',
+        'inline-flex items-center rounded-full px-2 text-2xs font-medium ring-1 ring-inset',
         styles,
       )}
     >
@@ -118,7 +119,7 @@ export function Badge({
 
 export function LoadingState({ label = en.common.loading }: { label?: string }) {
   return (
-    <div className="flex items-center justify-center gap-2 p-10 text-sm text-slate-500">
+    <div className="flex items-center justify-center gap-2 p-8 text-sm text-ink-muted">
       <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> {label}
     </div>
   );
@@ -126,8 +127,8 @@ export function LoadingState({ label = en.common.loading }: { label?: string }) 
 
 export function EmptyState({ message }: { message: string }) {
   return (
-    <div className="flex flex-col items-center gap-2 p-10 text-center text-sm text-slate-500">
-      <Inbox className="h-8 w-8 text-slate-300" aria-hidden />
+    <div className="flex flex-col items-center gap-2 p-8 text-center text-sm text-ink-muted">
+      <Inbox className="h-6 w-6 text-slate-300" aria-hidden />
       {message}
     </div>
   );
@@ -143,9 +144,9 @@ export function ErrorState({
   return (
     <div
       role="alert"
-      className="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+      className="flex items-center gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
     >
-      <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden />
+      <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
       <span className="flex-1">{message}</span>
       {onRetry && (
         <button type="button" onClick={onRetry} className="font-semibold underline">

@@ -103,7 +103,7 @@ export function StockBalancesPage() {
                 <div className={clsx('overflow-x-auto transition-opacity', balances.isPlaceholderData && 'opacity-60')}>
                   <table className="w-full min-w-[820px] text-left text-sm">
                     <thead>
-                      <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                      <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                         <th className="rounded-l-lg px-4 py-3">{t.columns.itemCd}</th>
                         <th className="px-4 py-3">{t.columns.name}</th>
                         {multiWarehouse && <th className="px-4 py-3">{t.columns.warehouse}</th>}

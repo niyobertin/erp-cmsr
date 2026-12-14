@@ -121,7 +121,7 @@ export function SalesOrdersPage() {
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[720px] text-left text-sm">
                   <thead>
-                    <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                    <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                       <th className="rounded-l-lg px-4 py-3">{t.order}</th>
                       <th className="px-4 py-3">{t.customer}</th>
                       <th className="px-4 py-3 text-right">{t.estimated}</th>
@@ -384,7 +384,7 @@ function OrderDetailDrawer({
             </div>
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                   <th className="rounded-l-lg px-3 py-2">{t.items}</th>
                   <th className="px-3 py-2 text-right">{t.quantity}</th>
                   <th className="px-3 py-2 text-right">{t.unitPrice}</th>

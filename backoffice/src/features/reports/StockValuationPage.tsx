@@ -81,7 +81,7 @@ export function StockValuationPage() {
             <div className="flex flex-wrap items-baseline justify-between gap-2 px-6 pt-5">
               <p className="text-sm text-slate-600">{valuation.data?.asOf ? t.atEndOf(valuation.data.asOf) : t.live}</p>
               <p className="text-right">
-                <span className="block text-xs font-semibold uppercase tracking-wide text-slate-500">{t.totalValue}</span>
+                <span className="block text-xs font-semibold text-slate-500">{t.totalValue}</span>
                 <span className="font-mono text-2xl font-bold text-slate-900" aria-live="polite">
                   {formatMoney(valuation.data?.totalValue ?? '0.00')} RWF
                 </span>
@@ -97,7 +97,7 @@ export function StockValuationPage() {
                   <table className="w-full min-w-[820px] text-left text-sm">
                     <caption className="sr-only">{t.title}</caption>
                     <thead>
-                      <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                      <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                         <th scope="col" className="rounded-l-lg px-4 py-3">{t.columns.itemCd}</th>
                         <th scope="col" className="px-4 py-3">{t.columns.name}</th>
                         <th scope="col" className="px-4 py-3">{t.columns.category}</th>

@@ -65,7 +65,7 @@ export function AppShell() {
           </main>
         ) : (
           <main className="relative min-h-0 flex-1 overflow-y-auto">
-            <div className="mx-auto w-full max-w-[1400px] p-4 sm:p-6 lg:p-8">
+            <div className="mx-auto w-full max-w-[1680px] space-y-5 p-4 sm:p-5 lg:p-6">
               <Outlet />
             </div>
           </main>

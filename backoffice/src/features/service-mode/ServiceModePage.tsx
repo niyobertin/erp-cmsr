@@ -57,10 +57,10 @@ export function ServiceModePage() {
         {status.isError && <ErrorState onRetry={() => void status.refetch()} />}
         {status.data && !isAdmin && <ErrorState message={t.adminOnly} />}
         {status.data && isAdmin && !status.data.enabled && (
-          <Card className="p-5 text-sm text-slate-600">{t.disabled}</Card>
+          <Card className="p-4 text-sm text-slate-600">{t.disabled}</Card>
         )}
         {status.data?.enabled && isAdmin && (
-          <Card className="space-y-5 border-red-200 p-5">
+          <Card className="space-y-5 border-red-200 p-4">
             <div className="flex gap-3">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-red-50 text-red-600">
                 <AlertTriangle className="h-4 w-4" aria-hidden />

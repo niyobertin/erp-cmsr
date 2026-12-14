@@ -211,7 +211,7 @@ function AdjustmentForm({ onCancel, onPosted }: { onCancel: () => void; onPosted
           <div className="overflow-x-auto rounded-lg border border-slate-100">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                   <th className="px-3 py-2">{en.inventory.common.item}</th>
                   <th className="px-3 py-2 text-right">{t.current}</th>
                   <th className="w-32 px-3 py-2">{en.inventory.common.qty}</th>
@@ -357,7 +357,7 @@ function AdjustmentHistory({ onOpen }: { onOpen: (movementId: string) => void })
           >
             <table className="w-full min-w-[900px] text-left text-sm">
               <thead>
-                <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                   <th className="rounded-l-lg px-4 py-3">{c.sarNo}</th>
                   <th className="px-4 py-3">{c.date}</th>
                   <th className="px-4 py-3">{c.type}</th>

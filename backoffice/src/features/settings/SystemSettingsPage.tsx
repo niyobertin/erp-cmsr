@@ -72,7 +72,7 @@ export function SystemSettingsPage() {
         {!canManage && <p className="text-sm text-slate-500">{en.common.readOnly}</p>}
 
         <div className="grid gap-6 2xl:grid-cols-2">
-          <Card className="p-6">
+          <Card className="p-5">
             <h2 className="mb-4 text-base font-semibold text-slate-900">{en.system.settings}</h2>
             {settings.isLoading && <LoadingState />}
             {settings.isError && <ErrorState onRetry={() => void settings.refetch()} />}
@@ -105,7 +105,7 @@ export function SystemSettingsPage() {
               {taxRates.data && taxRates.data.length > 0 && (
                 <table className="w-full text-left text-sm">
                   <thead>
-                    <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                    <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                       <th className="rounded-l-lg px-4 py-3">{en.system.taxColumns.code}</th>
                       <th className="px-4 py-3">{en.system.taxColumns.name}</th>
                       <th className="px-4 py-3 text-right">{en.system.taxColumns.rate}</th>

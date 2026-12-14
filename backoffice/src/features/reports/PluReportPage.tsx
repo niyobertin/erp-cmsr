@@ -57,15 +57,15 @@ export function PluReportPage() {
         ) : (
           <Card className="overflow-hidden">
             <div className="flex flex-wrap items-end gap-3 border-b border-slate-100 p-4">
-              <label className="block text-sm font-semibold text-slate-800">
+              <label className="block text-xs font-medium text-ink-label">
                 {t.from}
                 <input type="date" className="field-input mt-1 w-44" value={from} max={to || today} onChange={(event) => setFrom(event.target.value)} />
               </label>
-              <label className="block text-sm font-semibold text-slate-800">
+              <label className="block text-xs font-medium text-ink-label">
                 {t.to}
                 <input type="date" className="field-input mt-1 w-44" value={to} min={from} max={today} onChange={(event) => setTo(event.target.value)} />
               </label>
-              <label className="block text-sm font-semibold text-slate-800">
+              <label className="block text-xs font-medium text-ink-label">
                 {t.groupBy}
                 <select className="field-input mt-1 w-40" value={groupBy} onChange={(event) => setGroupBy(event.target.value as PluGrouping)}>
                   <option value="item">{t.item}</option>
@@ -82,7 +82,7 @@ export function PluReportPage() {
                   <table className="w-full min-w-[860px] text-left text-sm">
                     <caption className="sr-only">{t.title}</caption>
                     <thead>
-                      <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                      <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                         {groupBy === 'item' && <th scope="col" className="rounded-l-lg px-4 py-3">{t.columns.code}</th>}
                         <th scope="col" className="px-4 py-3">{t.columns.name}</th>
                         {groupBy === 'item' && <th scope="col" className="px-4 py-3 text-right">{t.columns.unitPrice}</th>}

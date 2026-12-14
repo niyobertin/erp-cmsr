@@ -194,7 +194,7 @@ export function ProformasPage() {
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[780px] text-left text-sm">
                   <thead>
-                    <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                    <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                       <th className="rounded-l-lg px-4 py-3">{t.proforma}</th>
                       <th className="px-4 py-3">{t.customer}</th>
                       <th className="px-4 py-3">{t.validUntil}</th>
@@ -353,8 +353,8 @@ export function ProformasPage() {
               </div>
               {items.isLoading && (
                 <div role="status" aria-label={t.loadingItems} className="space-y-2 py-2">
-                  <Skeleton className="h-10 w-full rounded-lg" />
-                  <Skeleton className="h-10 w-full rounded-lg" />
+                  <Skeleton className="h-control w-full rounded-lg" />
+                  <Skeleton className="h-control w-full rounded-lg" />
                 </div>
               )}
               {items.isError && (
@@ -555,10 +555,10 @@ function ProformaDrawer({
               <Skeleton className="h-6 w-24" />
               <Skeleton className="h-6 w-36" />
             </div>
-            <Skeleton className="h-10 w-36" />
+            <Skeleton className="h-control w-36" />
             <div className="grid gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-[1fr_auto]">
-              <Skeleton className="h-10 w-full" />
-              <Skeleton className="h-10 w-28" />
+              <Skeleton className="h-control w-full" />
+              <Skeleton className="h-control w-28" />
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
@@ -577,9 +577,9 @@ function ProformaDrawer({
               <Skeleton className="h-5 w-36" />
               <Skeleton className="h-4 w-3/4" />
               <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
-                <Skeleton className="h-10 w-full" />
-                <Skeleton className="h-10 w-full" />
-                <Skeleton className="h-10 w-28" />
+                <Skeleton className="h-control w-full" />
+                <Skeleton className="h-control w-full" />
+                <Skeleton className="h-control w-28" />
               </div>
             </section>
           </div>
@@ -653,9 +653,9 @@ function ProformaDrawer({
                     aria-label={t.loadingPayments}
                     className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]"
                   >
-                    <Skeleton className="h-10 w-full" />
-                    <Skeleton className="h-10 w-full" />
-                    <Skeleton className="h-10 w-28" />
+                    <Skeleton className="h-control w-full" />
+                    <Skeleton className="h-control w-full" />
+                    <Skeleton className="h-control w-28" />
                   </div>
                 )}
                 {bootstrap.isError && (

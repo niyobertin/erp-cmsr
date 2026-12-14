@@ -126,7 +126,7 @@ export function InvoicesPage() {
                 )}
               >
                 <thead>
-                  <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                  <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                     <th className="rounded-l-lg px-4 py-3">{t.columns.invoice}</th>
                     <th className="px-4 py-3">{t.columns.date}</th>
                     <th className="px-4 py-3">{t.columns.customer}</th>
@@ -530,7 +530,7 @@ function IconAction({
       title={label}
       disabled={disabled}
       onClick={onClick}
-      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 shadow-sm hover:border-brand-300 hover:text-brand-600 disabled:opacity-40"
+      className="inline-flex h-control-sm w-control-sm items-center justify-center rounded-control text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40"
     >
       {children}
     </button>

@@ -230,7 +230,7 @@ function StepCard({
   children: React.ReactNode;
 }) {
   return (
-    <Card className="p-6">
+    <Card className="p-5">
       <h2 className="text-lg font-bold text-slate-900">{title}</h2>
       <p className="mb-5 mt-1 text-sm text-slate-600">{text}</p>
       {children}

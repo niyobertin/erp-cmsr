@@ -119,7 +119,7 @@ export function DailyReportsPage() {
                   <table className="w-full min-w-[720px] text-left text-sm">
                     <caption className="sr-only">{t.z.title}</caption>
                     <thead>
-                      <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                      <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                         <th scope="col" className="rounded-l-lg px-4 py-3">{t.z.columns.no}</th>
                         <th scope="col" className="px-4 py-3">{t.z.columns.from}</th>
                         <th scope="col" className="px-4 py-3">{t.z.columns.to}</th>

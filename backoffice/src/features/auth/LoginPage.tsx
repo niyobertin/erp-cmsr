@@ -75,7 +75,7 @@ export function LoginPage() {
             id="username"
             autoComplete="username"
             autoFocus
-            className="field-input h-11 text-base"
+            className="field-input"
             aria-invalid={Boolean(errors.username)}
             {...form.register('username')}
           />
@@ -121,7 +121,7 @@ export function LoginPage() {
           type="submit"
           size="lg"
           disabled={isSubmitting}
-          className="h-12 w-full rounded-xl text-base shadow-lg shadow-brand-600/30"
+          className="w-full"
           icon={
             isSubmitting ? (
               <Loader2 className="h-5 w-5 animate-spin" />
@@ -142,7 +142,7 @@ export function LoginPage() {
       <Button
         variant="secondary"
         size="lg"
-        className="h-11 w-full rounded-xl"
+        className="w-full"
         icon={<GoogleMark />}
         onClick={() => {
           // Placeholder kept on purpose: Google sign-in is planned but not built yet.

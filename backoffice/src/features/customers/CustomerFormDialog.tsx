@@ -65,7 +65,7 @@ export function TaxpayerResult({ check }: { check: TaxpayerCheck }) {
       role="status"
       data-testid="taxpayer-result"
       className={clsx(
-        'flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm',
+        'flex items-start gap-2 rounded-lg px-3 py-2 text-sm',
         ok ? 'bg-emerald-50 text-emerald-900' : 'bg-red-50 text-red-800',
       )}
     >
@@ -159,7 +159,7 @@ export function CustomerFormDialog({
         {error && <ErrorState message={error} />}
 
         <div className="rounded-xl bg-slate-50 px-4 py-3">
-          <span className="block text-xs font-medium uppercase tracking-wide text-slate-500">{t.fields.custNo}</span>
+          <span className="block text-xs font-medium text-slate-500">{t.fields.custNo}</span>
           {customer ? (
             <code className="text-lg font-semibold text-slate-900">{customer.custNo}</code>
           ) : (
@@ -168,9 +168,9 @@ export function CustomerFormDialog({
         </div>
 
         <section className="space-y-4">
-          <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{t.sections.identity}</h3>
+          <h3 className="text-sm font-semibold text-slate-500">{t.sections.identity}</h3>
           <div>
-            <span className="mb-1.5 block text-sm font-semibold text-slate-800">{t.fields.tin}</span>
+            <span className="mb-1.5 block text-xs font-medium text-ink-label">{t.fields.tin}</span>
             <div className="flex gap-2">
               <input
                 className="field-input flex-1 font-mono"
@@ -222,7 +222,7 @@ export function CustomerFormDialog({
         </section>
 
         <section className="space-y-4">
-          <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{t.sections.contact}</h3>
+          <h3 className="text-sm font-semibold text-slate-500">{t.sections.contact}</h3>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t.fields.mobile} error={errors.mobile?.message} hint={t.fields.mobileHint}>
               <input className="field-input" inputMode="tel" maxLength={10} placeholder="0788123456" {...form.register('mobile')} />
@@ -237,7 +237,7 @@ export function CustomerFormDialog({
         </section>
 
         <section className="space-y-4">
-          <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{t.sections.terms}</h3>
+          <h3 className="text-sm font-semibold text-slate-500">{t.sections.terms}</h3>
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label={t.fields.priceGroup} error={errors.priceGroup?.message}>
               <select className="field-input" {...form.register('priceGroup')}>

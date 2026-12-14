@@ -62,7 +62,7 @@ export function TrainingDocumentsPage() {
             <Can permission={[PERMISSIONS.SALES_TRAINING]}>
               <Link
                 to="/sales/training"
-                className="inline-flex h-10 items-center gap-2 rounded-lg bg-orange-500 px-4 text-sm font-semibold text-white hover:bg-orange-600"
+                className="inline-flex h-control items-center gap-1.5 rounded-control bg-orange-500 px-3 text-sm font-medium text-white hover:bg-orange-600"
               >
                 <MonitorSmartphone className="h-4 w-4" aria-hidden />
                 {t.openTill}
@@ -107,7 +107,7 @@ export function TrainingDocumentsPage() {
                 )}
               >
                 <thead>
-                  <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                  <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                     <th className="rounded-l-lg px-4 py-3">{en.sales.columns.invoice}</th>
                     <th className="px-4 py-3">{en.sales.columns.date}</th>
                     <th className="px-4 py-3">{en.sales.columns.customer}</th>

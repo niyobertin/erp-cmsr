@@ -63,13 +63,13 @@ export function PeriodFilter({
   const active = customOpen ? 'custom' : period;
   return (
     <div className="flex flex-col items-end gap-2">
-      <label className="relative flex h-[42px] items-center rounded-xl border border-slate-200/80 bg-white shadow-card focus-within:ring-2 focus-within:ring-brand-300">
+      <label className="relative flex h-control items-center rounded-control border border-line-input bg-white focus-within:border-brand-600 focus-within:shadow-[var(--focus-ring)]">
         <span className="sr-only">{t.label}</span>
-        <CalendarDays className="pointer-events-none absolute left-3 h-4 w-4 text-slate-600" aria-hidden />
+        <CalendarDays className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-500" aria-hidden />
         <select
           value={active}
           onChange={(event) => choose(event.target.value as DashboardPeriod)}
-          className="h-full appearance-none rounded-xl bg-transparent pl-9 pr-9 text-sm font-semibold text-slate-900 focus:outline-none"
+          className="h-full appearance-none rounded-control bg-transparent pl-8 pr-8 text-sm font-medium text-ink focus:outline-none"
         >
           {DASHBOARD_PERIODS.map((value) => (
             <option key={value} value={value}>
@@ -77,7 +77,7 @@ export function PeriodFilter({
             </option>
           ))}
         </select>
-        <ChevronDown className="pointer-events-none absolute right-3 h-4 w-4 text-slate-500" aria-hidden />
+        <ChevronDown className="pointer-events-none absolute right-2.5 h-3.5 w-3.5 text-slate-400" aria-hidden />
       </label>
       {customOpen ? (
         <form onSubmit={apply} className="flex flex-wrap items-end justify-end gap-2" noValidate>
@@ -89,7 +89,7 @@ export function PeriodFilter({
             {t.to}
             <input type="date" className="field-input mt-1 w-40" value={to} min={from || undefined} onChange={(event) => setTo(event.target.value)} required />
           </label>
-          <button type="submit" className="h-[38px] rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
+          <button type="submit" className="h-control rounded-control bg-brand-600 px-3 text-sm font-medium text-white hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
             {t.apply}
           </button>
           {error && (

@@ -68,14 +68,14 @@ export function ChangePasswordPage() {
       </header>
       <main className="mx-auto w-full max-w-md px-4 py-10">
         <div className="flex items-start gap-4">
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-brand-600 text-white shadow-lg shadow-brand-600/30">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-600 text-white">
             <KeyRound className="h-6 w-6" aria-hidden />
           </span>
           <div>
             <p className="text-sm font-semibold text-brand-700">
               {user?.fullName ?? user?.username}
             </p>
-            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">{t.title}</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{t.title}</h1>
             <p className="mt-1 text-sm text-slate-600">{t.subtitle}</p>
           </div>
         </div>
@@ -119,7 +119,7 @@ export function ChangePasswordPage() {
             type="submit"
             size="lg"
             disabled={isSubmitting}
-            className="w-full rounded-xl"
+            className="w-full"
             icon={isSubmitting ? <Loader2 className="h-5 w-5 animate-spin" /> : undefined}
           >
             {isSubmitting ? t.submitting : t.submit}

@@ -74,7 +74,7 @@ export function SyncQueuePage() {
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead>
-                    <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                    <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                       <th className="rounded-l-lg px-3 py-3">{t.columns.id}</th>
                       <th className="px-3 py-3">{t.columns.endpoint}</th>
                       <th className="px-3 py-3">{t.columns.source}</th>

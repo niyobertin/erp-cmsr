@@ -133,7 +133,7 @@ export function BranchForm({
     <form onSubmit={onSubmit} noValidate className={clsx('space-y-5', className)}>
       {error && <ErrorState message={error} />}
       {firstBranch && !branch && (
-        <p className="rounded-lg bg-brand-50 px-3 py-2.5 text-sm text-brand-800">
+        <p className="rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-800">
           {en.branches.hqFirst}
         </p>
       )}

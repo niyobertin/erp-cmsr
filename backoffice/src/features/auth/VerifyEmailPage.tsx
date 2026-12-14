@@ -84,7 +84,7 @@ function VerifyEmailForm({ initial }: { initial: VerifyState }) {
 
   return (
     <AuthLayout title={t.title} subtitle={t.subtitle(initial.email)}>
-      <div className="mx-auto mt-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
+      <div className="mx-auto mt-4 flex h-10 w-10 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
         <MailCheck className="h-6 w-6" aria-hidden />
       </div>
       <form
@@ -110,7 +110,7 @@ function VerifyEmailForm({ initial }: { initial: VerifyState }) {
           type="submit"
           size="lg"
           disabled={submitting || code.length !== 6}
-          className="h-12 w-full rounded-xl text-base shadow-lg shadow-brand-600/30"
+          className="w-full"
           icon={
             submitting ? (
               <Loader2 className="h-5 w-5 animate-spin" />

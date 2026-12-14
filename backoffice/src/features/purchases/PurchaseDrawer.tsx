@@ -56,13 +56,13 @@ function Body({ purchase, canManage, onClose }: { purchase: PurchaseDetailDto; c
   return (
     <div className="space-y-5">
       <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
-        <div><dt className="text-xs font-semibold uppercase text-slate-500">{t.number}</dt><dd className="font-mono font-semibold">{purchase.invcNo}</dd></div>
-        <div><dt className="text-xs font-semibold uppercase text-slate-500">{t.type}</dt><dd>{isReturn ? <Badge tone="amber">{t.returnOf(purchase.orgInvcNo)}</Badge> : <Badge tone="blue">{purchase.registrationType === 'A' ? t.fromRra : t.manual}</Badge>}</dd></div>
-        <div><dt className="text-xs font-semibold uppercase text-slate-500">{t.supplier}</dt><dd className="font-medium">{purchase.supplierName}</dd></div>
-        <div><dt className="text-xs font-semibold uppercase text-slate-500">{t.date}</dt><dd>{purchase.purchaseDate}</dd></div>
-        <div><dt className="text-xs font-semibold uppercase text-slate-500">{t.total}</dt><dd className="font-mono font-semibold">{isReturn ? '-' : ''}{formatMoney(purchase.totalAmount)}</dd></div>
-        <div><dt className="text-xs font-semibold uppercase text-slate-500">{t.vat}</dt><dd className="font-mono">{formatMoney(purchase.totTaxAmt)}</dd></div>
-        {purchase.remark && <div className="col-span-2"><dt className="text-xs font-semibold uppercase text-slate-500">{t.remark}</dt><dd>{purchase.remark}</dd></div>}
+        <div><dt className="text-xs font-semibold text-slate-500">{t.number}</dt><dd className="font-mono font-semibold">{purchase.invcNo}</dd></div>
+        <div><dt className="text-xs font-semibold text-slate-500">{t.type}</dt><dd>{isReturn ? <Badge tone="amber">{t.returnOf(purchase.orgInvcNo)}</Badge> : <Badge tone="blue">{purchase.registrationType === 'A' ? t.fromRra : t.manual}</Badge>}</dd></div>
+        <div><dt className="text-xs font-semibold text-slate-500">{t.supplier}</dt><dd className="font-medium">{purchase.supplierName}</dd></div>
+        <div><dt className="text-xs font-semibold text-slate-500">{t.date}</dt><dd>{purchase.purchaseDate}</dd></div>
+        <div><dt className="text-xs font-semibold text-slate-500">{t.total}</dt><dd className="font-mono font-semibold">{isReturn ? '-' : ''}{formatMoney(purchase.totalAmount)}</dd></div>
+        <div><dt className="text-xs font-semibold text-slate-500">{t.vat}</dt><dd className="font-mono">{formatMoney(purchase.totTaxAmt)}</dd></div>
+        {purchase.remark && <div className="col-span-2"><dt className="text-xs font-semibold text-slate-500">{t.remark}</dt><dd>{purchase.remark}</dd></div>}
         {purchase.syncError && <div className="col-span-2 rounded-lg bg-red-50 p-3 text-red-800" role="alert">{purchase.syncError}</div>}
       </dl>
 

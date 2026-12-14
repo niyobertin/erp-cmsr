@@ -68,7 +68,7 @@ export function IncomingPurchasesPage() {
                     setPage(1);
                   }}
                   className={clsx(
-                    'rounded-lg px-3.5 py-1.5 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300',
+                    'rounded-control px-3 py-1 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300',
                     status === value ? 'bg-brand-600 text-white' : 'text-slate-700 hover:bg-slate-100',
                   )}
                 >
@@ -85,7 +85,7 @@ export function IncomingPurchasesPage() {
                   <table className="w-full min-w-[860px] text-left text-sm">
                     <caption className="sr-only">{t.title}</caption>
                     <thead>
-                      <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                      <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                         <th scope="col" className="rounded-l-lg px-4 py-3">{t.columns.supplier}</th>
                         <th scope="col" className="px-4 py-3">{t.columns.invoice}</th>
                         <th scope="col" className="px-4 py-3">{t.columns.date}</th>

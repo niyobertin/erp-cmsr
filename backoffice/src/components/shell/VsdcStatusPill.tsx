@@ -33,7 +33,7 @@ export function VsdcStatusPill() {
       role="status"
       title={[t.description[health.status], lastOk ? t.lastOk(lastOk) : t.neverOk].join(' ')}
       className={clsx(
-        'hidden h-9 items-center gap-2 rounded-full border px-3 text-xs font-semibold lg:inline-flex',
+        'hidden h-control-sm items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium lg:inline-flex',
         TONE[health.status].pill,
       )}
     >

@@ -71,7 +71,7 @@ export function QuickActionsMenu({ actions, onUnavailable }: { actions: QuickAct
             setOpen(true);
           }
         }}
-        className="flex h-[42px] items-center gap-2 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white shadow-card transition hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 focus-visible:ring-offset-2"
+        className="flex h-control items-center gap-1.5 rounded-control bg-brand-600 px-3 text-sm font-medium text-white transition hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 focus-visible:ring-offset-2"
       >
         <Zap className="h-4 w-4" aria-hidden />
         {en.home.quickActions}
@@ -83,7 +83,7 @@ export function QuickActionsMenu({ actions, onUnavailable }: { actions: QuickAct
           role="menu"
           aria-label={en.home.quickActions}
           onKeyDown={onMenuKey}
-          className="absolute right-0 z-40 mt-2 w-64 origin-top-right rounded-xl border border-slate-200 bg-white p-1.5 shadow-pop motion-safe:animate-pop-in"
+          className="absolute right-0 z-40 mt-1.5 w-64 origin-top-right rounded-popover border border-line bg-white p-1.5 shadow-pop motion-safe:animate-pop-in"
         >
           {actions.map((action, index) => {
             const Icon = action.icon;
@@ -97,11 +97,11 @@ export function QuickActionsMenu({ actions, onUnavailable }: { actions: QuickAct
                 role="menuitem"
                 tabIndex={-1}
                 onClick={() => run(action)}
-                className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-slate-800 hover:bg-slate-100 focus:bg-slate-100 focus:outline-none"
+                className="flex w-full items-center gap-2.5 rounded-control px-3 py-1.5 text-left text-sm font-medium text-slate-800 hover:bg-slate-100 focus:bg-slate-100 focus:outline-none"
               >
                 <Icon className={clsx('h-5 w-5 shrink-0', action.iconClass)} aria-hidden />
                 <span className="flex-1">{action.label}</span>
-                {!action.to && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">{en.nav.soon}</span>}
+                {!action.to && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-2xs font-semibold text-slate-600">{en.nav.soon}</span>}
               </button>
             );
           })}

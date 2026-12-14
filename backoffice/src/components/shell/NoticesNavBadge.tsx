@@ -13,7 +13,7 @@ export function NoticesNavBadge({ collapsed }: { collapsed: boolean }) {
       />
     );
   return (
-    <span className="min-w-[1.5rem] rounded-full bg-red-500 px-1.5 py-0.5 text-center text-[11px] font-semibold tabular-nums text-white">
+    <span className="min-w-[1.5rem] rounded-full bg-red-500 px-1.5 py-0.5 text-center text-2xs font-semibold tabular-nums text-white">
       {unread > 99 ? '99+' : unread}
     </span>
   );

@@ -60,7 +60,7 @@ export function ExpiryPage() {
                   <table className="w-full min-w-[720px] text-left text-sm">
                     <caption className="sr-only">{t.title}</caption>
                     <thead>
-                      <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                      <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                         <Th>{t.columns.item}</Th>
                         <Th>{t.columns.batch}</Th>
                         <Th>{t.columns.expiry}</Th>
@@ -134,7 +134,7 @@ export function ClosingStockPage() {
         ) : (
           <Card className="overflow-hidden">
             <div className="flex flex-wrap items-end gap-3 border-b border-slate-100 p-3">
-              <label className="block text-sm font-semibold text-slate-800">
+              <label className="block text-xs font-medium text-ink-label">
                 {t.date}
                 <input type="date" className="field-input mt-1 w-44" value={date} max={today()} onChange={(event) => setDate(event.target.value)} />
               </label>
@@ -163,7 +163,7 @@ export function ClosingStockPage() {
                   <table className="w-full min-w-[720px] text-left text-sm">
                     <caption className="sr-only">{t.title}</caption>
                     <thead>
-                      <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                      <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                         <Th>{t.columns.item}</Th>
                         <Th>{t.columns.warehouse}</Th>
                         <Th right>{t.columns.qty}</Th>
@@ -217,7 +217,7 @@ export function LowStockPage() {
                 <table className="w-full min-w-[640px] text-left text-sm">
                   <caption className="sr-only">{t.title}</caption>
                   <thead>
-                    <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                    <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                       <Th>{t.columns.item}</Th>
                       <Th>{t.columns.warehouse}</Th>
                       <Th right>{t.columns.qty}</Th>

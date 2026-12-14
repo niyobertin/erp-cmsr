@@ -230,7 +230,7 @@ export function UserFormDialog({
           </legend>
           <p className="mb-2 text-xs text-slate-500">{en.users.fields.branchesHint}</p>
           {options.branches.length === 0 ? (
-            <p className="rounded-lg bg-amber-50 px-3 py-2.5 text-sm text-amber-800">
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
               {en.users.noBranches}
             </p>
           ) : (
@@ -245,7 +245,7 @@ export function UserFormDialog({
                       <label
                         key={branch.id}
                         className={clsx(
-                          'flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition',
+                          'flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 text-sm transition',
                           checked
                             ? 'border-brand-300 bg-brand-50/60'
                             : 'border-slate-200 hover:bg-slate-50',

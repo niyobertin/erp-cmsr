@@ -58,7 +58,7 @@ export function CompositionEditor({ item, canManage }: { item: ItemDto; canManag
     <div className="space-y-4 p-5">
       <p className="text-sm text-slate-500">{t.intro(item.qtyUnitCd)}</p>
       {error && (
-        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2.5 text-sm text-red-700">
+        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
           {error.message}
         </p>
       )}
@@ -68,7 +68,7 @@ export function CompositionEditor({ item, canManage }: { item: ItemDto; canManag
       ) : (
         <table className="w-full text-left text-sm">
           <thead>
-            <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+            <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
               <th className="rounded-l-lg px-3 py-2">{t.component}</th>
               <th className="px-3 py-2">{t.qty}</th>
               <th className="px-3 py-2 text-right">{t.cost}</th>

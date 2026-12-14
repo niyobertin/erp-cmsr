@@ -102,7 +102,7 @@ export function StockMovementsPage() {
                 <div className={clsx('overflow-x-auto transition-opacity', movements.isPlaceholderData && 'opacity-60')}>
                   <table className="w-full min-w-[960px] text-left text-sm">
                     <thead>
-                      <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                      <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                         <th className="rounded-l-lg px-4 py-3">{t.columns.sarNo}</th>
                         <th className="px-4 py-3">{t.columns.date}</th>
                         <th className="px-4 py-3">{t.columns.type}</th>
@@ -200,7 +200,7 @@ export function MovementDrawer({ id, onClose }: { id: string | null; onClose: ()
             </dl>
             {(row.adjustmentReason || row.remark) && (
               <div>
-                <h3 className="text-xs font-medium uppercase tracking-wide text-slate-500">{row.adjustmentReason ? en.inventory.common.reason : d.remark}</h3>
+                <h3 className="text-xs font-medium text-slate-500">{row.adjustmentReason ? en.inventory.common.reason : d.remark}</h3>
                 <p className="mt-1 text-sm text-slate-800">{row.adjustmentReason ?? row.remark}</p>
               </div>
             )}
@@ -211,7 +211,7 @@ export function MovementDrawer({ id, onClose }: { id: string | null; onClose: ()
               <div className="overflow-x-auto rounded-lg border border-slate-100">
                 <table className="w-full min-w-[560px] text-left text-sm">
                   <thead>
-                    <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                    <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                       <th className="px-3 py-2">#</th>
                       <th className="px-3 py-2">{en.inventory.common.item}</th>
                       <th className="px-3 py-2 text-right">{en.inventory.common.qty}</th>

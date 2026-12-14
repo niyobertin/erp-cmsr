@@ -155,7 +155,7 @@ function DetailsForm({
       {error && <ErrorState message={error} />}
       <fieldset disabled={!canWrite} className="space-y-4">
         <div>
-          <span className="mb-1.5 block text-sm font-semibold text-slate-800">{t.fields.tin}</span>
+          <span className="mb-1.5 block text-xs font-medium text-ink-label">{t.fields.tin}</span>
           <div className="flex gap-2">
             <input
               className="field-input flex-1 font-mono"
@@ -297,7 +297,7 @@ function ItemMappings({ supplierId, canWrite }: { supplierId: string; canWrite: 
       {maps.data && maps.data.data.length > 0 && (
         <table className="w-full text-left text-sm">
           <thead>
-            <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+            <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
               <th className="rounded-l-lg px-3 py-2">{t.maps.supplierItemCd}</th>
               <th className="px-3 py-2">{t.maps.ourItem}</th>
               {canWrite && <th className="rounded-r-lg px-3 py-2" />}

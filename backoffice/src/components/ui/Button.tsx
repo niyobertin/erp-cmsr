@@ -2,21 +2,22 @@ import clsx from 'clsx';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'dangerSolid';
-type Size = 'sm' | 'md' | 'lg';
+type Size = 'xs' | 'sm' | 'md' | 'lg';
 
 const variants: Record<Variant, string> = {
-  primary:
-    'bg-gradient-to-b from-brand-600 to-brand-700 text-white shadow-sm hover:from-brand-500 hover:to-brand-600 disabled:from-brand-400 disabled:to-brand-400',
-  secondary: 'border border-slate-300 bg-white text-slate-700 shadow-sm hover:bg-slate-50',
-  ghost: 'text-slate-600 hover:bg-slate-100',
-  danger: 'border border-red-200 bg-white text-red-600 hover:bg-red-50',
-  dangerSolid: 'bg-red-600 text-white shadow-sm hover:bg-red-700 disabled:bg-red-400',
+  primary: 'bg-brand-600 text-white hover:bg-brand-700 active:bg-brand-800 disabled:bg-brand-400',
+  secondary: 'border border-line-input bg-white text-ink-label hover:border-line-hover hover:bg-surface-hover active:bg-slate-100',
+  ghost: 'text-slate-600 hover:bg-slate-100 active:bg-slate-200',
+  danger: 'border border-red-200 bg-white text-red-600 hover:bg-red-50 active:bg-red-100',
+  dangerSolid: 'bg-red-600 text-white hover:bg-red-700 active:bg-red-800 disabled:bg-red-400',
 };
 
+/** Heights 26 / 30 / 34 / 38 px, side padding 8 / 10 / 12 / 16 px, icons 14-16 px with a 6px gap. */
 const sizes: Record<Size, string> = {
-  sm: 'h-8 gap-1.5 px-3 text-sm',
-  md: 'h-10 gap-2 px-4 text-sm',
-  lg: 'h-12 gap-2.5 px-5 text-base',
+  xs: 'h-control-xs gap-1.5 px-2 text-xs [&>svg]:h-3.5 [&>svg]:w-3.5',
+  sm: 'h-control-sm gap-1.5 px-2.5 text-xs [&>svg]:h-3.5 [&>svg]:w-3.5',
+  md: 'h-control gap-1.5 px-3 text-sm [&>svg]:h-4 [&>svg]:w-4',
+  lg: 'h-control-lg gap-1.5 px-4 text-sm [&>svg]:h-4 [&>svg]:w-4',
 };
 
 type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -38,7 +39,7 @@ export function Button({
     <button
       type={type}
       className={clsx(
-        'inline-flex items-center justify-center rounded-lg font-semibold transition disabled:cursor-not-allowed disabled:opacity-70',
+        'inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-control font-medium leading-[18px] transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60',
         variants[variant],
         sizes[size],
         className,
@@ -64,7 +65,7 @@ export function IconButton({
       aria-label={label}
       title={label}
       className={clsx(
-        'relative inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-900',
+        'relative inline-flex h-control-sm w-control-sm items-center justify-center rounded-control text-slate-500 transition-colors duration-150 hover:bg-slate-100 hover:text-slate-900 [&>svg]:h-4 [&>svg]:w-4',
         className,
       )}
       {...rest}

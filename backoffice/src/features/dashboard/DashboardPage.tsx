@@ -74,11 +74,11 @@ function Tile({ tone, icon: Icon }: { tone: Tone; icon: LucideIcon }) {
   return (
     <span
       className={clsx(
-        'inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl',
+        'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg',
         tileTone[tone],
       )}
     >
-      <Icon className="h-6 w-6" aria-hidden />
+      <Icon className="h-4 w-4" aria-hidden />
     </span>
   );
 }
@@ -86,9 +86,9 @@ function Tile({ tone, icon: Icon }: { tone: Tone; icon: LucideIcon }) {
 function CardTitle({ icon, title, aside }: { icon?: ReactNode; title: string; aside?: ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <div className="flex min-w-0 items-center gap-3">
+      <div className="flex min-w-0 items-center gap-2">
         {icon}
-        <h2 className="truncate text-lg font-bold text-slate-900">{title}</h2>
+        <h2 className="truncate text-sm font-semibold text-ink">{title}</h2>
       </div>
       {aside}
     </div>
@@ -128,15 +128,15 @@ export function DashboardPage() {
 
   let content: ReactNode;
   if (hasNoWorkingBranch(user)) content = null;
-  else if (!canView) content = <Card className="p-5 text-sm text-slate-600">{t.noAccess}</Card>;
+  else if (!canView) content = <Card className="p-4 text-sm text-slate-600">{t.noAccess}</Card>;
   else if (!activeBranchId)
-    content = <Card className="p-5 text-sm text-slate-600">{t.noBranch}</Card>;
+    content = <Card className="p-4 text-sm text-slate-600">{t.noBranch}</Card>;
   else if (summary.isLoading) content = <LoadingState />;
   else if (summary.isError || !summary.data)
     content = <ErrorState message={t.loadError} onRetry={() => void summary.refetch()} />;
   else
     content = (
-      <div className={clsx('transition-opacity', summary.isPlaceholderData && 'opacity-60')} aria-busy={summary.isFetching}>
+      <div className={clsx('space-y-4 transition-opacity', summary.isPlaceholderData && 'opacity-60')} aria-busy={summary.isFetching}>
         <DashboardFigures data={summary.data} />
       </div>
     );
@@ -145,11 +145,11 @@ export function DashboardPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900">
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">
             {greetingFor(hour, firstName(user?.fullName, user?.username))}{' '}
             <span aria-hidden>👋</span>
           </h1>
-          <p className="mt-0.5 text-lg text-slate-600">{t.subtitle}</p>
+          <p className="mt-0.5 text-sm text-ink-muted">{t.subtitle}</p>
         </div>
         <div className="flex flex-wrap items-start justify-end gap-3">
           {showFigures && activeBranchId && (
@@ -167,7 +167,7 @@ export function DashboardPage() {
       </div>
 
       {hasNoWorkingBranch(user) && (
-        <Card className="flex flex-wrap items-center gap-4 border-amber-200 bg-amber-50/60 p-5">
+        <Card className="flex flex-wrap items-center gap-4 border-amber-200 bg-amber-50/60 p-4">
           <AlertTriangle className="h-6 w-6 shrink-0 text-amber-600" aria-hidden />
           <div className="min-w-0 flex-1">
             <p className="font-semibold text-slate-900">
@@ -218,23 +218,23 @@ function KpiCard({
     <Card className="flex items-center gap-3 p-4">
       <Tile tone={tone} icon={icon} />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm text-slate-600">{label}</p>
-        <p className="truncate text-xl font-bold leading-tight tracking-tight text-slate-900">
+        <p className="truncate text-xs text-ink-muted">{label}</p>
+        <p className="truncate text-2xl font-semibold tabular-nums tracking-tight text-ink">
           {formatRwf(kpi.amount)}
         </p>
         {kpi.changePct === null ? (
-          <p className="mt-0.5 truncate text-sm text-slate-500">{t.noChange}</p>
+          <p className="mt-0.5 truncate text-xs text-ink-muted">{t.noChange}</p>
         ) : (
           <p
             className={clsx(
-              'mt-0.5 flex items-center gap-1 whitespace-nowrap text-sm font-semibold',
+              'mt-0.5 flex items-center gap-1 whitespace-nowrap text-xs font-medium',
               good ? 'text-emerald-600' : 'text-red-600',
             )}
           >
-            <Arrow className="h-4 w-4" aria-hidden />
+            <Arrow className="h-3.5 w-3.5" aria-hidden />
             {`${up ? '+' : ''}${kpi.changePct}%`}
             {vsLabel && (
-              <span className="truncate font-normal text-slate-600">{t.vsPrevious}</span>
+              <span className="truncate font-normal text-ink-muted">{t.vsPrevious}</span>
             )}
           </p>
         )}
@@ -304,7 +304,7 @@ function DashboardFigures({ data }: { data: DashboardSummaryDto }) {
 
       {/* Performance chart (quick actions live in the header menu) */}
       <div>
-        <Card className="p-5">
+        <Card className="p-4">
           <CardTitle
             title={t.performance}
             aside={
@@ -346,12 +346,12 @@ function DashboardFigures({ data }: { data: DashboardSummaryDto }) {
 
       {/* Cash, inventory, recent transactions */}
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <Card className="p-5">
+        <Card className="p-4">
           <div className="flex items-center gap-4">
             <Tile tone="blue" icon={Wallet} />
             <div className="min-w-0">
-              <h2 className="text-lg font-bold text-slate-900">{t.cashBank}</h2>
-              <p className="truncate text-2xl font-bold text-slate-900">
+              <h2 className="text-sm font-semibold text-ink">{t.cashBank}</h2>
+              <p className="truncate text-2xl font-semibold tabular-nums text-ink">
                 {formatRwf(data.cash.total)}
               </p>
             </div>
@@ -374,16 +374,16 @@ function DashboardFigures({ data }: { data: DashboardSummaryDto }) {
           </dl>
         </Card>
 
-        <Card className="p-5">
+        <Card className="p-4">
           <CardTitle icon={<Tile tone="blue" icon={Boxes} />} title={t.inventory} />
           <dl className="mt-4 divide-y divide-slate-100 text-sm">
-            <div className="flex items-center justify-between py-2.5">
+            <div className="flex items-center justify-between py-2">
               <dt className="text-slate-700">{t.totalItems}</dt>
               <dd className="font-semibold text-slate-900">
                 {data.inventory.totalItems.toLocaleString('en-US')}
               </dd>
             </div>
-            <div className="flex items-center justify-between py-2.5">
+            <div className="flex items-center justify-between py-2">
               <dt className="flex items-center gap-2.5 text-slate-700">
                 <CircleAlert className="h-4 w-4 text-amber-500" aria-hidden />
                 {t.lowStock}
@@ -392,7 +392,7 @@ function DashboardFigures({ data }: { data: DashboardSummaryDto }) {
                 {data.inventory.lowStock}
               </dd>
             </div>
-            <div className="flex items-center justify-between py-2.5">
+            <div className="flex items-center justify-between py-2">
               <dt className="flex items-center gap-2.5 text-slate-700">
                 <PackageX className="h-4 w-4 text-pink-500" aria-hidden />
                 {t.outOfStock}
@@ -401,7 +401,7 @@ function DashboardFigures({ data }: { data: DashboardSummaryDto }) {
                 {data.inventory.outOfStock}
               </dd>
             </div>
-            <div className="flex items-center justify-between py-2.5">
+            <div className="flex items-center justify-between py-2">
               <dt className="flex items-center gap-2.5 text-slate-700">
                 <Package className="h-4 w-4 text-teal-500" aria-hidden />
                 {t.stockValue}
@@ -413,7 +413,7 @@ function DashboardFigures({ data }: { data: DashboardSummaryDto }) {
           </dl>
         </Card>
 
-        <Card className="p-5 md:col-span-2 xl:col-span-1">
+        <Card className="p-4 md:col-span-2 xl:col-span-1">
           <CardTitle
             icon={<FileText className="h-5 w-5 text-brand-600" aria-hidden />}
             title={t.recent}
@@ -435,7 +435,7 @@ function DashboardFigures({ data }: { data: DashboardSummaryDto }) {
                 const { tone, icon: Icon } = txTone[tx.type];
                 const income = tx.type === 'SALE';
                 return (
-                  <li key={tx.id} className="flex items-center gap-3 py-2.5">
+                  <li key={tx.id} className="flex items-center gap-3 py-2">
                     <span
                       className={clsx(
                         'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full',

@@ -89,7 +89,7 @@ function PermissionMatrix({
               <Icon className="h-[18px] w-[18px]" aria-hidden />
               <span className="flex-1">{en.roles.areas[area] ?? area}</span>
               {count > 0 && (
-                <span className="rounded-full bg-brand-600 px-1.5 text-[10px] font-semibold text-white">
+                <span className="rounded-full bg-brand-600 px-1.5 text-2xs font-semibold text-white">
                   {count}
                 </span>
               )}
@@ -114,7 +114,7 @@ function PermissionMatrix({
               )}
             >
               <legend className="sr-only">{en.roles.areas[area] ?? area}</legend>
-              <p className="mb-3 flex items-center gap-2.5 text-[14px] font-semibold text-slate-900">
+              <p className="mb-3 flex items-center gap-2.5 text-sm font-semibold text-slate-900">
                 <Icon className="h-5 w-5 text-slate-600" aria-hidden />
                 {en.roles.areas[area] ?? area}
               </p>
@@ -203,14 +203,14 @@ export function RoleEditor({ role, permissions, onSaved, onCancel }: Props) {
         </div>
 
         {locked && (
-          <p className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-800">
+          <p className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
             <Lock className="h-4 w-4" aria-hidden /> {en.roles.adminLocked}
           </p>
         )}
 
         <div className="grid gap-5 md:grid-cols-2">
           <label className="block">
-            <span className="mb-1.5 block text-sm font-semibold text-slate-800">
+            <span className="mb-1.5 block text-xs font-medium text-ink-label">
               {en.roles.name} {!nameLocked && <span className="text-red-500">*</span>}
             </span>
             <input
@@ -226,7 +226,7 @@ export function RoleEditor({ role, permissions, onSaved, onCancel }: Props) {
             )}
           </label>
           <label className="block">
-            <span className="mb-1.5 block text-sm font-semibold text-slate-800">
+            <span className="mb-1.5 block text-xs font-medium text-ink-label">
               {en.roles.description}
             </span>
             <input className="field-input" disabled={locked} {...form.register('description')} />
@@ -257,7 +257,7 @@ export function RoleEditor({ role, permissions, onSaved, onCancel }: Props) {
         {error && (
           <p
             role="alert"
-            className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700"
+            className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
           >
             {error}
           </p>

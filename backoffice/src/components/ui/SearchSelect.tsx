@@ -253,7 +253,7 @@ export function SearchSelect({
         createPortal(
           <div
             ref={popupRef}
-            className="fixed z-[60] flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-pop motion-safe:animate-pop-in"
+            className="fixed z-[60] flex flex-col overflow-hidden rounded-popover border border-line bg-white shadow-pop motion-safe:animate-pop-in"
             style={{
               left: position.left,
               width: position.width,
@@ -262,9 +262,9 @@ export function SearchSelect({
               maxHeight: position.maxHeight,
             }}
           >
-            <div className="relative border-b border-slate-100 p-2">
+            <div className="relative p-1.5">
               <Search
-                className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+                className="pointer-events-none absolute left-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
                 aria-hidden
               />
               <input
@@ -282,7 +282,7 @@ export function SearchSelect({
                   setActive(0);
                 }}
                 onKeyDown={onSearchKey}
-                className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-100"
+                className="h-control-sm w-full rounded-control border border-line-input bg-white pl-8 pr-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand-600 focus:outline-none focus:shadow-[var(--focus-ring)]"
               />
             </div>
             <ul
@@ -328,7 +328,7 @@ export function SearchSelect({
                       )}
                     </span>
                     {option.tag && (
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-slate-500">
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-2xs font-semibold text-slate-500">
                         {option.tag}
                       </span>
                     )}

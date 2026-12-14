@@ -107,7 +107,7 @@ export function CashPage() {
                 <ErrorState message={current.error.message} onRetry={() => void current.refetch()} />
               )}
               {current.data === null && (
-                <Card className="p-6">
+                <Card className="p-5">
                   <div className="flex flex-wrap items-center justify-between gap-4">
                     <div className="flex items-start gap-4">
                       <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
@@ -178,7 +178,7 @@ export function CashPage() {
                         setPage(1);
                       }}
                       className={clsx(
-                        'rounded-lg px-3.5 py-1.5 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300',
+                        'rounded-control px-3 py-1 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300',
                         filter === value ? 'bg-brand-600 text-white' : 'text-slate-700 hover:bg-slate-100',
                       )}
                     >
@@ -196,7 +196,7 @@ export function CashPage() {
                     <table className="w-full min-w-[820px] text-left text-sm">
                       <caption className="sr-only">{t.historyTitle}</caption>
                       <thead>
-                        <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                        <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                           <th scope="col" className="rounded-l-lg px-4 py-3">{t.columns.opened}</th>
                           <th scope="col" className="px-4 py-3">{t.columns.status}</th>
                           <th scope="col" className="px-4 py-3 text-right">{t.columns.sales}</th>
@@ -256,7 +256,7 @@ function ShiftSummary({ shift }: { shift: CashShiftDto }) {
           emphasis
         />
       </div>
-      <Card className="p-5">
+      <Card className="p-4">
         <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
           <Detail label={t.summary.cashIn} value={<span className="font-mono">{formatMoney(totals.cashIn)}</span>} />
           <Detail label={t.summary.cashOut} value={<span className="font-mono">{formatMoney(totals.cashOut)}</span>} />
@@ -282,7 +282,7 @@ function ShiftSummary({ shift }: { shift: CashShiftDto }) {
             <table className="w-full min-w-[520px] text-left text-sm">
               <caption className="sr-only">{t.tenderTitle}</caption>
               <thead>
-                <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                   <th scope="col" className="rounded-l-lg px-4 py-3">{t.columns.method}</th>
                   <th scope="col" className="px-4 py-3 text-right">{t.columns.salesCol}</th>
                   <th scope="col" className="px-4 py-3 text-right">{t.columns.refundsCol}</th>
@@ -323,7 +323,7 @@ function Stat({
 }) {
   return (
     <Card className={clsx('p-4', emphasis && 'ring-1 ring-brand-200')}>
-      <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-slate-500">
+      <p className="flex items-center gap-2 text-xs font-medium text-slate-500">
         {icon}
         {label}
       </p>
@@ -338,7 +338,7 @@ function MovementsTable({ rows, total }: { rows: CashMovementDto[]; total: numbe
       <table className="w-full min-w-[620px] text-left text-sm">
         <caption className="sr-only">{t.movementsTitle}</caption>
         <thead>
-          <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+          <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
             <th scope="col" className="rounded-l-lg px-4 py-3">{t.columns.time}</th>
             <th scope="col" className="px-4 py-3">{t.columns.type}</th>
             <th scope="col" className="px-4 py-3">{t.columns.reason}</th>
@@ -367,7 +367,7 @@ function MovementsTable({ rows, total }: { rows: CashMovementDto[]; total: numbe
         </tbody>
         <tfoot>
           <tr>
-            <th scope="row" colSpan={4} className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <th scope="row" colSpan={4} className="px-4 py-3 text-right text-xs font-semibold text-slate-500">
               {en.cash.summary.cashIn} − {en.cash.summary.cashOut}
             </th>
             <td className="px-4 py-3 text-right font-mono font-bold">{formatMoney(total.toFixed(2))}</td>

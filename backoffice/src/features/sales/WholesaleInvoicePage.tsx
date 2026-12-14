@@ -134,7 +134,7 @@ export function WholesaleInvoicePage() {
       <div className="space-y-6">
         <PageHeader icon={<FileText className="h-8 w-8" />} title={t.title} description={t.intro} />
         {done ? (
-          <Card className="space-y-4 p-6">
+          <Card className="space-y-4 p-5">
             <p role="status" className="text-sm font-semibold text-emerald-700">
               {t.done(done.invcNo)}
             </p>
@@ -156,7 +156,7 @@ export function WholesaleInvoicePage() {
           </Card>
         ) : (
           <form onSubmit={(event) => void submit(event)} className="grid gap-6 lg:grid-cols-[1fr_340px]">
-            <Card className="space-y-5 p-5">
+            <Card className="space-y-5 p-4">
               <label className="block space-y-1 text-sm font-medium text-slate-700">
                 <span>
                   {t.customer} <span className="text-red-500">*</span>
@@ -200,7 +200,7 @@ export function WholesaleInvoicePage() {
               </label>
             </Card>
             <div className="space-y-4">
-              <Card className="space-y-2 p-5">
+              <Card className="space-y-2 p-4">
                 <p className="text-sm text-slate-600">{t.total}</p>
                 <p className="font-mono text-2xl font-bold text-slate-900">
                   {pricing ? t.pricing : total ? `${money(total.totAmt)} RWF` : '—'}

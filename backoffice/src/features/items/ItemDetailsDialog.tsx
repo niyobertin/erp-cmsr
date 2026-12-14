@@ -24,7 +24,7 @@ function useCodeLabel(cls: string, cd: string): string {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="space-y-3">
-      <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{title}</h3>
+      <h3 className="text-sm font-semibold text-slate-500">{title}</h3>
       <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-3">{children}</dl>
     </section>
   );
@@ -158,7 +158,7 @@ export function ItemDetailsDialog({
 
         {!isService && (
           <section className="space-y-2">
-            <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+            <h3 className="text-sm font-semibold text-slate-500">
               {t.details.stock}
             </h3>
             {stock.isLoading && <p className="text-sm text-slate-500">{en.common.loading}</p>}

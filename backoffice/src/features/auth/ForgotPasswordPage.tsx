@@ -96,7 +96,7 @@ function EmailStep({ onSent }: { onSent: (email: string) => void }) {
             type="email"
             autoComplete="email"
             autoFocus
-            className="field-input h-11 text-base"
+            className="field-input"
             aria-invalid={Boolean(errors.email)}
             {...form.register('email')}
           />
@@ -106,7 +106,7 @@ function EmailStep({ onSent }: { onSent: (email: string) => void }) {
           type="submit"
           size="lg"
           disabled={isSubmitting}
-          className="h-12 w-full rounded-xl text-base shadow-lg shadow-brand-600/30"
+          className="w-full"
           icon={
             isSubmitting ? (
               <Loader2 className="h-5 w-5 animate-spin" />
@@ -204,7 +204,7 @@ function ResetStep({
           type="submit"
           size="lg"
           disabled={isSubmitting}
-          className="h-12 w-full rounded-xl text-base shadow-lg shadow-brand-600/30"
+          className="w-full"
           icon={
             isSubmitting ? (
               <Loader2 className="h-5 w-5 animate-spin" />

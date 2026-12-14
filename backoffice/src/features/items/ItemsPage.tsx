@@ -238,7 +238,7 @@ export function ItemsPage() {
               >
                 <table className="w-full min-w-[920px] text-left text-sm">
                   <thead>
-                    <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                    <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                       <th className="rounded-l-lg px-4 py-3">{t.columns.itemCd}</th>
                       <th className="px-4 py-3">{t.columns.name}</th>
                       <th className="px-4 py-3">{t.columns.type}</th>
@@ -424,7 +424,7 @@ function RowAction({
       title={label}
       disabled={disabled}
       onClick={onClick}
-      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:border-brand-300 hover:text-brand-600 disabled:cursor-not-allowed disabled:opacity-40"
+      className="inline-flex h-control-sm w-control-sm items-center justify-center rounded-control text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-40"
     >
       {children}
     </button>

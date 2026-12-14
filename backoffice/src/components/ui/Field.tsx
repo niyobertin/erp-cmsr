@@ -18,17 +18,17 @@ export function Field({
   children: ReactNode;
 }) {
   return (
-    <label className={clsx('block', className)}>
-      <span className="mb-1.5 block text-sm font-semibold text-slate-800">
+    <label className={clsx('block', error && 'field-has-error', className)}>
+      <span className="mb-1.5 block text-xs font-medium text-ink-label">
         {label} {required && <span className="text-red-500">*</span>}
       </span>
       {children}
       {error ? (
-        <span role="alert" className="mt-1 block text-xs text-red-600">
+        <span role="alert" className="mt-1 block text-xs leading-4 text-red-600">
           {error}
         </span>
       ) : (
-        hint && <span className="mt-1 block text-xs text-slate-500">{hint}</span>
+        hint && <span className="mt-1 block text-xs leading-4 text-ink-muted">{hint}</span>
       )}
     </label>
   );
@@ -46,8 +46,8 @@ export function Detail({
 }) {
   return (
     <div className="min-w-0">
-      <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</dt>
-      <dd className={clsx('mt-0.5 truncate text-sm text-slate-900', mono && 'font-mono')}>
+      <dt className="text-xs font-medium text-ink-muted">{label}</dt>
+      <dd className={clsx('mt-0.5 truncate text-sm text-ink', mono && 'font-mono')}>
         {value ?? '—'}
       </dd>
     </div>

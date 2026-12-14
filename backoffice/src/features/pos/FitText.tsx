@@ -25,7 +25,7 @@ export function FitText({ children, max = 40, min = 14, className, testId }: { c
     return () => observer?.disconnect();
   }, [children, max, min]);
   return (
-    <span ref={box} className={className} style={{ fontSize: size, display: 'block', whiteSpace: 'nowrap', overflow: 'hidden' }} data-testid={testId} data-font-size={size}>
+    <span ref={box} className={className} style={{ fontSize: size, lineHeight: 1.2, display: 'block', whiteSpace: 'nowrap', overflow: 'hidden' }} data-testid={testId} data-font-size={size}>
       {children}
     </span>
   );

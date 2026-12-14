@@ -14,8 +14,8 @@ export function Logo({
 }) {
   const id = useId();
   return (
-    <span className={clsx('inline-flex items-center gap-3', className)}>
-      <svg viewBox="0 0 40 40" className="h-9 w-9 shrink-0" aria-hidden>
+    <span className={clsx('inline-flex items-center gap-2.5', className)}>
+      <svg viewBox="0 0 40 40" className="h-7 w-7 shrink-0" aria-hidden>
         <defs>
           <linearGradient id={`${id}-top`} x1="0" y1="0" x2="1" y2="1">
             <stop offset="0" stopColor="#93b6fd" />
@@ -37,7 +37,7 @@ export function Logo({
       {showName && (
         <span
           className={clsx(
-            'text-[20px] font-extrabold tracking-tight',
+            'text-lg font-bold tracking-tight',
             tone === 'light' ? 'text-white' : 'text-slate-900',
           )}
         >

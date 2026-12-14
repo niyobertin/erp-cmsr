@@ -42,12 +42,12 @@ export function NoticesBell() {
             }
             onClick={toggle}
           >
-            <Bell className="h-6 w-6" />
+            <Bell className="h-4 w-4" />
           </IconButton>
           {count > 0 && (
             <span
               aria-hidden
-              className="pointer-events-none absolute right-1 top-1 min-w-[1.25rem] rounded-full bg-red-500 px-1 text-center text-[11px] font-bold leading-5 text-white ring-2 ring-white tabular-nums"
+              className="pointer-events-none absolute -right-0.5 -top-0.5 min-w-[16px] rounded-full bg-red-500 px-1 text-center text-2xs font-semibold leading-4 text-white ring-2 ring-white tabular-nums"
             >
               {countLabel(count)}
             </span>

@@ -145,7 +145,7 @@ export function RecordPaymentDialog({
               ) : (
                 <table className="w-full text-left text-sm">
                   <thead>
-                    <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                    <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                       <th className="rounded-l-lg px-3 py-2">{t.document}</th>
                       <th className="px-3 py-2">{t.due}</th>
                       <th className="px-3 py-2 text-right">{t.openBalance}</th>

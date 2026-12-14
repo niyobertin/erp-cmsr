@@ -50,7 +50,7 @@ export function OutboxBadge({ collapsed }: { collapsed: boolean }) {
   return (
     <span
       className={clsx(
-        'min-w-[1.5rem] rounded-full px-1.5 py-0.5 text-center text-[11px] font-semibold tabular-nums',
+        'min-w-[1.5rem] rounded-full px-1.5 py-0.5 text-center text-2xs font-semibold tabular-nums',
         tone,
       )}
     >

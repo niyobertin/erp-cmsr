@@ -221,7 +221,7 @@ function ProcessingForm({ onCancel, onPosted }: { onCancel: () => void; onPosted
             <div className="overflow-x-auto rounded-lg border border-slate-100">
               <table className="w-full text-left text-sm">
                 <thead>
-                  <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                  <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                     <th className="px-3 py-2">{t.component}</th>
                     <th className="px-3 py-2 text-right">{t.perUnit}</th>
                     <th className="px-3 py-2 text-right">{t.needed}</th>
@@ -251,12 +251,12 @@ function ProcessingForm({ onCancel, onPosted }: { onCancel: () => void; onPosted
           {components.length > 0 && unitCost && (
             <dl className="flex flex-wrap gap-6 text-sm">
               <div>
-                <dt className="text-xs uppercase tracking-wide text-slate-500">{t.unitCost}</dt>
+                <dt className="text-xs text-slate-500">{t.unitCost}</dt>
                 <dd className="font-mono font-semibold">{formatAmount(unitCost.toFixed(2))}</dd>
               </div>
               {runs && (
                 <div>
-                  <dt className="text-xs uppercase tracking-wide text-slate-500">
+                  <dt className="text-xs text-slate-500">
                     {t.producedValue}
                   </dt>
                   <dd className="font-mono font-semibold">
@@ -350,7 +350,7 @@ function RecentProcessing({ onOpen }: { onOpen: (movementId: string) => void }) 
         {recent.data && recent.data.data.length > 0 && (
           <table className="w-full text-left text-sm">
             <thead>
-              <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+              <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                 <th className="rounded-l-lg px-4 py-3">{en.inventory.movements.columns.sarNo}</th>
                 <th className="px-4 py-3">{en.inventory.movements.columns.date}</th>
                 <th className="px-4 py-3">{en.inventory.movements.columns.type}</th>

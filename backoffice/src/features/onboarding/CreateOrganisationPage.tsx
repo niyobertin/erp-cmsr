@@ -108,7 +108,7 @@ export function CreateOrganisationPage() {
               </Field>
               <Field label={f.currency} error={errors.currency?.message}>
                 <input
-                  className="field-input uppercase"
+                  className="field-input"
                   maxLength={3}
                   {...form.register('currency')}
                 />
