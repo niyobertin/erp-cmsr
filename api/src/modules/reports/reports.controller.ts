@@ -1,8 +1,12 @@
 import type { Request, Response } from 'express';
-import type { ListZReportsQuery, MarginQuery, PluQuery, StockValuationQuery } from '@cmsr/shared';
+import type { DetailedReportKind, DetailedReportQuery, ListZReportsQuery, MarginQuery, PluQuery, StockValuationQuery } from '@cmsr/shared';
 import { requireCompany, tenantContext } from '../../lib/tenant.js';
 import * as costing from './costing.service.js';
 import * as xz from './xz.service.js';
+import * as detailed from './detailed.service.js';
+import * as exporters from './tableExport.js';
+import * as auditService from '../../lib/auditService.js';
+import { prisma } from '../../lib/prisma.js';
 
 /** branchScope has set req.branchId: every report filters by it and by the caller's company. */
 const context = (req: Request): costing.ReportContext => ({
@@ -38,4 +42,28 @@ export async function getZReport(req: Request, res: Response) {
 
 export async function plu(req: Request, res: Response) {
   res.json(await costing.pluReport(req.query as unknown as PluQuery, context(req)));
+}
+
+/** GET /reports/detailed/:kind: JSON table, or a CSV / Excel / PDF download of the same table (CMSR-78). */
+export async function detailedReport(req: Request, res: Response) {
+  const kind = req.params.kind as DetailedReportKind;
+  const query = req.query as unknown as DetailedReportQuery;
+  const ctx = context(req);
+  const table = await detailed.detailedReport(kind, query, ctx);
+  if (query.format === 'json') {
+    res.json(table);
+    return;
+  }
+  const company = await prisma.company.findUniqueOrThrow({ where: { id: ctx.companyId }, select: { tradeName: true, tin: true } });
+  const base = `${kind}-${table.from ?? 'all'}${table.to ? `-${table.to}` : ''}`;
+  const file =
+    query.format === 'csv' ? { body: exporters.toCsvFile(table), type: 'text/csv; charset=utf-8', ext: 'csv' }
+    : query.format === 'xls' ? { body: exporters.toExcelFile(table), type: 'application/vnd.ms-excel', ext: 'xls' }
+    : { body: await exporters.toPdfFile(table, company), type: 'application/pdf', ext: 'pdf' };
+  await prisma.$transaction((tx) =>
+    auditService.record(tx, { userId: req.user!.id, action: 'EXPORT', entity: 'Report', entityId: kind, after: { format: query.format, rows: table.rows.length, from: table.from, to: table.to }, ip: req.ip }),
+  );
+  res.setHeader('Content-Type', file.type);
+  res.setHeader('Content-Disposition', `attachment; filename="${base}.${file.ext}"`);
+  res.send(file.body);
 }

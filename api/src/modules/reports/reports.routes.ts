@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { REPORT_READ_PERMISSIONS, XZ_READ_PERMISSIONS, XZ_WRITE_PERMISSIONS, listZReportsQuerySchema, marginQuerySchema, pluQuerySchema, stockValuationQuerySchema } from '@cmsr/shared';
+import { detailedReportQuerySchema, REPORT_READ_PERMISSIONS, DETAILED_REPORT_KINDS, DETAILED_REPORT_PERMISSIONS, XZ_READ_PERMISSIONS, XZ_WRITE_PERMISSIONS, listZReportsQuerySchema, marginQuerySchema, pluQuerySchema, stockValuationQuerySchema } from '@cmsr/shared';
 import { z } from 'zod';
 import { audit } from '../../middleware/audit.js';
 import { branchScope } from '../../middleware/branchScope.js';
@@ -37,3 +37,12 @@ reportsRouter.get('/z/:no', requirePermission(...XZ_READ_PERMISSIONS), branchSco
 
 /* ---------- PLU report (CMSR-77): the cashier role reads it too, as RRA test T21 asks for it at the till ---------- */
 reportsRouter.get('/plu', requirePermission(...XZ_READ_PERMISSIONS), branchScope, validate({ query: pluQuerySchema }), controller.plu);
+
+/* ---------- Detailed reports with export (CMSR-78): reports.all and audit.view ---------- */
+reportsRouter.get(
+  '/detailed/:kind',
+  requirePermission(...DETAILED_REPORT_PERMISSIONS),
+  branchScope,
+  validate({ params: z.object({ kind: z.enum(DETAILED_REPORT_KINDS) }), query: detailedReportQuerySchema }),
+  controller.detailedReport,
+);

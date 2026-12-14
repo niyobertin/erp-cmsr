@@ -1,0 +1,157 @@
+import clsx from 'clsx';
+import { Download, FileSpreadsheet } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ApiClientError, DETAILED_REPORT_KINDS, DETAILED_REPORT_PERMISSIONS, addDaysIso, toKigaliIsoDate, type DetailedReportKind } from '@cmsr/shared';
+import { Can } from '@cmsr/shared/react';
+import { Button } from '../../components/ui/Button.js';
+import { Card, EmptyState, ErrorState, LoadingState, PageHeader } from '../../components/ui/Card.js';
+import { useToast } from '../../components/ui/feedback.js';
+import { en } from '../../i18n/en.js';
+import { useDebouncedValue } from '../../lib/useDebouncedValue.js';
+import { useAuth } from '../auth/useAuth.js';
+import { downloadDetailedReport, useDetailedReport } from './api.js';
+
+const t = en.detailedReports;
+const NO_DATES: DetailedReportKind[] = ['items'];
+const SEARCHABLE: DetailedReportKind[] = ['sales', 'purchases', 'items', 'imports'];
+
+/** Reports › Detailed reports (CMSR-78, T26): one table for every kind, exportable to CSV, Excel and PDF. */
+export function DetailedReportsPage() {
+  const { activeBranchId } = useAuth();
+  const toast = useToast();
+  const today = toKigaliIsoDate();
+  const [kind, setKind] = useState<DetailedReportKind>('sales');
+  const [from, setFrom] = useState(addDaysIso(today, -29));
+  const [to, setTo] = useState(today);
+  const [text, setText] = useState('');
+  const [groupBy, setGroupBy] = useState('month');
+  const q = useDebouncedValue(text.trim(), 300);
+  useEffect(() => setText(''), [kind]);
+  const filter = { from, to, ...(SEARCHABLE.includes(kind) && q ? { q } : {}), ...(kind === 'vat' ? { groupBy } : {}) };
+  const valid = NO_DATES.includes(kind) || (from !== '' && to !== '' && from <= to);
+  const report = useDetailedReport(kind, filter, valid);
+  const data = report.data?.kind === kind ? report.data : undefined;
+
+  const download = async (format: 'csv' | 'xls' | 'pdf') => {
+    try {
+      await downloadDetailedReport(kind, filter, format);
+      toast.success(t.exported(t.export[format]));
+    } catch (caught) {
+      toast.error(caught instanceof ApiClientError || caught instanceof Error ? caught.message : en.common.error);
+    }
+  };
+
+  return (
+    <Can permission={DETAILED_REPORT_PERMISSIONS} fallback={<ErrorState message={en.common.forbidden} />}>
+      <div className="space-y-6">
+        <PageHeader
+          icon={<FileSpreadsheet className="h-8 w-8" />}
+          title={t.title}
+          description={t.intro}
+          actions={
+            <span className="flex gap-2">
+              {(['csv', 'xls', 'pdf'] as const).map((format) => (
+                <Button key={format} variant="secondary" icon={<Download className="h-4 w-4" />} disabled={!data || data.rows.length === 0} onClick={() => void download(format)}>
+                  {t.export[format]}
+                </Button>
+              ))}
+            </span>
+          }
+        />
+        {!activeBranchId ? (
+          <EmptyState message={t.noBranch} />
+        ) : (
+          <Card className="overflow-hidden">
+            <div className="flex flex-wrap items-center gap-1 border-b border-slate-100 p-3" role="tablist" aria-label={t.title}>
+              {DETAILED_REPORT_KINDS.map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="tab"
+                  aria-selected={kind === value}
+                  onClick={() => setKind(value)}
+                  className={clsx('rounded-lg px-3.5 py-1.5 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300', kind === value ? 'bg-brand-600 text-white' : 'text-slate-700 hover:bg-slate-100')}
+                >
+                  {t.kinds[value]}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-end gap-3 border-b border-slate-100 p-4">
+              {!NO_DATES.includes(kind) && (
+                <>
+                  <label className="block text-sm font-semibold text-slate-800">
+                    {t.from}
+                    <input type="date" className="field-input mt-1 w-44" value={from} max={to || today} onChange={(event) => setFrom(event.target.value)} />
+                  </label>
+                  <label className="block text-sm font-semibold text-slate-800">
+                    {t.to}
+                    <input type="date" className="field-input mt-1 w-44" value={to} min={from} max={today} onChange={(event) => setTo(event.target.value)} />
+                  </label>
+                </>
+              )}
+              {SEARCHABLE.includes(kind) && (
+                <label className="block text-sm font-semibold text-slate-800">
+                  {t.search}
+                  <input className="field-input mt-1 w-56" placeholder={t.searchPlaceholder} value={text} onChange={(event) => setText(event.target.value)} />
+                </label>
+              )}
+              {kind === 'vat' && (
+                <label className="block text-sm font-semibold text-slate-800">
+                  {t.period}
+                  <select className="field-input mt-1 w-36" value={groupBy} onChange={(event) => setGroupBy(event.target.value)}>
+                    <option value="month">{t.month}</option>
+                    <option value="day">{t.day}</option>
+                  </select>
+                </label>
+              )}
+            </div>
+            <div className="p-2">
+              {report.isLoading && <LoadingState />}
+              {report.isError && <ErrorState message={report.error.message} onRetry={() => void report.refetch()} />}
+              {data && data.rows.length === 0 && <EmptyState message={t.empty} />}
+              {data && data.truncated && <p className="px-3 py-2 text-xs text-amber-700">{t.truncated}</p>}
+              {data && data.rows.length > 0 && (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[800px] text-left text-sm">
+                    <caption className="sr-only">{data.title}</caption>
+                    <thead>
+                      <tr className="bg-slate-50 text-[12px] font-semibold text-slate-700">
+                        {data.columns.map((column) => (
+                          <th key={column.key} scope="col" className={clsx('px-3 py-3', column.align === 'right' && 'text-right')}>
+                            {column.label}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.rows.map((row, index) => (
+                        <tr key={index} className="border-b border-slate-100 last:border-0">
+                          {data.columns.map((column) => (
+                            <td key={column.key} className={clsx('px-3 py-2', column.align === 'right' && 'text-right font-mono')}>
+                              {row[column.key] ?? ''}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                    {data.totals && (
+                      <tfoot>
+                        <tr className="bg-slate-50 font-semibold text-slate-900">
+                          {data.columns.map((column, index) => (
+                            <td key={column.key} className={clsx('px-3 py-3', column.align === 'right' && 'text-right font-mono')}>
+                              {index === 0 ? t.total : (data.totals![column.key] ?? '')}
+                            </td>
+                          ))}
+                        </tr>
+                      </tfoot>
+                    )}
+                  </table>
+                </div>
+              )}
+            </div>
+          </Card>
+        )}
+      </div>
+    </Can>
+  );
+}

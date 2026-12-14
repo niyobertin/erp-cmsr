@@ -1,4 +1,4 @@
-import { pluGroupings, XZ_READ_PERMISSIONS, XZ_WRITE_PERMISSIONS, listZReportsQuerySchema } from '@cmsr/shared';
+import { DETAILED_REPORT_KINDS, DETAILED_REPORT_PERMISSIONS, REPORT_FORMATS, pluGroupings, XZ_READ_PERMISSIONS, XZ_WRITE_PERMISSIONS, listZReportsQuerySchema } from '@cmsr/shared';
 import { z } from 'zod';
 import { documentRoute, registry } from '../../lib/openapi/registry.js';
 import { REPORT_ACCESS } from './reports.routes.js';
@@ -213,6 +213,48 @@ documentRoute({
           }),
         ),
         totals: z.object({ qtySold: z.string(), qtyRefunded: z.string(), netQty: z.string(), amount: z.string() }),
+      }),
+    },
+  },
+});
+
+/* ---------- Detailed reports (CMSR-78) ---------- */
+documentRoute({
+  method: 'get',
+  path: '/api/v1/reports/detailed/:kind',
+  tag: 'Reports',
+  summary: 'Detailed sales, purchases, stock, items, imports or VAT report',
+  description:
+    'kind = sales | purchases | stock | items | imports | vat. One table shape (columns, rows, totals). Refunds and returns are negative, so totals are net. VAT = output VAT of signed normal sales less refunds, input VAT of approved purchases less returns, per day or month. format=csv|xls|pdf downloads the same table (and is audited as EXPORT). from/to are Kigali days (default: the last 30 days).',
+  access: DETAILED_REPORT_PERMISSIONS,
+  branchScoped: true,
+  params: z.object({ kind: z.enum(DETAILED_REPORT_KINDS) }),
+  query: z.object({
+    from: z.string().optional(),
+    to: z.string().optional(),
+    format: z.enum(REPORT_FORMATS).optional(),
+    salesType: z.enum(['NORMAL', 'COPY', 'TRAINING', 'PROFORMA']).optional(),
+    q: z.string().optional(),
+    paymentTypeCd: z.string().optional(),
+    itemId: z.string().uuid().optional(),
+    sarTyCd: z.string().optional(),
+    categoryId: z.string().uuid().optional(),
+    active: z.enum(['true', 'false']).optional(),
+    statusCd: z.string().optional(),
+    groupBy: z.enum(['day', 'month']).optional(),
+  }),
+  responses: {
+    200: {
+      description: 'Table (JSON) or the file',
+      schema: z.object({
+        kind: z.enum(DETAILED_REPORT_KINDS),
+        title: z.string(),
+        from: z.string().nullable(),
+        to: z.string().nullable(),
+        columns: z.array(z.object({ key: z.string(), label: z.string(), align: z.enum(['left', 'right']) })),
+        rows: z.array(z.record(z.union([z.string(), z.number(), z.null()]))),
+        totals: z.record(z.union([z.string(), z.number(), z.null()])).nullable(),
+        truncated: z.boolean(),
       }),
     },
   },

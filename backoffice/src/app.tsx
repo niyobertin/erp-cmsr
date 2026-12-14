@@ -24,6 +24,7 @@ import { TrainingDocumentsPage } from './features/sales/TrainingDocumentsPage.js
 import { MarginPage } from './features/reports/MarginPage.js';
 import { DailyReportsPage } from './features/reports/DailyReportsPage.js';
 import { PluReportPage } from './features/reports/PluReportPage.js';
+import { DetailedReportsPage } from './features/reports/DetailedReportsPage.js';
 import { StockValuationPage } from './features/reports/StockValuationPage.js';
 import { PurchasesPage } from './features/purchases/PurchasesPage.js';
 import { IncomingPurchasesPage } from './features/purchases/IncomingPurchasesPage.js';
@@ -103,6 +104,7 @@ export function App() {
         <Route path="reports/margin" element={<MarginPage />} />
         <Route path="reports/daily" element={<DailyReportsPage />} />
         <Route path="reports/plu" element={<PluReportPage />} />
+        <Route path="reports/detailed" element={<DetailedReportsPage />} />
         <Route path="sales/new" element={<WholesaleInvoicePage />} />
         <Route path="sales/orders" element={<SalesOrdersPage />} />
         <Route path="sales/invoices" element={<InvoicesPage />} />

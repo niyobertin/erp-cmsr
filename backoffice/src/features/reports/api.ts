@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { PluGrouping, PluReportDto, MarginGrouping, MarginReportDto, StockValuationDto, XReportDto, ZReportDto, ZReportListDto } from '@cmsr/shared';
+import type { DetailedReportKind, ReportFormat, ReportTableDto, PluGrouping, PluReportDto, MarginGrouping, MarginReportDto, StockValuationDto, XReportDto, ZReportDto, ZReportListDto } from '@cmsr/shared';
 import { api } from '../../lib/api.js';
+import { downloadFile } from '../../lib/download.js';
 import { useAuth } from '../auth/useAuth.js';
 import { toQueryString } from '../inventory/api.js';
 
@@ -64,3 +65,17 @@ export function usePluReport(filter: PluFilter, enabled: boolean) {
     enabled: enabled && branch !== '',
   });
 }
+
+/* ---------- Detailed reports (CMSR-78) ---------- */
+export type DetailedFilter = { from: string; to: string; q?: string; salesType?: string; groupBy?: string };
+export function useDetailedReport(kind: DetailedReportKind, filter: DetailedFilter, enabled: boolean) {
+  const branch = useAuth().activeBranchId ?? '';
+  return useQuery({
+    queryKey: ['reports', branch, 'detailed', kind, filter],
+    queryFn: () => api.get<ReportTableDto>(`/api/v1/reports/detailed/${kind}?${toQueryString(filter)}`),
+    placeholderData: keepPreviousData,
+    enabled: enabled && branch !== '',
+  });
+}
+export const downloadDetailedReport = (kind: DetailedReportKind, filter: DetailedFilter, format: Exclude<ReportFormat, 'json'>) =>
+  downloadFile(`/api/v1/reports/detailed/${kind}?${toQueryString({ ...filter, format })}`, `${kind}-${filter.from}-${filter.to}.${format}`);
