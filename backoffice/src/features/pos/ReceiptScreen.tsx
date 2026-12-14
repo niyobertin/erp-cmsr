@@ -157,7 +157,7 @@ export function ReceiptScreen({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
       <div
         role="dialog"
         aria-modal="true"
@@ -165,7 +165,7 @@ export function ReceiptScreen({
         className="grid max-h-[calc(100vh-24px)] w-full max-w-md gap-3 overflow-y-auto rounded-3xl bg-white px-6 py-5 text-center shadow-pop"
       >
         <span
-          className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 ring-4 ring-emerald-50"
+          className="mx-auto flex h-11 w-14 items-center justify-center rounded-full bg-emerald-100 ring-4 ring-emerald-50"
           aria-hidden
         >
           <span className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-600 text-white">
@@ -208,7 +208,7 @@ export function ReceiptScreen({
         </dl>
 
         {signature?.sdcId && (
-          <p className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-1.5 text-[11px] font-medium text-emerald-800">
+          <p className="flex items-center justify-center gap-1.5 rounded-control bg-emerald-50 px-3 py-1.5 text-[11px] font-medium text-emerald-800">
             <ShieldCheck className="h-4 w-4" aria-hidden /> Signed by the VSDC · SDC ID{' '}
             {signature.sdcId}
           </p>
@@ -227,7 +227,7 @@ export function ReceiptScreen({
           />
         </button>
         {showReceipt && (
-          <div className="flex max-h-[300px] justify-center overflow-y-auto rounded-xl bg-slate-100 p-3">
+          <div className="flex max-h-[300px] justify-center overflow-y-auto rounded-control bg-slate-100 p-3">
             <ReceiptPreview
               text={sale.receiptText}
               width={sale.receiptText.split('\n').some((line) => line.length > 40) ? 48 : 40}
@@ -239,7 +239,7 @@ export function ReceiptScreen({
             <p className="text-xs font-semibold text-slate-700">
               {t.copyPreview}: {copyReceipt.label} {copyReceipt.invcNo}
             </p>
-            <div className="flex max-h-[300px] justify-center overflow-y-auto rounded-xl bg-slate-100 p-3">
+            <div className="flex max-h-[300px] justify-center overflow-y-auto rounded-control bg-slate-100 p-3">
               <ReceiptPreview
                 text={copyReceipt.text}
                 width={copyReceipt.text.split('\n').some((line) => line.length > 40) ? 48 : 40}
@@ -277,7 +277,7 @@ export function ReceiptScreen({
         <div className="grid grid-cols-2 gap-3">
           <button
             type="button"
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border-2 border-brand-600 text-sm font-semibold text-brand-700 hover:bg-brand-50 disabled:opacity-60"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-control border-2 border-brand-600 text-sm font-semibold text-brand-700 hover:bg-brand-50 disabled:opacity-60"
             disabled={printing}
             onClick={() => void print()}
           >
@@ -285,7 +285,7 @@ export function ReceiptScreen({
           </button>
           <button
             type="button"
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border-2 border-brand-600 text-sm font-semibold text-brand-700 hover:bg-brand-50 disabled:opacity-60"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-control border-2 border-brand-600 text-sm font-semibold text-brand-700 hover:bg-brand-50 disabled:opacity-60"
             disabled={downloading}
             onClick={() => void downloadPdf()}
           >
@@ -299,7 +299,7 @@ export function ReceiptScreen({
         {!trainingMode && <Can permission={PERMISSIONS.SALES_COPY}>
           <button
             type="button"
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-orange-400 bg-orange-50 text-sm font-semibold text-orange-900 hover:bg-orange-100 disabled:opacity-60"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-control border border-orange-400 bg-orange-50 text-sm font-semibold text-orange-900 hover:bg-orange-100 disabled:opacity-60"
             disabled={copying}
             onClick={() => void printCopy()}
           >
@@ -329,7 +329,7 @@ export function ReceiptScreen({
         )}
         <button
           type="button"
-          className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-brand-600 to-brand-700 text-base font-bold text-white hover:from-brand-500 hover:to-brand-600"
+          className="inline-flex h-11 items-center justify-center gap-2 rounded-control bg-brand-600 text-base font-bold text-white hover:from-brand-500 hover:to-brand-600"
           onClick={onNewSale}
           autoFocus
         >

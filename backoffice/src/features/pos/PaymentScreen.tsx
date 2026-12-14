@@ -48,11 +48,11 @@ export function PaymentScreen({
     .slice(0, 5);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm" onMouseDown={onClose}>
-      <div className="grid max-h-[calc(100vh-32px)] w-full max-w-xl gap-4 overflow-y-auto rounded-2xl bg-white p-6 shadow-pop" role="dialog" aria-modal="true" aria-label="Payment" onMouseDown={(event) => event.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" onMouseDown={onClose}>
+      <div className="grid max-h-[calc(100vh-32px)] w-full max-w-lg gap-3 overflow-y-auto rounded-dialog bg-white p-5 shadow-dialog" role="dialog" aria-modal="true" aria-label="Payment" onMouseDown={(event) => event.stopPropagation()}>
         <div className="flex items-center justify-between">
-          <h2 className="text-2xl font-bold text-slate-900">Payment</h2>
-          <button type="button" className="h-11 rounded-xl border border-slate-300 px-4 font-semibold text-slate-600 hover:bg-slate-50" onClick={onClose} aria-label="Close payment (Esc)">
+          <h2 className="text-xl font-semibold text-ink">Payment</h2>
+          <button type="button" className="h-9 rounded-control border border-line-input px-3 text-sm font-medium text-slate-600 hover:bg-slate-50" onClick={onClose} aria-label="Close payment (Esc)">
             Esc
           </button>
         </div>
@@ -66,7 +66,7 @@ export function PaymentScreen({
         </div>
         {rows.map((row, index) => (
           <div key={index} className="grid grid-cols-[1fr_180px_auto] gap-2">
-            <select className="h-14 w-full rounded-xl border border-slate-300 px-3 text-lg" aria-label="Payment method" value={row.methodCd} onChange={(event) => setRow(index, { methodCd: event.target.value })}>
+            <select className="field-input !h-11 text-base" aria-label="Payment method" value={row.methodCd} onChange={(event) => setRow(index, { methodCd: event.target.value })}>
               {methods.map((method) => (
                 <option key={method.cd} value={method.cd}>
                   {method.name}
@@ -76,7 +76,7 @@ export function PaymentScreen({
             <input
               ref={index === 0 ? first : undefined}
               aria-label={row.methodCd === CASH ? 'Cash tendered' : 'Amount'}
-              className="h-14 w-full rounded-xl border border-slate-300 px-4 text-right font-mono text-xl"
+              className="field-input !h-11 text-right font-mono text-lg"
               inputMode="decimal"
               value={row.amount}
               onChange={(event) => /^\d{0,16}(\.\d{0,2})?$/.test(event.target.value) && setRow(index, { amount: event.target.value })}
@@ -84,7 +84,7 @@ export function PaymentScreen({
                 if (event.key === 'Enter' && canPay) onPay(rows);
               }}
             />
-            <button type="button" className="h-14 w-14 rounded-xl border border-red-200 text-red-600 disabled:opacity-40" disabled={rows.length === 1} onClick={() => setRows((current) => current.filter((_, i) => i !== index))} aria-label="Remove payment line">
+            <button type="button" className="h-11 w-11 rounded-control border border-red-200 text-red-600 disabled:opacity-40" disabled={rows.length === 1} onClick={() => setRows((current) => current.filter((_, i) => i !== index))} aria-label="Remove payment line">
               ✕
             </button>
           </div>
@@ -92,13 +92,13 @@ export function PaymentScreen({
         {rows[0]?.methodCd === CASH && (
           <div className="flex flex-wrap gap-2" aria-label="Quick cash amounts">
             {quick.map((value) => (
-              <button key={value.toString()} type="button" className="h-11 rounded-xl border border-slate-200 bg-slate-50 px-4 font-mono font-semibold text-slate-700 hover:border-brand-300" onClick={() => setRow(0, { amount: value.toFixed(2) })}>
+              <button key={value.toString()} type="button" className="h-9 rounded-control border border-line bg-surface-head px-3 font-mono text-sm font-medium text-slate-700 hover:border-line-hover" onClick={() => setRow(0, { amount: value.toFixed(2) })}>
                 {formatAmount(value)}
               </button>
             ))}
           </div>
         )}
-        <button type="button" className="h-11 rounded-xl border border-dashed border-slate-300 font-semibold text-slate-600 hover:border-brand-300 hover:text-brand-700" onClick={() => setRows((current) => [...current, { methodCd: '06', amount: due.isZero() ? '' : due.toFixed(2), reference: '' }])}>
+        <button type="button" className="h-9 rounded-control border border-dashed border-line-input text-sm font-medium text-slate-600 hover:border-line-hover hover:text-brand-700" onClick={() => setRows((current) => [...current, { methodCd: '06', amount: due.isZero() ? '' : due.toFixed(2), reference: '' }])}>
           + Add payment method
         </button>
         {change.greaterThan(0) && (
@@ -113,10 +113,10 @@ export function PaymentScreen({
             <span className="font-mono">{formatAmount(due)}</span>
           </div>
         )}
-        {tooMuch && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">Only cash can be more than the total.</div>}
+        {tooMuch && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-700">Only cash can be more than the total.</div>}
         <ApiErrorAlert error={error} />
-        {blockedReason && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{blockedReason}</div>}
-        <button type="button" className="h-16 rounded-xl bg-gradient-to-b from-brand-600 to-brand-700 text-xl font-bold text-white shadow-sm hover:from-brand-500 hover:to-brand-600 disabled:cursor-not-allowed disabled:from-slate-300 disabled:to-slate-300" disabled={!canPay} onClick={() => onPay(rows)}>
+        {blockedReason && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-700">{blockedReason}</div>}
+        <button type="button" className="h-12 rounded-control bg-brand-600 text-lg font-semibold text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:bg-slate-300" disabled={!canPay} onClick={() => onPay(rows)}>
           {paying ? 'Signing with the VSDC…' : `Pay ${totalText}`}
         </button>
       </div>

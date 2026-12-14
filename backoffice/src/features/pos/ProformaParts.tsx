@@ -50,10 +50,10 @@ export function ProformaDialog({
           </p>
         )}
         <div className="flex justify-end gap-2">
-          <button type="button" onClick={onClose} disabled={issuing} className="h-11 rounded-xl border border-slate-300 px-4 font-semibold text-slate-700 hover:bg-slate-50">
+          <button type="button" onClick={onClose} disabled={issuing} className="h-11 rounded-control border border-slate-300 px-4 font-semibold text-slate-700 hover:bg-slate-50">
             {t.cancel}
           </button>
-          <button type="submit" disabled={issuing || validUntil === ''} className="inline-flex h-11 items-center gap-2 rounded-xl bg-brand-600 px-5 font-bold text-white hover:bg-brand-500 disabled:bg-slate-300">
+          <button type="submit" disabled={issuing || validUntil === ''} className="inline-flex h-11 items-center gap-2 rounded-control bg-brand-600 px-5 font-bold text-white hover:bg-brand-500 disabled:bg-slate-300">
             <FilePlus2 className="h-5 w-5" aria-hidden /> {issuing ? t.issuing : t.issue}
           </button>
         </div>
@@ -78,7 +78,7 @@ export function ProformaIssued({ created, onNew }: { created: CreatedProformaDto
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3">
       <div role="dialog" aria-modal="true" aria-label={t.issuedTitle} className="grid max-h-[calc(100vh-24px)] w-full max-w-md gap-3 overflow-y-auto rounded-3xl bg-white px-6 py-5 text-center shadow-pop">
-        <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-sky-100 ring-4 ring-sky-50" aria-hidden>
+        <span className="mx-auto flex h-11 w-14 items-center justify-center rounded-full bg-sky-100 ring-4 ring-sky-50" aria-hidden>
           <span className="flex h-9 w-9 items-center justify-center rounded-full bg-sky-600 text-white">
             <Check className="h-5 w-5" strokeWidth={3} />
           </span>
@@ -111,10 +111,10 @@ export function ProformaIssued({ created, onNew }: { created: CreatedProformaDto
           </p>
         )}
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" onClick={() => void download()} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-300 font-semibold text-slate-700 hover:bg-slate-50">
+          <button type="button" onClick={() => void download()} className="inline-flex h-11 items-center justify-center gap-2 rounded-control border border-slate-300 font-semibold text-slate-700 hover:bg-slate-50">
             <Download className="h-4 w-4" aria-hidden /> {t.download}
           </button>
-          <button type="button" autoFocus onClick={onNew} className="h-11 rounded-xl bg-brand-600 font-bold text-white hover:bg-brand-500">
+          <button type="button" autoFocus onClick={onNew} className="h-11 rounded-control bg-brand-600 font-bold text-white hover:bg-brand-500">
             {t.newProforma}
           </button>
         </div>

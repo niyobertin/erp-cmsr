@@ -449,7 +449,7 @@ export function PosPage({ trainingMode = false, proformaMode = false }: { traini
           </div>
         )}
 
-        <main className="grid min-h-0 grid-cols-[minmax(0,3fr)_minmax(320px,1fr)]">
+        <main className="grid min-h-0 grid-cols-[minmax(0,3fr)_minmax(340px,2fr)]">
           {/* Products */}
           <section className="flex min-h-0 flex-col px-4 pb-4 pt-4 xl:px-5" aria-label="Products">
             <h2 className="text-xl font-semibold tracking-tight">Products</h2>
@@ -516,9 +516,9 @@ export function PosPage({ trainingMode = false, proformaMode = false }: { traini
                     aria-pressed={selected}
                     aria-label={`${item.name}${out ? ', out of stock' : ''}${selected ? `, ${qtyInCart} in the cart` : ''}`}
                     className={clsx(
-                      'relative flex flex-col overflow-hidden rounded-2xl border bg-white text-left transition enabled:active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-55',
+                      'relative flex flex-col overflow-hidden rounded-card border bg-white text-left transition enabled:active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-55',
                       // An item already in the cart stays highlighted.
-                      selected ? 'border-brand-500 ring-2 ring-brand-200' : 'border-slate-200 enabled:hover:border-brand-300 enabled:hover:shadow-md',
+                      selected ? 'border-brand-500 ring-2 ring-brand-200' : 'border-line enabled:hover:border-line-hover',
                     )}
                     data-testid="product-tile"
                   >
@@ -527,39 +527,39 @@ export function PosPage({ trainingMode = false, proformaMode = false }: { traini
                         {formatQty(qtyInCart!)}
                       </span>
                     )}
-                    <span className={clsx('flex h-24 items-center justify-center text-3xl font-bold', selected ? 'bg-brand-100 text-brand-700' : 'bg-gradient-to-br from-brand-50 to-slate-100 text-brand-700/70')} aria-hidden>
+                    <span className={clsx('flex h-20 items-center justify-center text-2xl font-semibold', selected ? 'bg-brand-100 text-brand-700' : 'bg-gradient-to-br from-brand-50 to-slate-100 text-brand-700/70')} aria-hidden>
                       {initials(item.name)}
                     </span>
-                    <span className="flex flex-1 flex-col gap-1 p-3">
+                    <span className="flex flex-1 flex-col gap-1 p-2.5">
                       <span className="line-clamp-2 font-medium leading-tight">{item.name}</span>
                       {out ? (
                         <span className="text-[11px] font-medium text-red-600">Out of stock</span>
                       ) : (
                         item.availableQty !== null && <span className="text-[11px] text-slate-500">{formatQty(item.availableQty)} in stock</span>
                       )}
-                      <span className="mt-auto font-mono text-lg font-bold text-navy-800">{rwf(priceOf(item, cart.priceGroup))}</span>
+                      <span className="mt-auto font-mono text-base font-semibold text-navy-800">{rwf(priceOf(item, cart.priceGroup))}</span>
                     </span>
                   </button>
                 );
               })}
             </div>
           </section>
-          {/* Current sale: a compact column (the products take ~75 % of the width) */}
+          {/* Current sale: 40 % of the width; the products take 60 % */}
           <section className="flex min-h-0 flex-col border-l border-slate-200 bg-white px-3 pb-3 pt-3" aria-label="Current sale">
             {/* CMSR-33: amber from 20 h without RRA contact, with the time left (the shell banner is hidden in full screen) */}
             {!blockedReason && fullScreen && <OfflineBanner health={vsdc.health} />}
             {blockedReason && (
-              <div role="alert" data-status={vsdc.health?.status ?? 'NO_DEVICE'} className="mb-2 flex items-start gap-2 rounded-xl bg-red-600 px-3 py-2 text-xs font-semibold text-white">
+              <div role="alert" data-status={vsdc.health?.status ?? 'NO_DEVICE'} className="mb-2 flex items-start gap-2 rounded-lg bg-red-600 px-3 py-2 text-xs font-medium text-white">
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> {blockedReason}
               </div>
             )}
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-xl font-bold tracking-tight">Current sale</h2>
+              <h2 className="text-lg font-semibold tracking-tight">Current sale</h2>
               {!trainingMode && <div className="flex gap-1.5">
-                <button type="button" onClick={() => void hold()} disabled={cart.lines.length === 0} title="Hold this sale" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-brand-300 px-2.5 text-sm font-semibold text-brand-700 hover:bg-brand-50 disabled:opacity-40">
+                <button type="button" onClick={() => void hold()} disabled={cart.lines.length === 0} title="Hold this sale" className="inline-flex h-8 items-center gap-1.5 rounded-control border border-line-input px-2.5 text-xs font-medium text-brand-700 hover:bg-brand-50 disabled:opacity-40">
                   <Pause className="h-4 w-4" aria-hidden /> Hold
                 </button>
-                <button type="button" onClick={() => void openHeld()} title="Recall a held sale" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-brand-300 px-2.5 text-sm font-semibold text-brand-700 hover:bg-brand-50">
+                <button type="button" onClick={() => void openHeld()} title="Recall a held sale" className="inline-flex h-8 items-center gap-1.5 rounded-control border border-line-input px-2.5 text-xs font-medium text-brand-700 hover:bg-brand-50">
                   <RotateCcw className="h-4 w-4" aria-hidden /> Recall
                 </button>
               </div>}
@@ -574,12 +574,12 @@ export function PosPage({ trainingMode = false, proformaMode = false }: { traini
                   if (picked?.tin) setShowClient(true);
                 }}
               />
-              <label className="relative flex h-11 items-center gap-3 rounded-xl border border-slate-300 bg-white px-4 hover:border-brand-300">
+              <label className="relative flex h-10 items-center gap-2 rounded-control border border-line-input bg-white px-3 transition-colors hover:border-line-hover focus-within:border-brand-600 focus-within:shadow-[var(--focus-ring)]">
                 <Tag className="h-4 w-4 shrink-0 text-slate-500" aria-hidden />
                 <span className="sr-only">Price group</span>
                 <select
                   aria-label="Price group"
-                  className="h-full min-w-0 flex-1 appearance-none bg-transparent text-sm font-medium outline-none"
+                  className="h-full min-w-0 flex-1 appearance-none bg-transparent pr-5 text-sm outline-none"
                   value={cart.priceGroup ?? ''}
                   onChange={(event) => cart.setPriceGroup(event.target.value ? (Number(event.target.value) as PriceGroup) : null)}
                 >
@@ -590,12 +590,12 @@ export function PosPage({ trainingMode = false, proformaMode = false }: { traini
                     </option>
                   ))}
                 </select>
-                <ChevronDown className="pointer-events-none h-4 w-4 text-slate-500" aria-hidden />
+                <ChevronDown className="pointer-events-none absolute right-3 h-3.5 w-3.5 text-slate-400" aria-hidden />
               </label>
             </div>
 
-            <div className="mt-2 rounded-xl bg-slate-50">
-              <button type="button" onClick={() => setShowClient((open) => !open)} aria-expanded={showClient} className="flex h-10 w-full items-center gap-2 px-3 text-left text-sm font-medium text-slate-700">
+            <div className="mt-2 rounded-control bg-slate-50">
+              <button type="button" onClick={() => setShowClient((open) => !open)} aria-expanded={showClient} className="flex h-9 w-full items-center gap-2 px-3 text-left text-sm font-medium text-slate-700">
                 <ChevronDown className={clsx('h-4 w-4 transition', !showClient && '-rotate-90')} aria-hidden /> Client details
                 {(cart.client.custTin || customer?.tin) && <span className="ml-auto text-[11px] font-semibold text-brand-700">Purchase code needed</span>}
               </button>
@@ -607,7 +607,7 @@ export function PosPage({ trainingMode = false, proformaMode = false }: { traini
             </div>
 
             {/* Lines: two rows each (name · total · remove / qty · price · discount · tax) */}
-            <ul className="mt-2 min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200" aria-label="Cart lines">
+            <ul className="mt-2 min-h-0 flex-1 divide-y divide-line-subtle overflow-y-auto rounded-card border border-line" aria-label="Cart lines">
               {priced?.lines.map((line) => {
                 const shortage = short.get(line.item.id);
                 return (
@@ -631,8 +631,8 @@ export function PosPage({ trainingMode = false, proformaMode = false }: { traini
                       </button>
                     </div>
                     <div className="mt-1.5 flex items-center gap-2">
-                      <span className="flex items-center rounded-lg border border-slate-300">
-                        <button type="button" aria-label={`One less ${line.item.name}`} onClick={() => cart.step(line.item.id, -1)} className="flex h-9 w-8 items-center justify-center text-slate-600 hover:bg-slate-50">
+                      <span className="flex items-center rounded-control border border-line-input">
+                        <button type="button" aria-label={`One less ${line.item.name}`} onClick={() => cart.step(line.item.id, -1)} className="flex h-8 w-8 items-center justify-center text-slate-600 hover:bg-slate-50">
                           <Minus className="h-4 w-4" />
                         </button>
                         <input
@@ -641,9 +641,9 @@ export function PosPage({ trainingMode = false, proformaMode = false }: { traini
                           value={line.qty}
                           onChange={(event) => setQty(line.item, event.target.value)}
                           onBlur={() => !(Number(line.qty) > 0) && cart.remove(line.item.id)}
-                          className={clsx('h-9 w-14 border-x border-slate-300 text-center font-mono text-sm', !line.valid && 'text-red-600')}
+                          className={clsx('h-8 w-14 border-x border-line-input text-center font-mono text-sm', !line.valid && 'text-red-600')}
                         />
-                        <button type="button" aria-label={`One more ${line.item.name}`} onClick={() => addItem(line.item)} className="flex h-9 w-8 items-center justify-center text-slate-600 hover:bg-slate-50">
+                        <button type="button" aria-label={`One more ${line.item.name}`} onClick={() => addItem(line.item)} className="flex h-8 w-8 items-center justify-center text-slate-600 hover:bg-slate-50">
                           <Plus className="h-4 w-4" />
                         </button>
                       </span>
@@ -662,7 +662,7 @@ export function PosPage({ trainingMode = false, proformaMode = false }: { traini
                             if (value !== '' && Number(value) > maxDiscount) return show(`Discounts above ${maxDiscount} % need a manager`, true);
                             cart.setDiscount(line.item.id, value);
                           }}
-                          className="h-8 w-11 rounded-md border border-slate-300 text-center font-mono text-xs disabled:border-transparent disabled:bg-transparent"
+                          className="h-8 w-11 rounded-control border border-line-input text-center font-mono text-xs disabled:border-transparent disabled:bg-transparent"
                         />
                         %
                       </label>
@@ -674,7 +674,7 @@ export function PosPage({ trainingMode = false, proformaMode = false }: { traini
             </ul>
 
             {/* Total due + Pay */}
-            <div className="mt-2 rounded-2xl bg-brand-50/70 px-4 py-3">
+            <div className="mt-2 rounded-card bg-brand-50/60 px-4 py-3">
               <div className="flex items-baseline justify-between gap-2 text-sm text-slate-600">
                 <span className="font-semibold text-slate-700">{proformaMode ? proformaText.quoteTotal : 'Total due'}</span>
                 {priced && !priced.totals.totTaxAmt.isZero() && <span className="text-xs">incl. VAT {formatAmount(priced.totals.totTaxAmt)}</span>}
@@ -687,9 +687,9 @@ export function PosPage({ trainingMode = false, proformaMode = false }: { traini
                 onClick={openPayment}
                 disabled={!canPay}
                 title={blockedReason ?? undefined}
-                className="mt-2 inline-flex h-14 w-full items-center justify-center gap-3 rounded-xl bg-gradient-to-b from-brand-600 to-brand-700 text-xl font-bold text-white shadow-sm hover:from-brand-500 hover:to-brand-600 disabled:cursor-not-allowed disabled:from-slate-300 disabled:to-slate-300"
+                className="mt-2 inline-flex h-12 w-full items-center justify-center gap-2 rounded-control bg-brand-600 text-lg font-semibold text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:bg-slate-300"
               >
-                <CreditCard className="h-6 w-6" aria-hidden /> {proformaMode ? `${proformaText.issue} · F8` : 'Pay · F8'}
+                <CreditCard className="h-5 w-5" aria-hidden /> {proformaMode ? `${proformaText.issue} · F8` : 'Pay · F8'}
               </button>
             </div>
           </section>
