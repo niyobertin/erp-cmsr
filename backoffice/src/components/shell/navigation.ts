@@ -135,8 +135,9 @@ export const NAVIGATION: NavItem[] = [
     label: en.nav.reports,
     icon: BarChart3,
     children: [
-      // PLU and detailed reports arrive in steps 56–57.
+      // Detailed reports arrive in step 57.
       { label: en.nav.dailyReports, icon: FileText, to: '/reports/daily', permission: XZ_READ_PERMISSIONS },
+      { label: en.nav.plu, icon: BarChart3, to: '/reports/plu', permission: XZ_READ_PERMISSIONS },
       { label: en.nav.stockValuation, icon: Scale, to: '/reports/stock-valuation', permission: REPORT_READ_PERMISSIONS },
       { label: en.nav.margin, icon: TrendingUp, to: '/reports/margin', permission: REPORT_READ_PERMISSIONS },
       { label: en.nav.journal, icon: BookLock, to: '/reports/journal', permission: JOURNAL_PERMISSIONS },

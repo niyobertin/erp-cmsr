@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import type { ListZReportsQuery, MarginQuery, StockValuationQuery } from '@cmsr/shared';
+import type { ListZReportsQuery, MarginQuery, PluQuery, StockValuationQuery } from '@cmsr/shared';
 import { requireCompany, tenantContext } from '../../lib/tenant.js';
 import * as costing from './costing.service.js';
 import * as xz from './xz.service.js';
@@ -34,4 +34,8 @@ export async function listZReports(req: Request, res: Response) {
 }
 export async function getZReport(req: Request, res: Response) {
   res.json(await xz.getZReport(Number(req.params.no), xzContext(req)));
+}
+
+export async function plu(req: Request, res: Response) {
+  res.json(await costing.pluReport(req.query as unknown as PluQuery, context(req)));
 }

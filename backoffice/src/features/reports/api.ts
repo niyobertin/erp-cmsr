@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { MarginGrouping, MarginReportDto, StockValuationDto, XReportDto, ZReportDto, ZReportListDto } from '@cmsr/shared';
+import type { PluGrouping, PluReportDto, MarginGrouping, MarginReportDto, StockValuationDto, XReportDto, ZReportDto, ZReportListDto } from '@cmsr/shared';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../auth/useAuth.js';
 import { toQueryString } from '../inventory/api.js';
@@ -53,3 +53,14 @@ export const useCreateZReport = () => {
   return useMutation({ mutationFn: () => api.post<ZReportDto>('/api/v1/reports/z', {}), onSuccess: () => queryClient.invalidateQueries({ queryKey: ['reports'] }) });
 };
 export const usePrintXReport = () => useMutation({ mutationFn: () => api.post<XReportDto>('/api/v1/reports/x/print', {}) });
+
+export type PluFilter = { from: string; to: string; groupBy: PluGrouping };
+export function usePluReport(filter: PluFilter, enabled: boolean) {
+  const branch = useAuth().activeBranchId ?? '';
+  return useQuery({
+    queryKey: ['reports', branch, 'plu', filter],
+    queryFn: () => api.get<PluReportDto>(`/api/v1/reports/plu?${toQueryString(filter)}`),
+    placeholderData: keepPreviousData,
+    enabled: enabled && branch !== '',
+  });
+}

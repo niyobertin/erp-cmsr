@@ -1,4 +1,4 @@
-import { XZ_READ_PERMISSIONS, XZ_WRITE_PERMISSIONS, listZReportsQuerySchema } from '@cmsr/shared';
+import { pluGroupings, XZ_READ_PERMISSIONS, XZ_WRITE_PERMISSIONS, listZReportsQuerySchema } from '@cmsr/shared';
 import { z } from 'zod';
 import { documentRoute, registry } from '../../lib/openapi/registry.js';
 import { REPORT_ACCESS } from './reports.routes.js';
@@ -171,4 +171,49 @@ documentRoute({
   branchScoped: true,
   params: z.object({ no: z.coerce.number().int().min(1).openapi({ description: 'Report number (rptNo)' }) }),
   responses: { 200: { description: 'Z report', schema: zSchema }, 404: { description: 'Z_REPORT_NOT_FOUND' } },
+});
+
+/* ---------- PLU report (CMSR-77) ---------- */
+documentRoute({
+  method: 'get',
+  path: '/api/v1/reports/plu',
+  tag: 'Reports',
+  summary: 'PLU report: quantity and amount sold per item or category',
+  description:
+    'Signed normal sales net of normal refunds for the Kigali days from..to (inclusive): item code, name, current unit price, tax rate, quantity sold / refunded / net, VAT-inclusive amount and the stock left in the branch now. Training, proforma and copy receipts are excluded.',
+  access: XZ_READ_PERMISSIONS,
+  branchScoped: true,
+  query: z.object({
+    from: z.string().openapi({ example: '2026-12-01' }),
+    to: z.string().openapi({ example: '2026-12-31' }),
+    groupBy: z.enum(pluGroupings).optional(),
+    categoryId: z.string().uuid().optional(),
+  }),
+  responses: {
+    200: {
+      description: 'PLU report',
+      schema: z.object({
+        from: z.string(),
+        to: z.string(),
+        groupBy: z.enum(pluGroupings),
+        rows: z.array(
+          z.object({
+            key: z.string().nullable(),
+            itemCd: z.string().nullable(),
+            name: z.string(),
+            categoryName: z.string().nullable(),
+            unitPrice: z.string().nullable(),
+            taxTyCd: z.string().nullable(),
+            taxRate: z.string().nullable(),
+            qtySold: z.string(),
+            qtyRefunded: z.string(),
+            netQty: z.string(),
+            amount: z.string(),
+            remainingStock: z.string().nullable(),
+          }),
+        ),
+        totals: z.object({ qtySold: z.string(), qtyRefunded: z.string(), netQty: z.string(), amount: z.string() }),
+      }),
+    },
+  },
 });

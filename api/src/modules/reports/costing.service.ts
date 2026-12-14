@@ -11,6 +11,9 @@ import {
   kigaliDayStart,
   toKigaliIsoDate,
   type MarginQuery,
+  type PluQuery,
+  type PluReportDto,
+  type PluRowDto,
   type MarginReportDto,
   type MarginRowDto,
   type StockValuationDto,
@@ -174,5 +177,113 @@ export async function margin(query: MarginQuery, ctx: ReportContext): Promise<Ma
     groupBy: query.groupBy,
     rows,
     totals: { netSales: netSales.toFixed(2), cogs: cogs.toFixed(2), margin: totalMargin.toFixed(2), marginPct: pct(totalMargin, netSales) },
+  };
+}
+
+/* ---------- PLU report (CMSR-77, RRA #24, CIS 21, Test T21) ---------- */
+type PluLine = {
+  itemId: string;
+  itemCd: string;
+  name: string;
+  categoryId: string | null;
+  categoryName: string | null;
+  defaultPrice: Prisma.Decimal;
+  taxTyCd: string;
+  taxRate: Prisma.Decimal | null;
+  isService: boolean;
+  receiptType: 'SALE' | 'REFUND';
+  qty: Prisma.Decimal;
+  amount: Prisma.Decimal;
+};
+
+/**
+ * Per item (or category): quantity and VAT-inclusive amount of the signed normal sales net of normal refunds in the
+ * Kigali days from..to, the item's current price and tax rate, and the stock left in the branch's warehouses now.
+ */
+export async function pluReport(query: PluQuery, ctx: ReportContext): Promise<PluReportDto> {
+  const filters: Prisma.Sql[] = [
+    Prisma.sql`s."companyId" = ${ctx.companyId}::uuid`,
+    Prisma.sql`s."branchId" = ${ctx.branchId}::uuid`,
+    Prisma.sql`s."salesType" = 'NORMAL'`,
+    Prisma.sql`s."status" IN ('APPROVED', 'REFUNDED')`,
+    Prisma.sql`s."salesDate" BETWEEN ${query.from}::date AND ${query.to}::date`,
+  ];
+  if (query.categoryId) filters.push(Prisma.sql`i."categoryId" = ${query.categoryId}::uuid`);
+  const lines = await prisma.$queryRaw<PluLine[]>`
+    SELECT i."id"::text AS "itemId", i."itemCd", i."name", c."id"::text AS "categoryId", c."name" AS "categoryName",
+           i."defaultPrice", i."taxTyCd", tr."rate" AS "taxRate", (i."itemTyCd" = 'SERVICE') AS "isService",
+           s."receiptType"::text AS "receiptType", SUM(l."qty") AS "qty", SUM(l."totalAmt") AS "amount"
+    FROM "SalesInvoiceLine" l
+    JOIN "SalesInvoice" s ON s."id" = l."invoiceId"
+    JOIN "Item" i ON i."id" = l."itemId"
+    LEFT JOIN "Category" c ON c."id" = i."categoryId"
+    LEFT JOIN "TaxRate" tr ON tr."code" = i."taxTyCd"
+    WHERE ${Prisma.join(filters, ' AND ')}
+    GROUP BY i."id", c."id", c."name", tr."rate", s."receiptType"`;
+  const stockRows = await prisma.stockBalance.groupBy({
+    by: ['itemId'],
+    where: { itemId: { in: [...new Set(lines.map((line) => line.itemId))] }, warehouse: { branchId: ctx.branchId } },
+    _sum: { qty: true },
+  });
+  const stock = new Map(stockRows.map((row) => [row.itemId, new Prisma.Decimal(row._sum.qty?.toString() ?? 0)]));
+
+  const zero = () => new Prisma.Decimal(0);
+  type Acc = { key: string | null; itemCd: string | null; name: string; categoryName: string | null; price: Prisma.Decimal | null; taxTyCd: string | null; taxRate: Prisma.Decimal | null; sold: Prisma.Decimal; refunded: Prisma.Decimal; amount: Prisma.Decimal; stock: Prisma.Decimal | null; items: Set<string> };
+  const grouped = new Map<string, Acc>();
+  for (const line of lines) {
+    const byCategory = query.groupBy === 'category';
+    const id = byCategory ? (line.categoryId ?? '__none__') : line.itemId;
+    const row: Acc = grouped.get(id) ?? {
+      key: byCategory ? line.categoryId : line.itemId,
+      itemCd: byCategory ? null : line.itemCd,
+      name: byCategory ? (line.categoryName ?? 'Uncategorised') : line.name,
+      categoryName: line.categoryName,
+      price: byCategory ? null : new Prisma.Decimal(line.defaultPrice),
+      taxTyCd: byCategory ? null : line.taxTyCd,
+      taxRate: byCategory || line.taxRate === null ? null : new Prisma.Decimal(line.taxRate),
+      sold: zero(),
+      refunded: zero(),
+      amount: zero(),
+      stock: null,
+      items: new Set<string>(),
+    };
+    if (line.receiptType === 'REFUND') row.refunded = row.refunded.plus(line.qty);
+    else row.sold = row.sold.plus(line.qty);
+    row.amount = row.amount.plus(new Prisma.Decimal(line.amount).times(line.receiptType === 'REFUND' ? -1 : 1));
+    // Stock counts once per item (its sale and refund rows share it) and not at all for services.
+    if (!line.isService && !row.items.has(line.itemId)) {
+      row.items.add(line.itemId);
+      row.stock = (row.stock ?? zero()).plus(stock.get(line.itemId) ?? zero());
+    }
+    grouped.set(id, row);
+  }
+  const totals = { sold: zero(), refunded: zero(), amount: zero() };
+  const rows: PluRowDto[] = [...grouped.values()]
+    .map((row) => {
+      totals.sold = totals.sold.plus(row.sold);
+      totals.refunded = totals.refunded.plus(row.refunded);
+      totals.amount = totals.amount.plus(row.amount);
+      return {
+        key: row.key,
+        itemCd: row.itemCd,
+        name: row.name,
+        categoryName: row.categoryName,
+        unitPrice: row.price?.toFixed(2) ?? null,
+        taxTyCd: row.taxTyCd,
+        taxRate: row.taxRate?.toFixed(2) ?? null,
+        qtySold: row.sold.toFixed(3),
+        qtyRefunded: row.refunded.toFixed(3),
+        netQty: row.sold.minus(row.refunded).toFixed(3),
+        amount: row.amount.toFixed(2),
+        remainingStock: row.stock?.toFixed(3) ?? null,
+      };
+    })
+    .sort((a, b) => Number(b.amount) - Number(a.amount) || a.name.localeCompare(b.name));
+  return {
+    from: query.from,
+    to: query.to,
+    groupBy: query.groupBy,
+    rows,
+    totals: { qtySold: totals.sold.toFixed(3), qtyRefunded: totals.refunded.toFixed(3), netQty: totals.sold.minus(totals.refunded).toFixed(3), amount: totals.amount.toFixed(2) },
   };
 }

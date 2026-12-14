@@ -68,3 +68,46 @@ export type MarginReportDto = {
   rows: MarginRowDto[];
   totals: { netSales: string; cogs: string; margin: string; marginPct: string | null };
 };
+
+/* ---------- PLU report (CMSR-77, RRA #24, CIS 21, Test T21) ---------- */
+export const pluGroupings = ['item', 'category'] as const;
+export type PluGrouping = (typeof pluGroupings)[number];
+
+/** GET /reports/plu: from/to are Kigali calendar days (inclusive); categoryId narrows to one category. */
+export const pluQuerySchema = z
+  .object({
+    from: isoDate,
+    to: isoDate,
+    groupBy: z.preprocess(blankToUndefined, z.enum(pluGroupings).default('item')),
+    categoryId: z.preprocess(blankToUndefined, z.string().uuid().optional()),
+  })
+  .refine((q) => q.from <= q.to, { message: 'from must be on or before to', path: ['from'] });
+export type PluQuery = z.output<typeof pluQuerySchema>;
+
+export type PluRowDto = {
+  /** itemId or categoryId; null for items without a category. */
+  key: string | null;
+  itemCd: string | null;
+  name: string;
+  categoryName: string | null;
+  /** Current VAT-inclusive selling price; null when grouped by category. */
+  unitPrice: string | null;
+  /** Tax type A–D and its rate in percent; null when grouped by category. */
+  taxTyCd: string | null;
+  taxRate: string | null;
+  qtySold: string;
+  qtyRefunded: string;
+  /** qtySold − qtyRefunded */
+  netQty: string;
+  /** VAT-inclusive amount of the sales net of normal refunds. */
+  amount: string;
+  /** Live stock in the branch's warehouses; null for services. */
+  remainingStock: string | null;
+};
+export type PluReportDto = {
+  from: string;
+  to: string;
+  groupBy: PluGrouping;
+  rows: PluRowDto[];
+  totals: { qtySold: string; qtyRefunded: string; netQty: string; amount: string };
+};
