@@ -1,11 +1,12 @@
 import type { Request, Response } from 'express';
-import type { ListImportsQuery, SyncImportsInput } from '@cmsr/shared';
+import type { ApproveImportInput, CancelImportInput, ListImportsQuery, MapImportInput, SyncImportsInput } from '@cmsr/shared';
 import { AppError } from '../../lib/errors.js';
 import { prisma } from '../../lib/prisma.js';
 import { requireCompany, tenantContext } from '../../lib/tenant.js';
 import { VsdcUnavailableError } from '../../lib/vsdc/client.js';
 import { clientFor } from '../rra/rra.service.js';
 import { findSyncDevice } from '../rra/rra.sync.js';
+import * as decisions from './imports.decisions.js';
 import * as service from './imports.service.js';
 
 const ctxOf = (req: Request) => ({ userId: req.user!.id, companyId: requireCompany(tenantContext(req)), branchId: req.branchId!, ip: req.ip });
@@ -31,4 +32,16 @@ export async function sync(req: Request, res: Response) {
     if (error instanceof VsdcUnavailableError) throw new AppError(503, 'VSDC_UNAVAILABLE', 'The VSDC did not answer. Try again in a moment.');
     throw error;
   }
+}
+
+export async function map(req: Request, res: Response) {
+  res.json(await decisions.mapImport(req.params.id as string, req.body as MapImportInput, ctxOf(req)));
+}
+
+export async function approve(req: Request, res: Response) {
+  res.json(await decisions.approveImport(req.params.id as string, req.body as ApproveImportInput, ctxOf(req)));
+}
+
+export async function cancel(req: Request, res: Response) {
+  res.json(await decisions.cancelImport(req.params.id as string, req.body as CancelImportInput, ctxOf(req)));
 }

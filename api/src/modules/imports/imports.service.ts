@@ -168,6 +168,11 @@ export function toDto(row: Row): ImportItemDto {
     statusLabel: IMPORT_STATUS_LABELS[status] ?? row.statusCd,
     mappedItemId: row.mappedItemId,
     landedCost: s2(row.landedCost),
+    warehouseId: row.warehouseId,
+    unitConversion: row.unitConversion === null ? null : row.unitConversion.toString(),
+    remark: row.remark,
+    syncStatus: row.syncStatus,
+    syncError: row.syncError,
   };
 }
 

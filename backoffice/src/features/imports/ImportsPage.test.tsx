@@ -4,6 +4,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiClientError } from '@cmsr/shared';
 import { PermissionProvider } from '@cmsr/shared/react';
+import { MemoryRouter } from 'react-router-dom';
+import { ConfirmProvider } from '../../components/ui/ConfirmDialog.js';
 import { ToastProvider } from '../../components/ui/Toast.js';
 
 const apiGet = vi.hoisted(() => vi.fn());
@@ -27,11 +29,15 @@ function renderPage(permissions: string[]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <PermissionProvider permissions={permissions}>
-        <ToastProvider>
-          <ImportsPage />
-        </ToastProvider>
-      </PermissionProvider>
+      <MemoryRouter>
+        <PermissionProvider permissions={permissions}>
+          <ToastProvider>
+            <ConfirmProvider>
+              <ImportsPage />
+            </ConfirmProvider>
+          </ToastProvider>
+        </PermissionProvider>
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -81,6 +87,49 @@ describe('Purchases > Imports (CMSR-66)', () => {
     fireEvent.change(screen.getByLabelText('Request date (optional)'), { target: { value: '2020-01-01' } });
     fireEvent.click(screen.getByRole('button', { name: 'Sync now' }));
     expect(await screen.findByText('Request date must be later than 20261214120000')).toBeTruthy();
+  });
+
+  it('offers Map, Approve and Cancel on an open declaration; Approve needs a mapping first', async () => {
+    renderPage(['imports.manage']);
+    await screen.findByText('C3460-2019-TZDL');
+    expect(screen.getByRole('button', { name: 'Map' })).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
+  });
+
+  it('approves a mapped declaration after a confirmation that names the stock and the cost', async () => {
+    apiGet.mockResolvedValue({ data: [{ ...row, mappedItemId: 'item-1', landedCost: '3250000.00' }], page: 1, pageSize: 25, total: 1 });
+    apiPost.mockResolvedValue({ ...row, statusCd: '3', statusLabel: 'Approved' });
+    renderPage(['imports.manage']);
+    await screen.findByText('C3460-2019-TZDL');
+    expect(screen.getByText('Mapped · Landed 3,250,000.00')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    expect(await screen.findByText(/go into stock at a landed cost of 3,250,000.00 RWF/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Approve and receive' }));
+    await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/v1/imports/i1/approve', {}));
+  });
+
+  it('cancels with a reason, and refuses an empty one', async () => {
+    apiPost.mockResolvedValue({ ...row, statusCd: '4', statusLabel: 'Cancelled' });
+    renderPage(['imports.manage']);
+    await screen.findByText('C3460-2019-TZDL');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel declaration' }));
+    expect(apiPost).not.toHaveBeenCalled();
+    expect(await screen.findByText('Enter the reason (at least 3 characters)')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/^Reason/), { target: { value: 'Wrong consignment' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel declaration' }));
+    await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/v1/imports/i1/cancel', { remark: 'Wrong consignment' }));
+  });
+
+  it('shows the pending / failed report to RRA on a decided declaration', async () => {
+    apiGet.mockResolvedValue({
+      data: [{ ...row, statusCd: '3', statusLabel: 'Approved', mappedItemId: 'item-1', landedCost: '1.00', syncStatus: 'FAILED', syncError: '[994] duplicate' }],
+      page: 1, pageSize: 25, total: 1,
+    });
+    renderPage(['imports.manage']);
+    expect(await screen.findByText('RRA did not accept the decision: [994] duplicate')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
   });
 
   it('is read-only for a user who may not sync', async () => {

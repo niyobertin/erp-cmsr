@@ -14,3 +14,14 @@ Status labels (code class 26): 1 Unsent, 2 Waiting, 3 Approved, 4 Cancelled.
 
 ## Back office
 Purchases › **Imports**: table (declaration date and no., HS code, item, quantity, supplier, agent, foreign amount, RWF value, status), filters, and **Sync now** with an optional request date that shows the refusal message for an older date.
+
+# Map, approve or cancel (CMSR-67, step 52, RRA #68 #74)
+
+- `POST /api/v1/imports/:id/map` `{ itemId, landedCost, warehouseId?, conversionFactor? }`: only while the status is 1 or 2. `landedCost` is the **total RWF of the line** (> 0). If the declared unit (e.g. KG) differs from the item's unit (e.g. BG) a `conversionFactor` (our quantity per declared unit) is required (`UNIT_CONVERSION_REQUIRED`). Services cannot be mapped.
+- `POST /api/v1/imports/:id/approve` `{ remark? }`: needs a mapping (`IMPORT_NOT_MAPPED`). One transaction: status `3`; the outbox gets `/imports/updateImportItems` (status 3 with `itemCd`/`itemClsCd`, the modifier) **first**, then the stock movement `01` (Incoming - Import) at unit cost = landed cost ÷ (declared quantity × factor), then `saveStockItems` (depending on the update row) and `saveStockMaster`. The weighted average cost moves.
+- `POST /api/v1/imports/:id/cancel` `{ remark }` (reason required): status `4`, the update message with 4, no stock.
+- A decision is final (`409 IMPORT_ALREADY_DECIDED`); a later sync never overwrites it. The row shows whether RRA has received it (`syncStatus`: pending / sent / failed with the VSDC message).
+- `accountingHook.postImport` (Dr Inventory / Cr AP or Customs payable) is a no-op until CMSR-71.
+
+## Back office
+Purchases › Imports: per-row **Map** (item search, landed cost, warehouse, unit conversion when needed), **Approve** (confirmation naming the stock and cost; disabled until mapped) and **Cancel** (reason). "Create the item from this import" is not built: the map dialog links to Catalogue › Items.

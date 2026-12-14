@@ -1,4 +1,4 @@
-import { IMPORT_READ_PERMISSIONS, IMPORT_STATUS_CODES, IMPORT_WRITE_PERMISSIONS, listImportsQuerySchema, syncImportsSchema } from '@cmsr/shared';
+import { IMPORT_READ_PERMISSIONS, IMPORT_STATUS_CODES, IMPORT_WRITE_PERMISSIONS, approveImportSchema, cancelImportSchema, listImportsQuerySchema, mapImportSchema, syncImportsSchema } from '@cmsr/shared';
 import { z } from 'zod';
 import { documentRoute, registry } from '../../lib/openapi/registry.js';
 
@@ -30,7 +30,12 @@ const importItem = registry.register(
     statusCd: z.enum(IMPORT_STATUS_CODES).openapi({ description: 'RRA code class 26: 1 unsent, 2 waiting, 3 approved, 4 cancelled' }),
     statusLabel: z.string(),
     mappedItemId: z.string().uuid().nullable(),
-    landedCost: z.string().nullable(),
+    landedCost: z.string().nullable().openapi({ description: 'Total landed cost of the line in RWF' }),
+    warehouseId: z.string().uuid().nullable(),
+    unitConversion: z.string().nullable().openapi({ description: 'Our quantity per declared unit' }),
+    remark: z.string().nullable(),
+    syncStatus: z.enum(['PENDING', 'SENT', 'FAILED']).nullable().openapi({ description: 'Whether RRA has received the approval / cancellation' }),
+    syncError: z.string().nullable(),
   }),
 );
 
@@ -69,5 +74,60 @@ documentRoute({
     422: { description: 'REQUEST_DATE_TOO_OLD' },
     423: { description: 'DEVICE_NOT_INITIALIZED' },
     503: { description: 'VSDC_UNAVAILABLE' },
+  },
+});
+
+const idParams = z.object({ id: z.string().uuid() });
+
+documentRoute({
+  method: 'post',
+  path: '/api/v1/imports/:id/map',
+  tag,
+  summary: 'Map a declaration line to an item with its landed cost',
+  description:
+    'Only a declaration that is still unsent or waiting (1 or 2). landedCost is the total RWF of the line. When the declared unit differs from the item\'s unit, conversionFactor (our quantity per declared unit) is required (422 UNIT_CONVERSION_REQUIRED).',
+  access: IMPORT_WRITE_PERMISSIONS,
+  params: idParams,
+  body: registry.register('MapImportRequest', mapImportSchema),
+  responses: {
+    200: { description: 'Mapped declaration', schema: importItem },
+    404: { description: 'IMPORT_NOT_FOUND, ITEM_NOT_FOUND or WAREHOUSE_NOT_FOUND' },
+    409: { description: 'IMPORT_ALREADY_DECIDED' },
+    422: { description: 'UNIT_CONVERSION_REQUIRED, ITEM_INACTIVE or ITEM_NOT_STOCKED' },
+  },
+});
+
+documentRoute({
+  method: 'post',
+  path: '/api/v1/imports/:id/approve',
+  tag,
+  summary: 'Approve a mapped declaration (stock in, status 3 to RRA)',
+  description:
+    'One transaction: status 3, then the outbox gets /imports/updateImportItems (status 3 with the item codes) followed by the stock movement 01 (Incoming - Import) at landed cost / our quantity, which moves the weighted average, then saveStockItems and saveStockMaster. Journal posting arrives with CMSR-71.',
+  access: IMPORT_WRITE_PERMISSIONS,
+  params: idParams,
+  body: registry.register('ApproveImportRequest', approveImportSchema),
+  responses: {
+    200: { description: 'Approved declaration', schema: importItem },
+    404: { description: 'IMPORT_NOT_FOUND' },
+    409: { description: 'IMPORT_ALREADY_DECIDED' },
+    422: { description: 'IMPORT_NOT_MAPPED' },
+    423: { description: 'DEVICE_NOT_INITIALIZED' },
+  },
+});
+
+documentRoute({
+  method: 'post',
+  path: '/api/v1/imports/:id/cancel',
+  tag,
+  summary: 'Cancel a declaration (status 4 to RRA, no stock)',
+  access: IMPORT_WRITE_PERMISSIONS,
+  params: idParams,
+  body: registry.register('CancelImportRequest', cancelImportSchema),
+  responses: {
+    200: { description: 'Cancelled declaration', schema: importItem },
+    404: { description: 'IMPORT_NOT_FOUND' },
+    409: { description: 'IMPORT_ALREADY_DECIDED' },
+    423: { description: 'DEVICE_NOT_INITIALIZED' },
   },
 });

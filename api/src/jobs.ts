@@ -24,3 +24,4 @@ export { CUSTOMER_SOURCE_TYPE, markCustomerFailed, markCustomerSent } from './mo
 export { PURCHASE_SOURCE_TYPE, markPurchaseFailed, markPurchaseSent } from './modules/purchases/purchases.onSent.js';
 export { syncIncomingPurchases } from './modules/purchases/incoming.service.js';
 export { syncImports } from './modules/imports/imports.service.js';
+export { IMPORT_SOURCE_TYPE, markImportFailed, markImportSent } from './modules/imports/imports.onSent.js';

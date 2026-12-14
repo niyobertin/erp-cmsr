@@ -43,6 +43,36 @@ export const listImportsQuerySchema = z.object({
 });
 export type ListImportsQuery = z.output<typeof listImportsQuerySchema>;
 
+const money = (message: string) =>
+  z
+    .union([z.string(), z.number()])
+    .transform((value) => String(value).trim())
+    .refine((value) => /^\d{1,16}(\.\d{1,2})?$/.test(value), message)
+    .refine((value) => Number(value) > 0, 'Must be greater than 0');
+
+/** POST /imports/:id/map — which item the declaration line is, and what it cost landed (total RWF of the line). */
+export const mapImportSchema = z
+  .object({
+    itemId: z.string({ required_error: 'Choose an item' }).uuid('Choose an item'),
+    landedCost: money('Landed cost with up to 2 decimals'),
+    warehouseId: z.preprocess(blank, z.string().uuid().optional()),
+    /** Our quantity per declared unit; required when the declared unit differs from the item's unit (e.g. KGM → bag). */
+    conversionFactor: z.preprocess(
+      blank,
+      z.coerce.number().positive('Must be greater than 0').max(1_000_000).optional(),
+    ),
+  })
+  .strict();
+export type MapImportInput = z.output<typeof mapImportSchema>;
+
+export const approveImportSchema = z.object({ remark: z.preprocess(blank, z.string().trim().max(200).optional()) }).strict();
+export type ApproveImportInput = z.output<typeof approveImportSchema>;
+
+export const cancelImportSchema = z
+  .object({ remark: z.string({ required_error: 'Enter the reason' }).trim().min(3, 'Enter the reason (at least 3 characters)').max(200) })
+  .strict();
+export type CancelImportInput = z.output<typeof cancelImportSchema>;
+
 export type ImportItemDto = {
   id: string;
   taskCd: string;
@@ -71,6 +101,13 @@ export type ImportItemDto = {
   statusLabel: string;
   mappedItemId: string | null;
   landedCost: string | null;
+  warehouseId: string | null;
+  /** Our quantity per declared unit (1 when the units match); null until mapped. */
+  unitConversion: string | null;
+  remark: string | null;
+  /** Whether RRA has received the approval / cancellation; null until one was queued. */
+  syncStatus: 'PENDING' | 'SENT' | 'FAILED' | null;
+  syncError: string | null;
 };
 
 export type ImportListDto = { data: ImportItemDto[]; page: number; pageSize: number; total: number };

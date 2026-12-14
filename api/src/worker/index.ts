@@ -20,6 +20,9 @@ import {
   CUSTOMER_SOURCE_TYPE,
   ITEM_SOURCE_TYPE,
   PURCHASE_SOURCE_TYPE,
+  IMPORT_SOURCE_TYPE,
+  markImportFailed,
+  markImportSent,
   STOCK_MOVEMENT_SOURCE_TYPE,
   USER_SOURCE_TYPE,
   VsdcClient,
@@ -87,6 +90,8 @@ registerOnSent(CUSTOMER_SOURCE_TYPE, markCustomerSent);
 registerOnDead(CUSTOMER_SOURCE_TYPE, markCustomerFailed);
 registerOnSent(PURCHASE_SOURCE_TYPE, markPurchaseSent);
 registerOnDead(PURCHASE_SOURCE_TYPE, markPurchaseFailed);
+registerOnSent(IMPORT_SOURCE_TYPE, markImportSent);
+registerOnDead(IMPORT_SOURCE_TYPE, markImportFailed);
 
 const outboxDeps = createPrismaOutboxDeps(prisma, {
   timeoutMs: config.VSDC_TIMEOUT_MS,

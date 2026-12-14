@@ -1,17 +1,18 @@
 import clsx from 'clsx';
 import { PackageOpen, RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { ApiClientError, IMPORT_READ_PERMISSIONS, IMPORT_STATUS_CODES, IMPORT_WRITE_PERMISSIONS, type ImportStatusCd } from '@cmsr/shared';
+import { ApiClientError, IMPORT_READ_PERMISSIONS, IMPORT_STATUS_CODES, IMPORT_WRITE_PERMISSIONS, type ImportItemDto, type ImportStatusCd } from '@cmsr/shared';
 import { Can, usePermission } from '@cmsr/shared/react';
 import { Button } from '../../components/ui/Button.js';
 import { Badge, Card, EmptyState, ErrorState, LoadingState, PageHeader } from '../../components/ui/Card.js';
-import { useToast } from '../../components/ui/feedback.js';
+import { useConfirm, useToast } from '../../components/ui/feedback.js';
 import { en } from '../../i18n/en.js';
 import { useDebouncedValue } from '../../lib/useDebouncedValue.js';
 import { useAuth } from '../auth/useAuth.js';
 import { Pager } from '../inventory/parts.js';
 import { formatMoney } from '../reports/format.js';
-import { useImports, useSyncImports } from './api.js';
+import { useApproveImport, useImports, useSyncImports } from './api.js';
+import { CancelImportDialog, MapImportDialog } from './ImportDecisionDialogs.js';
 
 const t = en.imports;
 const PAGE_SIZE = 25;
@@ -33,6 +34,26 @@ export function ImportsPage() {
   useEffect(() => setPage(1), [status, from, to, q]);
   const rows = useImports({ status: status || undefined, from: from || undefined, to: to || undefined, q: q || undefined, page, pageSize: PAGE_SIZE });
   const sync = useSyncImports();
+  const approve = useApproveImport();
+  const confirm = useConfirm();
+  const [mapping, setMapping] = useState<ImportItemDto | null>(null);
+  const [cancelling, setCancelling] = useState<ImportItemDto | null>(null);
+
+  const approveRow = async (row: ImportItemDto) => {
+    const ok = await confirm({
+      title: t.approveConfirm.title,
+      message: t.approveConfirm.message(`${formatMoney(row.qty)} ${row.qtyUnitCd ?? ''}`.trim(), row.itemName, formatMoney(row.landedCost ?? '0')),
+      confirmLabel: t.approveConfirm.confirm,
+      danger: false,
+    });
+    if (!ok) return;
+    try {
+      await approve.mutateAsync({ id: row.id });
+      toast.success(t.approveConfirm.done);
+    } catch (caught) {
+      toast.error(caught instanceof ApiClientError || caught instanceof Error ? caught.message : en.common.error);
+    }
+  };
 
   const runSync = async () => {
     setSyncError(null);
@@ -109,7 +130,8 @@ export function ImportsPage() {
                         <th scope="col" className="px-3 py-3">{t.columns.agent}</th>
                         <th scope="col" className="px-3 py-3 text-right">{t.columns.foreign}</th>
                         <th scope="col" className="px-3 py-3 text-right">{t.columns.rwf}</th>
-                        <th scope="col" className="rounded-r-lg px-3 py-3">{t.columns.status}</th>
+                        <th scope="col" className="px-3 py-3">{t.columns.status}</th>
+                        {canSync && <th scope="col" className="rounded-r-lg px-3 py-3 text-right">{t.columns.actions}</th>}
                       </tr>
                     </thead>
                     <tbody>
@@ -134,7 +156,32 @@ export function ImportsPage() {
                           <td className="whitespace-nowrap px-3 py-3 text-right font-mono font-semibold">{row.rwfValue ? formatMoney(row.rwfValue) : '—'}</td>
                           <td className="px-3 py-3">
                             <Badge tone={TONES[row.statusCd]}>{row.statusLabel}</Badge>
+                            {row.mappedItemId && row.statusCd !== '4' && (
+                              <span className="mt-1 block text-xs text-slate-500">
+                                {t.mapped}
+                                {row.landedCost ? ` · ${t.landed(formatMoney(row.landedCost))}` : ''}
+                              </span>
+                            )}
+                            {row.syncStatus === 'PENDING' && <span className="mt-1 block text-xs text-amber-700">{t.reportedWaiting}</span>}
+                            {row.syncStatus === 'FAILED' && <span className="mt-1 block text-xs text-red-600">{t.reportedFailed(row.syncError ?? '')}</span>}
                           </td>
+                          {canSync && (
+                            <td className="whitespace-nowrap px-3 py-3 text-right">
+                              {(row.statusCd === '1' || row.statusCd === '2') && (
+                                <span className="inline-flex gap-1.5">
+                                  <Button size="sm" variant="secondary" onClick={() => setMapping(row)}>
+                                    {row.mappedItemId ? t.actions.remap : t.actions.map}
+                                  </Button>
+                                  <Button size="sm" disabled={!row.mappedItemId || approve.isPending} onClick={() => void approveRow(row)}>
+                                    {t.actions.approve}
+                                  </Button>
+                                  <Button size="sm" variant="danger" onClick={() => setCancelling(row)}>
+                                    {t.actions.cancel}
+                                  </Button>
+                                </span>
+                              )}
+                            </td>
+                          )}
                         </tr>
                       ))}
                     </tbody>
@@ -145,6 +192,8 @@ export function ImportsPage() {
             <Pager page={page} pageSize={PAGE_SIZE} total={rows.data?.total ?? 0} onPage={setPage} />
           </Card>
         )}
+        <MapImportDialog row={mapping} onClose={() => setMapping(null)} />
+        <CancelImportDialog row={cancelling} onClose={() => setCancelling(null)} />
       </div>
     </Can>
   );

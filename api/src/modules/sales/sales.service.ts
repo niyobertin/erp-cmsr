@@ -95,6 +95,11 @@ export const accountingHook = {
   async postPayment(_tx: Prisma.TransactionClient, _paymentId: string): Promise<void> {
     // No-op until STEP 62.
   },
+
+  /** CMSR-67: an approved import (Dr Inventory, Cr AP or Customs payable). No-op until STEP 62. */
+  async postImport(_tx: Prisma.TransactionClient, _importItemId: string): Promise<void> {
+    // No-op until STEP 62.
+  },
 };
 
 /* ---------- Pricing ---------- */

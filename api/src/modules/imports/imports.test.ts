@@ -156,7 +156,7 @@ describe('import declarations inbox (CMSR-66, T24)', () => {
     await list('', cashier.auth).expect(403);
     await list('', auditor.auth).expect(200);
     await sync({}, stockKeeper.auth).expect(200);
-    const logs = await prisma.auditLog.findMany({ where: { entity: 'SyncState', entityId: `imports:${setup.hq.id}` } });
+    const logs = await prisma.auditLog.findMany({ where: { entity: 'SyncState', entityId: `imports:${setup.hq.id}` }, orderBy: { id: 'asc' } });
     expect(logs.length).toBeGreaterThanOrEqual(1);
     expect(logs.at(-1)!.after).toMatchObject({ received: 1 });
   });
