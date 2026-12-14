@@ -53,12 +53,16 @@ export function InvoicesPage() {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
+  const [creditOnly, setCreditOnly] = useState(false);
+  const [owingOnly, setOwingOnly] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const q = useDebouncedValue(search.trim(), 300);
-  useEffect(() => setPage(1), [q, status]);
+  useEffect(() => setPage(1), [q, status, creditOnly, owingOnly]);
   const invoices = useInvoices({
     q: q || undefined,
     status: status || undefined,
+    creditOnly,
+    openBalance: owingOnly,
     page,
     pageSize: PAGE_SIZE,
   });
@@ -96,6 +100,14 @@ export function InvoicesPage() {
                 ...INVOICE_STATUSES.map((value) => ({ value, label: t.statuses[value] })),
               ]}
             />
+            <label className="flex items-center gap-2 text-sm text-slate-600">
+              <input type="checkbox" checked={creditOnly} onChange={(event) => setCreditOnly(event.target.checked)} />
+              {t.credit.only}
+            </label>
+            <label className="flex items-center gap-2 text-sm text-slate-600">
+              <input type="checkbox" checked={owingOnly} onChange={(event) => setOwingOnly(event.target.checked)} />
+              {t.credit.owing}
+            </label>
           </div>
           <div className="p-2">
             {invoices.isLoading && <LoadingState />}
@@ -119,6 +131,7 @@ export function InvoicesPage() {
                     <th className="px-4 py-3">{t.columns.date}</th>
                     <th className="px-4 py-3">{t.columns.customer}</th>
                     <th className="px-4 py-3 text-right">{t.columns.total}</th>
+                    <th className="px-4 py-3 text-right">{t.credit.balance}</th>
                     <th className="px-4 py-3">{t.columns.status}</th>
                     <th className="rounded-r-lg px-4 py-3" />
                   </tr>
@@ -141,6 +154,20 @@ export function InvoicesPage() {
                         )}
                       </td>
                       <td className="px-4 py-3 text-right font-mono">{money(row.totals.totAmt)}</td>
+                      <td className="px-4 py-3 text-right font-mono">
+                        {Number(row.openBalance) > 0 ? (
+                          <>
+                            {money(row.openBalance)}
+                            {row.dueDate && (
+                              <span className="block text-xs text-slate-500">
+                                {t.credit.due} {row.dueDate}
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          <span className="text-slate-300">—</span>
+                        )}
+                      </td>
                       <td className="px-4 py-3">
                         <span title={row.rraResultMsg ?? undefined}>
                           <Badge tone={TONES[row.status]}>{t.statuses[row.status]}</Badge>

@@ -327,10 +327,13 @@ async function a4Body(input: ReceiptInput, parts: BodyParts): Promise<string> {
         <div>TIN&nbsp;&nbsp;: ${escapeHtml(parts.client.tin ?? '')}</div>
         <div>Name&nbsp;: ${escapeHtml(parts.client.name ?? '')}</div>
         <div>Phone: ${escapeHtml(parts.client.mobile ?? '')}</div>
+        ${input.wholesale?.purchaseCode ? `<div>Code&nbsp;&nbsp;: ${escapeHtml(input.wholesale.purchaseCode)}</div>` : ''}
       </div>
       <div class="box no">
         <div class="title">INVOICE NO : ${input.cis.receiptNo}</div>
         <div>Date : ${parts.cisAt.date}</div>
+        ${input.wholesale?.dueDate ? `<div>Due date : ${escapeHtml(input.wholesale.dueDate)}</div>` : ''}
+        ${input.wholesale?.dueDate && input.wholesale.paymentTermDays != null ? `<div>Terms : ${input.wholesale.paymentTermDays} day${input.wholesale.paymentTermDays === 1 ? '' : 's'}</div>` : ''}
       </div>
     </div>
     <table class="items">

@@ -50,10 +50,12 @@ export async function saleContext(req: Request): Promise<sales.SaleContext> {
 /** POST /sales/quote: priced and taxed cart, nothing saved. */
 export async function quote(req: Request, res: Response) {
   res.json(
-    await sales.quote(req.body as CreateSale, {
-      ...(await saleContext(req)),
-      deviceId: req.deviceId ?? '',
-    }),
+    await sales.quote(
+      req.body as CreateSale,
+      { ...(await saleContext(req)), deviceId: req.deviceId ?? '' },
+      // A cart without payments is priced only (the wholesale screen quotes before choosing how to pay).
+      { requirePayment: (req.body as CreateSale).payments.length > 0 },
+    ),
   );
 }
 
@@ -114,6 +116,9 @@ export async function list(req: Request, res: Response) {
         }
       : {}),
     ...(query.customerId ? { customerId: query.customerId } : {}),
+    // CMSR-55: credit invoices (a credit part was recorded) and invoices still owing money.
+    ...(query.creditOnly ? { dueDate: { not: null } } : {}),
+    ...(query.openBalance ? { openBalance: { gt: 0 } } : {}),
   };
   if (query.q) {
     const q = query.q.trim();
@@ -133,9 +138,20 @@ export async function list(req: Request, res: Response) {
       orderBy: { confirmedAt: 'desc' },
       include: { lines: true, payments: true, signature: true },
     }),
-    prisma.salesInvoice.count({ where: { companyId, branchId: req.branchId } }),
+    prisma.salesInvoice.count({ where }),
   ]);
-  res.json({ data: rows, page, pageSize, total });
+  // The list answers with the same DTO the back office reads everywhere (totals, openBalance, dueDate), never raw rows.
+  const issuers = await prisma.user.findMany({
+    where: { id: { in: [...new Set(rows.map((row) => row.issuedById))] } },
+    select: { id: true, username: true, fullName: true },
+  });
+  const issuerName = new Map(issuers.map((issuer) => [issuer.id, issuer.fullName || issuer.username]));
+  res.json({
+    data: rows.map((row) => sales.toDetailDto(row, row.signature, null, null, issuerName.get(row.issuedById) ?? '')),
+    page,
+    pageSize,
+    total,
+  });
 }
 
 /** GET /api/v1/invoices/:id: get a single invoice (CMSR-50). */

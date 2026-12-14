@@ -8,6 +8,9 @@ import { PERMISSIONS } from './permissions.js';
 
 export const SALE_PERMISSIONS = [PERMISSIONS.SALES_CREATE] as const;
 
+/** RRA payment type 02 (code class 07): the part of a sale the customer pays later (CMSR-55, RRA #18). */
+export const CREDIT_METHOD_CD = '02';
+
 /* ---------- Stock check (CMSR-45, RRA #53, CIS 7.30) ---------- */
 
 /** One shortage in INSUFFICIENT_STOCK details (`details.lines`). Quantities as 3-decimal strings. */
@@ -393,6 +396,10 @@ export type SalesInvoiceDto = {
   purchaseCode: string | null;
   paymentTypeCd: string | null;
   salesDate: string;
+  /** Credit sale (CMSR-55): salesDate + the customer's payment terms; null when nothing is on credit. */
+  dueDate: string | null;
+  /** What the customer still owes on this invoice ("0.00" when nothing is on credit or it is settled). */
+  openBalance: string;
   confirmedAt: string | null;
   totals: SaleTotalsDto;
   rraResultCd: string | null;
@@ -454,6 +461,10 @@ export const listInvoicesQuerySchema = z.object({
     z.enum(['NS', 'NR', 'CS', 'CR', 'TS', 'TR', 'PS']).optional(),
   ),
   customerId: z.preprocess(blankToUndefined, z.string().uuid().optional()),
+  /** CMSR-55: only invoices with a credit part. */
+  creditOnly: z.preprocess((value) => value === 'true' || value === true, z.boolean().default(false)),
+  /** CMSR-55: only invoices the customer still owes money on (openBalance > 0). */
+  openBalance: z.preprocess((value) => value === 'true' || value === true, z.boolean().default(false)),
   q: z.preprocess(blankToUndefined, z.string().trim().max(60).optional()),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),

@@ -72,6 +72,8 @@ function toListDto(
     purchaseCode: invoice.purchaseCode,
     paymentTypeCd: invoice.paymentTypeCd,
     salesDate: toKigaliIsoDate(invoice.salesDate),
+    dueDate: invoice.dueDate ? toKigaliIsoDate(invoice.dueDate) : null,
+    openBalance: invoice.openBalance.toFixed(2),
     confirmedAt: invoice.confirmedAt?.toISOString() ?? null,
     totals: {
       totItemCnt: invoice.totItemCnt,

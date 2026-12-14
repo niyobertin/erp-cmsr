@@ -30,6 +30,7 @@ import {
   type SalesType,
   receiptLabel,
   toKigaliIsoDate,
+  CREDIT_METHOD_CD,
 } from '@cmsr/shared';
 import {
   computeLine,
@@ -107,6 +108,10 @@ type PricedCart = {
   paid: Decimal;
   change: Decimal;
   due: Decimal;
+  /** CMSR-55: Σ of the payment lines with method 02 (credit): the open receivable of this sale. */
+  creditAmount: Decimal;
+  /** Payment terms of the customer, used for the due date of a credit sale. */
+  paymentTermDays: number;
 };
 
 /** Quote a sale without saving, printing or calling the VSDC. */
@@ -163,6 +168,21 @@ export async function quote(
   });
 }
 
+/**
+ * The pmtTyCd of the saveSales header. A sale that is entirely on credit is 02 (credit); credit plus cash
+ * is 03 (cash/credit, RRA code class 07); any other mix keeps the largest payment method.
+ */
+function invoicePaymentType(
+  payments: { methodCd: string }[],
+  largest: string | null,
+): string | null {
+  const credit = payments.some((payment) => payment.methodCd === CREDIT_METHOD_CD);
+  if (!credit) return largest;
+  const others = payments.filter((payment) => payment.methodCd !== CREDIT_METHOD_CD);
+  if (others.length === 0) return CREDIT_METHOD_CD;
+  return others.every((payment) => payment.methodCd === '01') ? '03' : largest;
+}
+
 /** 2-decimal string of any decimal. */
 const d2 = (value: Decimal.Value | Prisma.Decimal) => sharedMoney(String(value)).toFixed(2);
 
@@ -174,7 +194,7 @@ async function priceCart(
   tx: Prisma.TransactionClient,
   input: CreateSale,
   ctx: SaleContext,
-  options: { lock: boolean; requirePayment: boolean },
+  options: { lock: boolean; requirePayment: boolean; allowCredit?: boolean },
 ): Promise<PricedCart> {
   if (options.requirePayment && input.payments.length === 0) {
     throw new AppError(422, 'PAYMENT_REQUIRED', 'At least one payment is required', {
@@ -198,7 +218,7 @@ async function priceCart(
   const priceGroup = client.customerId
     ? await tx.customer.findUnique({
         where: { id: client.customerId },
-        select: { priceGroup: true },
+        select: { priceGroup: true, paymentTermDays: true },
       })
     : null;
   const group = (priceGroup?.priceGroup ?? null) as PriceGroup | null;
@@ -278,6 +298,26 @@ async function priceCart(
       { field: 'payments' },
     );
   }
+  // CMSR-55 credit sale: the unpaid part is a payment line with method 02. It needs a known customer
+  // (a walk-in cannot owe money) and only exists on real sales, never on training or proforma documents.
+  const creditAmount = input.payments
+    .filter((payment) => payment.methodCd === CREDIT_METHOD_CD)
+    .reduce((sum, payment) => sum.plus(payment.amount), new Decimal(0));
+  if (creditAmount.greaterThan(0)) {
+    if (options.allowCredit === false) {
+      throw new AppError(422, 'CREDIT_NOT_ALLOWED', 'Credit is only allowed on a normal sale', {
+        field: 'payments',
+      });
+    }
+    if (!client.customerId) {
+      throw new AppError(
+        422,
+        'CREDIT_CUSTOMER_REQUIRED',
+        'Choose a registered customer to sell on credit: a walk-in customer cannot owe money',
+        { field: 'customerId' },
+      );
+    }
+  }
   const change =
     options.requirePayment && excess.greaterThan(0)
       ? Decimal.min(excess, cashPaid)
@@ -308,6 +348,8 @@ async function priceCart(
     paid,
     change,
     due: excess.isNegative() ? excess.abs() : new Decimal(0),
+    creditAmount,
+    paymentTermDays: priceGroup?.paymentTermDays ?? 0,
   };
 }
 
@@ -573,6 +615,13 @@ export function buildReceiptInput(
     },
     branch: { topMessage: context.branch.topMessage, bottomMessage: context.branch.bottomMessage },
     client: { tin: invoice.custTin, name: invoice.custName, mobile: invoice.custMobile },
+    wholesale: {
+      purchaseCode: invoice.purchaseCode,
+      dueDate: invoice.dueDate ? toKigaliIsoDate(invoice.dueDate) : null,
+      paymentTermDays: invoice.dueDate
+        ? Math.round((invoice.dueDate.getTime() - invoice.salesDate.getTime()) / 86_400_000)
+        : null,
+    },
     lines: [...invoice.lines]
       .sort((a, b) => a.itemSeq - b.itemSeq)
       .map((line, _index) => ({
@@ -656,6 +705,11 @@ async function markFailed(
         rraResultMsg: resultMsg?.slice(0, 500),
         idempotencyKey: null,
       },
+    });
+    // CMSR-55: a sales order whose invoice failed to sign goes back to CONFIRMED so it can be invoiced again.
+    await tx.salesOrder.updateMany({
+      where: { invoiceId, status: 'INVOICED' },
+      data: { status: 'CONFIRMED', invoiceId: null },
     });
     if (convertedProformaId) {
       await tx.proformaMeta.updateMany({
@@ -922,6 +976,16 @@ export async function createSaleFromProforma(
   });
 }
 
+/** CMSR-55: a CONFIRMED sales order becomes a normal sale; the order is only marked INVOICED if the invoice is created. */
+export async function createSaleFromOrder(
+  input: CreateSale,
+  ctx: SaleContext,
+  idempotencyKey: string,
+  salesOrderId: string,
+): Promise<CreatedSaleDto> {
+  return createSaleWithType(input, ctx, idempotencyKey, 'NORMAL', { salesOrderId });
+}
+
 async function createSaleWithType(
   input: CreateSale,
   ctx: SaleContext,
@@ -931,6 +995,8 @@ async function createSaleWithType(
     validUntil?: string;
     convertedProformaId?: string;
     expectedLinePrices?: ExpectedLinePrice[];
+    /** CMSR-55: the CONFIRMED sales order this sale invoices (locked and marked INVOICED in Tx A). */
+    salesOrderId?: string;
   } = {},
 ): Promise<CreatedSaleDto> {
   if (salesType === 'PROFORMA' && !options.validUntil) {
@@ -1005,10 +1071,22 @@ async function createSaleWithType(
       }
     }
 
+    if (options.salesOrderId) {
+      await tx.$queryRaw`SELECT "id" FROM "SalesOrder" WHERE "id" = ${options.salesOrderId}::uuid FOR UPDATE`;
+      const order = await tx.salesOrder.findFirst({
+        where: { id: options.salesOrderId, companyId: ctx.companyId, branchId: ctx.branchId },
+        select: { status: true },
+      });
+      if (!order || order.status !== 'CONFIRMED') {
+        throw new AppError(409, 'SALES_ORDER_NOT_CONFIRMED', 'This order is not confirmed or is already invoiced');
+      }
+    }
+
     const isFiscalSale = salesType === 'NORMAL';
     const cart = await priceCart(tx, input, ctx, {
       lock: isFiscalSale,
       requirePayment: salesType !== 'PROFORMA',
+      allowCredit: salesType === 'NORMAL',
     });
     if (options.expectedLinePrices) {
       const expectedLinePrices = options.expectedLinePrices;
@@ -1038,6 +1116,11 @@ async function createSaleWithType(
     const invcNo = await nextSaleInvcNo(tx, ctx.deviceId);
     const shiftId = await currentShiftId(tx, ctx);
     const now = new Date();
+    // DATE column: the Kigali calendar day at UTC midnight (Prisma stores the UTC date part).
+    const salesDay = new Date(`${toKigaliIsoDate(now)}T00:00:00Z`);
+    const dueDate = cart.creditAmount.greaterThan(0)
+      ? new Date(salesDay.getTime() + cart.paymentTermDays * 86_400_000)
+      : null;
     const largest = [...cart.payments].sort((a, b) => b.amount.comparedTo(a.amount))[0];
     const t = cart.totals;
     const invoice = await tx.salesInvoice.create({
@@ -1055,9 +1138,10 @@ async function createSaleWithType(
         custName: cart.client.custNm,
         custMobile: cart.client.custMobile,
         purchaseCode: cart.client.prcOrdCd,
-        paymentTypeCd: largest?.methodCd ?? null,
-        // DATE column: the Kigali calendar day at UTC midnight (Prisma stores the UTC date part).
-        salesDate: new Date(`${toKigaliIsoDate(now)}T00:00:00Z`),
+        paymentTypeCd: invoicePaymentType(cart.payments, largest?.methodCd ?? null),
+        salesDate: salesDay,
+        dueDate,
+        openBalance: d2(cart.creditAmount),
         confirmedAt: now,
         stockReleasedAt: isFiscalSale ? now : null,
         totItemCnt: cart.lines.length,
@@ -1125,6 +1209,12 @@ async function createSaleWithType(
       },
       include: { lines: true, payments: true },
     });
+    if (options.salesOrderId) {
+      await tx.salesOrder.update({
+        where: { id: options.salesOrderId },
+        data: { status: 'INVOICED', invoiceId: invoice.id },
+      });
+    }
     if (options.convertedProformaId) {
       await tx.proformaMeta.update({
         where: { invoiceId: options.convertedProformaId },
@@ -1220,6 +1310,8 @@ export function toDetailDto(
     purchaseCode: invoice.purchaseCode,
     paymentTypeCd: invoice.paymentTypeCd,
     salesDate: toKigaliIsoDate(invoice.salesDate),
+    dueDate: invoice.dueDate ? toKigaliIsoDate(invoice.dueDate) : null,
+    openBalance: invoice.openBalance.toFixed(2),
     confirmedAt: invoice.confirmedAt?.toISOString() ?? null,
     totals: {
       totItemCnt: invoice.totItemCnt,
@@ -1917,6 +2009,19 @@ async function completeSignedInvoiceNR(
       });
 
       if (invoice.salesType === 'NORMAL' && invoice.originalInvoiceId) {
+        // CMSR-55: refunding a credit sale cancels what the customer still owes, up to the open balance
+        // (openBalance is the only column of an approved invoice that may change).
+        const source = await tx.salesInvoice.findUnique({
+          where: { id: invoice.originalInvoiceId },
+          select: { openBalance: true },
+        });
+        if (source && source.openBalance.greaterThan(0)) {
+          const reduce = Decimal.min(source.openBalance.toString(), invoice.totAmt.toString());
+          await tx.salesInvoice.update({
+            where: { id: invoice.originalInvoiceId },
+            data: { openBalance: source.openBalance.minus(reduce.toFixed(2)) },
+          });
+        }
         // Record the refunded quantity on the ORIGINAL sale's lines (the only field of an approved line
         // that may change); training originals stay untouched.
         const originalLines = await tx.salesInvoiceLine.findMany({

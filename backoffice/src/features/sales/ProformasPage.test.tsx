@@ -91,6 +91,8 @@ const created: CreatedProformaDto = {
     custMobile: null,
     purchaseCode: null,
     paymentTypeCd: null,
+    dueDate: null,
+    openBalance: '0.00',
     salesDate: '2026-12-01',
     confirmedAt: '2026-12-01T10:00:00.000Z',
     totals: {

@@ -1,6 +1,15 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { CREDIT_METHOD_CD } from '@cmsr/shared';
 import type {
+  PosBootstrapDto,
+  CreateSale,
   CreatedSaleDto,
+  InvoiceSalesOrderInput,
+  InvoicedSalesOrderDto,
+  SaleQuoteDto,
+  SalesOrder,
+  SalesOrderDetailDto,
+  SalesOrderListDto,
   CreatedProformaDto,
   CreateProforma,
   ConvertProformaInput,
@@ -18,6 +27,10 @@ export type InvoicesFilter = {
   label?: string;
   from?: string;
   to?: string;
+  /** CMSR-55: only credit invoices / only invoices still owing money. */
+  creditOnly?: boolean;
+  openBalance?: boolean;
+  customerId?: string;
   page?: number;
   pageSize?: number;
 };
@@ -25,7 +38,7 @@ export type InvoicesFilter = {
 const qs = (query: Record<string, unknown>) => {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query))
-    if (value !== undefined && value !== '') params.set(key, String(value));
+    if (value !== undefined && value !== '' && value !== false) params.set(key, String(value));
   return params.toString();
 };
 
@@ -101,3 +114,53 @@ export const convertProforma = (
 
 export const emailProforma = (id: string, to: string) =>
   api.post<{ sent: true }>(`/api/v1/proformas/${id}/email`, { to });
+
+/* ---------- Sales orders and wholesale invoices (CMSR-55) ---------- */
+
+export type SalesOrderFilter = { q?: string; status?: string; customerId?: string; page?: number; pageSize?: number };
+
+export const useSalesOrders = (filter: SalesOrderFilter) =>
+  useQuery({
+    queryKey: ['sales-orders', filter],
+    queryFn: () => api.get<SalesOrderListDto>(`/api/v1/sales-orders?${qs(filter)}`),
+    placeholderData: keepPreviousData,
+  });
+
+export const useSalesOrder = (id: string | null) =>
+  useQuery({
+    queryKey: ['sales-orders', 'detail', id],
+    queryFn: () => api.get<SalesOrderDetailDto>(`/api/v1/sales-orders/${id}`),
+    enabled: Boolean(id),
+  });
+
+export const saveSalesOrder = (input: SalesOrder, id?: string) =>
+  id
+    ? api.put<SalesOrderDetailDto>(`/api/v1/sales-orders/${id}`, input)
+    : api.post<SalesOrderDetailDto>('/api/v1/sales-orders', input);
+
+export const confirmSalesOrder = (id: string) =>
+  api.post<SalesOrderDetailDto>(`/api/v1/sales-orders/${id}/confirm`, {});
+
+export const cancelSalesOrder = (id: string) =>
+  api.post<SalesOrderDetailDto>(`/api/v1/sales-orders/${id}/cancel`, {});
+
+export const invoiceSalesOrder = (id: string, input: InvoiceSalesOrderInput, idempotencyKey: string) =>
+  api.postWithHeaders<InvoicedSalesOrderDto>(`/api/v1/sales-orders/${id}/invoice`, input, {
+    'Idempotency-Key': idempotencyKey,
+  });
+
+/** Prices a cart (no payments): the exact total with VAT, before the payment is chosen. */
+export const quoteCart = (input: Pick<CreateSale, 'customerId' | 'lines'>) =>
+  api.post<SaleQuoteDto>('/api/v1/sales/quote', { ...input, payments: [] });
+
+export const createWholesaleInvoice = (input: CreateSale, idempotencyKey: string) =>
+  api.postWithHeaders<CreatedSaleDto>('/api/v1/sales/invoices', input, { 'Idempotency-Key': idempotencyKey });
+
+/** Payment methods of the till (RRA code class 07), shared with the POS bootstrap. Credit (02) is handled by the credit toggle. */
+export const usePaymentMethods = () =>
+  useQuery({
+    queryKey: ['pos', 'bootstrap'],
+    queryFn: () => api.get<PosBootstrapDto>('/api/v1/pos/bootstrap'),
+    staleTime: 60_000,
+    select: (data) => data.paymentMethods.filter((method) => method.cd !== CREDIT_METHOD_CD),
+  });

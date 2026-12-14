@@ -190,6 +190,7 @@ model Company {
   printers      Printer[]
   salesInvoices SalesInvoice[]
   proformas     ProformaMeta[]
+  salesOrders   SalesOrder[]
 }
 
 // A sales point linked to a Company. bhfId is 2 digits, unique per company; the HQ branch is "00".
@@ -222,6 +223,7 @@ model Branch {
   warehouses    Warehouse[]
   printers      Printer[]
   proformas     ProformaMeta[]
+  salesOrders   SalesOrder[]
 
   @@unique([companyId, bhfId])
   @@index([companyId])
@@ -503,21 +505,21 @@ enum CashShiftStatus {
 // index in the migration). Cash sales and refunds are linked to the shift through SalesInvoice.shiftId;
 // expected cash is opening float + cash in - cash out + net cash sales.
 model CashShift {
-  id            String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  companyId     String          @db.Uuid
-  branchId      String          @db.Uuid
-  deviceId      String          @db.Uuid
-  status        CashShiftStatus @default(OPEN)
-  openedById    String          @db.Uuid
-  closedById    String?         @db.Uuid
-  openedAt      DateTime        @default(now()) @db.Timestamptz(6)
-  closedAt      DateTime?       @db.Timestamptz(6)
-  openingFloat  Decimal         @default(0) @db.Decimal(18, 2)
-  countedCash   Decimal?        @db.Decimal(18, 2)
-  expectedCash  Decimal?        @db.Decimal(18, 2)
-  variance      Decimal?        @db.Decimal(18, 2)
-  closingNote   String?         @db.VarChar(400)
-  movements     CashMovement[]
+  id           String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId    String          @db.Uuid
+  branchId     String          @db.Uuid
+  deviceId     String          @db.Uuid
+  status       CashShiftStatus @default(OPEN)
+  openedById   String          @db.Uuid
+  closedById   String?         @db.Uuid
+  openedAt     DateTime        @default(now()) @db.Timestamptz(6)
+  closedAt     DateTime?       @db.Timestamptz(6)
+  openingFloat Decimal         @default(0) @db.Decimal(18, 2)
+  countedCash  Decimal?        @db.Decimal(18, 2)
+  expectedCash Decimal?        @db.Decimal(18, 2)
+  variance     Decimal?        @db.Decimal(18, 2)
+  closingNote  String?         @db.VarChar(400)
+  movements    CashMovement[]
 
   @@index([branchId, status])
   @@index([deviceId, status])
@@ -735,6 +737,7 @@ model Item {
   stockMovementLines  StockMovementLine[]
   supplierItemMaps    SupplierItemMap[]
   salesInvoiceLines   SalesInvoiceLine[]
+  salesOrderLines     SalesOrderLine[]
   purchaseLines       PurchaseLine[]
 
   @@unique([companyId, itemCd])
@@ -921,24 +924,25 @@ model StockAdjustment {
  * nothing to send). Customers are deactivated (useYn N), never deleted.
  */
 model Customer {
-  id              String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  companyId       String      @db.Uuid
-  custNo          String      @db.VarChar(9)
-  tin             String?     @db.Char(9)
-  name            String      @db.VarChar(60) // custNm CHAR 60
-  mobile          String?     @db.VarChar(20) // required on receipt when no TIN (step 32)
-  email           String?     @db.VarChar(50)
-  address         String?     @db.VarChar(300)
-  isBusiness      Boolean     @default(false) // business => purchase code required at sale
+  id              String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId       String       @db.Uuid
+  custNo          String       @db.VarChar(9)
+  tin             String?      @db.Char(9)
+  name            String       @db.VarChar(60) // custNm CHAR 60
+  mobile          String?      @db.VarChar(20) // required on receipt when no TIN (step 32)
+  email           String?      @db.VarChar(50)
+  address         String?      @db.VarChar(300)
+  isBusiness      Boolean      @default(false) // business => purchase code required at sale
   priceGroup      Int? // 1..5
-  creditLimit     Decimal     @default(0) @db.Decimal(18, 2)
-  paymentTermDays Int         @default(0)
-  active          Boolean     @default(true)
-  syncStatus      SyncStatus? @default(PENDING)
-  syncError       String?     @db.VarChar(500)
-  createdAt       DateTime    @default(now()) @db.Timestamptz(6)
-  updatedAt       DateTime    @default(now()) @updatedAt @db.Timestamptz(6)
-  company         Company     @relation(fields: [companyId], references: [id])
+  creditLimit     Decimal      @default(0) @db.Decimal(18, 2)
+  paymentTermDays Int          @default(0)
+  active          Boolean      @default(true)
+  syncStatus      SyncStatus?  @default(PENDING)
+  syncError       String?      @db.VarChar(500)
+  createdAt       DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime     @default(now()) @updatedAt @db.Timestamptz(6)
+  company         Company      @relation(fields: [companyId], references: [id])
+  salesOrders     SalesOrder[]
 
   @@unique([companyId, custNo])
   @@index([companyId, active, name])
@@ -1128,6 +1132,11 @@ model SalesInvoice {
   // Cash shift the receipt was issued in (CMSR-68). Set even when REQUIRE_OPEN_SHIFT is off, when a
   // shift is open, so the reconciliation always matches the till session.
   shiftId            String?            @db.Uuid
+  // CMSR-55 credit sale (payment method 02): the unpaid part is an open receivable. dueDate is fixed at
+  // signing (salesDate + the customer's payment terms); openBalance is the only column that keeps moving
+  // after approval (customer receipts, CMSR-70), so the lock trigger lets it change.
+  dueDate            DateTime?          @db.Date
+  openBalance        Decimal            @default(0) @db.Decimal(18, 2)
   idempotencyKey     String?            @unique @db.VarChar(100)
   // CMSR-61: first print of the original receipt. Once printedAt is set, reprints are CS/CR copies
   // (step 37) — the original is printed at most once. printClaimedAt is the short lease taken while a
@@ -1147,12 +1156,72 @@ model SalesInvoice {
   signature          InvoiceSignature?
   proformaMeta       ProformaMeta?      @relation("ProformaOriginal")
   convertedProforma  ProformaMeta?      @relation("ProformaConversion")
+  salesOrder         SalesOrder?
 
   @@unique([branchId, invcNo])
   @@index([companyId, branchId, createdAt])
   @@index([branchId, status, salesDate])
   @@index([customerId])
   @@index([shiftId])
+  @@index([companyId, openBalance])
+}
+
+enum SalesOrderStatus {
+  DRAFT
+  CONFIRMED
+  INVOICED
+  CANCELLED
+}
+
+/**
+ * ---------- Sales orders (CMSR-55) ----------
+ * A wholesale customer's order, turned into a normal sale (NS) invoice on request. A sales order is NOT
+ * a fiscal document and does NOT reserve stock: stock is checked and released only when it is invoiced.
+ * soNo comes from SalesOrderSequence (per branch, gap-free, locked with FOR UPDATE).
+ */
+model SalesOrder {
+  id          String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String           @db.Uuid
+  branchId    String           @db.Uuid
+  soNo        Int
+  customerId  String           @db.Uuid
+  status      SalesOrderStatus @default(DRAFT)
+  notes       String?          @db.VarChar(400)
+  invoiceId   String?          @unique @db.Uuid
+  createdById String           @db.Uuid
+  confirmedAt DateTime?        @db.Timestamptz(6)
+  createdAt   DateTime         @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime         @default(now()) @updatedAt @db.Timestamptz(6)
+  company     Company          @relation(fields: [companyId], references: [id])
+  branch      Branch           @relation(fields: [branchId], references: [id])
+  customer    Customer         @relation(fields: [customerId], references: [id])
+  invoice     SalesInvoice?    @relation(fields: [invoiceId], references: [id])
+  lines       SalesOrderLine[]
+
+  @@unique([branchId, soNo])
+  @@index([companyId, branchId, status, createdAt])
+  @@index([customerId])
+}
+
+model SalesOrderLine {
+  id           String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderId      String     @db.Uuid
+  lineNo       Int
+  itemId       String     @db.Uuid
+  qty          Decimal    @db.Decimal(13, 3)
+  unitPrice    Decimal    @db.Decimal(18, 2)
+  discountRate Decimal    @default(0) @db.Decimal(5, 2)
+  order        SalesOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  item         Item       @relation(fields: [itemId], references: [id])
+
+  @@unique([orderId, lineNo])
+  @@index([itemId])
+}
+
+// Last soNo per branch, locked with SELECT ... FOR UPDATE.
+model SalesOrderSequence {
+  branchId String @id @db.Uuid
+  lastNo   Int    @default(0)
 }
 
 enum ProformaStatus {

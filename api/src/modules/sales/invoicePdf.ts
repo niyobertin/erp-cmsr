@@ -198,32 +198,52 @@ function a4Ops(
   ops.push({ t: 'text', text: 'INVOICE TO', x: 25, y: 106.5, size: 5.7, bold: true });
   ops.push({ t: 'rect', x: 25, y: 118, w: 151, h: 29 });
   const client = input.client ?? {};
+  const wholesale = input.wholesale ?? {};
   const clientRows = [
     ['TIN   :', client.tin ?? ''],
     ['Name  :', client.name ?? ''],
     ['Phone :', client.mobile ?? ''],
+    // CMSR-55 wholesale fields: the buyer's purchase code (B2B) and, on credit, the due date and terms.
+    ...(wholesale.purchaseCode ? [['Code  :', wholesale.purchaseCode]] : []),
   ];
+  // The box is 29 pt high: three rows keep the classic 8 pt pitch, four rows tighten to 6.5 pt.
+  const clientPitch = clientRows.length > 3 ? 6.5 : 8;
   clientRows.forEach(([label, value], index) => {
     ops.push({
       t: 'text',
       text: `${label} ${value}`.trimEnd(),
       x: 30,
-      y: 119.3 + index * 8,
+      y: 119.3 + index * clientPitch,
       size: 5.5,
       width: 141,
     });
   });
   ops.push({ t: 'rect', x: 447, y: 118, w: 123, h: 29 });
-  ops.push({
-    t: 'text',
-    text: `INVOICE NO : ${input.cis.receiptNo}`,
-    x: 452,
-    y: 121,
-    size: 5.4,
-    bold: true,
-    width: 113,
-  });
-  ops.push({ t: 'text', text: `Date : ${cisAt.date}`, x: 452, y: 133.3, size: 5.6, width: 113 });
+  const invoiceRows: { text: string; bold?: boolean }[] = [
+    { text: `INVOICE NO : ${input.cis.receiptNo}`, bold: true },
+    { text: `Date : ${cisAt.date}` },
+    ...(wholesale.dueDate ? [{ text: `Due date : ${wholesale.dueDate}` }] : []),
+    ...(wholesale.dueDate && wholesale.paymentTermDays != null
+      ? [{ text: `Terms : ${wholesale.paymentTermDays} day${wholesale.paymentTermDays === 1 ? '' : 's'}` }]
+      : []),
+  ];
+  if (invoiceRows.length === 2) {
+    // Unchanged layout of a normal invoice.
+    ops.push({ t: 'text', text: invoiceRows[0]!.text, x: 452, y: 121, size: 5.4, bold: true, width: 113 });
+    ops.push({ t: 'text', text: invoiceRows[1]!.text, x: 452, y: 133.3, size: 5.6, width: 113 });
+  } else {
+    invoiceRows.forEach((row, index) => {
+      ops.push({
+        t: 'text',
+        text: row.text,
+        x: 452,
+        y: 119.3 + index * 6.5,
+        size: row.bold ? 5.4 : 5.5,
+        bold: row.bold,
+        width: 113,
+      });
+    });
+  }
 
   // Item table: header fixed at 152, body to 622; further pages repeat the header.
   const header = ['#', 'Item Code', 'Item Description', 'Qty', 'Tax', 'Unit Price', 'Total Price'];
@@ -784,4 +804,15 @@ async function logoBuffer(source: string): Promise<Buffer> {
 async function qrPng(payload: string): Promise<Buffer> {
   const { toQrImage } = await import('@cmsr/receipt-renderer');
   return Buffer.from(await toQrImage(payload, { size: 360 }));
+}
+
+/**
+ * Every text block the invoice draws, in drawing order (images such as the QR code are not text). Used by
+ * the golden check that an invoice carries all mandatory receipt fields (RRA #18, CMSR-55).
+ */
+export function invoiceTextBlocks(input: ReceiptInput, format: InvoiceFormat): string[] {
+  const none = Buffer.alloc(0);
+  const { ops } =
+    format === 'A4' ? a4Ops(input, null, none, none) : mm80Ops(input, null, none, none);
+  return ops.flatMap((op) => (op.t === 'text' ? [op.text] : []));
 }

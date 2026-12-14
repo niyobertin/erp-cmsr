@@ -49,6 +49,16 @@ export type ReceiptInput = {
   };
   branch: { topMessage?: string | null; bottomMessage?: string | null };
   client?: { tin?: string | null; name?: string | null; mobile?: string | null };
+  /**
+   * CMSR-55: extra fields of the A4/A5 wholesale invoice. The 80 mm receipt ignores them (the purchase
+   * code already goes to the VSDC; due date and terms only matter on a credit invoice).
+   */
+  wholesale?: {
+    purchaseCode?: string | null;
+    /** yyyy-MM-dd; only on a credit invoice. */
+    dueDate?: string | null;
+    paymentTermDays?: number | null;
+  };
   /** SDC receipt number of the original sale (NR / CR), e.g. "168/258 NS". */
   refOriginalSdcReceiptNo?: string | null;
   lines: ReceiptLine[];

@@ -67,6 +67,8 @@ export const NAVIGATION: NavItem[] = [
       { label: en.nav.training, icon: MonitorSmartphone, to: '/sales/training', permission: [P.SALES_TRAINING] },
       { label: en.nav.trainingDocuments, icon: FileText, to: '/sales/training-documents', permission: [P.SALES_TRAINING, P.AUDIT_VIEW] },
       { label: en.nav.invoices, icon: FileText, to: '/sales/invoices', permission: INVOICE_READ_PERMISSIONS },
+      { label: en.nav.newInvoice, icon: FileText, to: '/sales/new', permission: SALE_PERMISSIONS },
+      { label: en.nav.salesOrders, icon: FileText, to: '/sales/orders', permission: INVOICE_READ_PERMISSIONS },
       { label: en.nav.proformas, icon: FileText, to: '/sales/proformas', permission: INVOICE_READ_PERMISSIONS },
       { label: en.nav.cash, icon: Wallet, to: '/sales/cash', permission: CASH_READ_PERMISSIONS },
     ],
