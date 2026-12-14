@@ -20,7 +20,7 @@ for (let n = 1; n <= 28; n += 1) {
   const file = path.join(dir, id, 'result.json');
   if (existsSync(file)) results.set(id, JSON.parse(readFileSync(file, 'utf8')) as Result);
 }
-const matrix = JSON.parse(readFileSync(path.join(repo, 'docs/certification/compliance-matrix.json'), 'utf8')) as { id: number; section: string; requirement: string; tests: string[]; howMet: string; evidencePath: string; documentRef: string; kind: string }[];
+const matrix = JSON.parse(readFileSync(path.join(repo, 'docs/certification/compliance-matrix.json'), 'utf8')) as { id: number; section: string; requirement: string; tests: string[]; howMet: string; evidencePath: string; documentRef: string; kind: string; docStatus?: string }[];
 
 const sh = (command: string) => {
   try {
@@ -32,15 +32,15 @@ const sh = (command: string) => {
 const environment = [...new Set([...results.values()].map((r) => r.environment))].join(', ') || 'unknown';
 const banner = [...results.values()][0]?.banner ?? 'unknown';
 const passed = [...results.values()].filter((r) => r.status === 'PASS').length;
-const statusOf = (tests: string[], kind: string) => {
-  if (kind === 'DOCUMENT') return 'DOCUMENT PENDING';
+const statusOf = (tests: string[], kind: string, docStatus?: string) => {
+  if (kind === 'DOCUMENT') return docStatus === 'WRITTEN' ? 'DOCUMENT WRITTEN' : docStatus === 'TEMPLATE' ? 'TEMPLATE (owner fills)' : 'DOCUMENT PENDING';
   const all = tests.map((t) => results.get(t)?.status);
   if (all.length && all.every((s) => s === 'PASS')) return kind.includes('MANUAL') ? 'PASS (automated) + MANUAL CHECK' : 'PASS';
   if (!all.length) return 'EVIDENCE IN CODE (no run test)';
   return all.some((s) => s === 'FAIL') ? 'FAIL' : 'NOT RUN';
 };
-const rowStatus = matrix.map((row) => ({ ...row, status: statusOf(row.tests, row.kind) }));
-const rowsPass = rowStatus.filter((r) => r.status.startsWith('PASS') || r.status.startsWith('EVIDENCE')).length;
+const rowStatus = matrix.map((row) => ({ ...row, status: statusOf(row.tests, row.kind, row.docStatus) }));
+const rowsPass = rowStatus.filter((r) => r.status.startsWith('PASS') || r.status.startsWith('EVIDENCE') || r.status === 'DOCUMENT WRITTEN').length;
 
 const table = ['| Test | Title | RRA rows | Result | Duration |', '|---|---|---|---|---|'];
 for (let n = 1; n <= 28; n += 1) {
@@ -51,7 +51,7 @@ for (let n = 1; n <= 28; n += 1) {
 const failures = [...results.values()].filter((r) => r.status === 'FAIL').map((r) => `- ${r.id}: ${r.error}`);
 writeFileSync(
   path.join(dir, 'summary.md'),
-  `# Certification run ${runDate}\n\n**${banner}**\n\n- Environment: ${environment}\n- Result: ${passed}/28 tests PASS\n- Compliance rows with evidence: ${rowsPass}/75 (documents pending: ${rowStatus.filter((r) => r.kind === 'DOCUMENT').length}; manual checks: docs/certification/manual-checks.md)\n- Software: ${process.env.CIS_NAME ?? 'ERP-CMSR'} ${process.env.CIS_VERSION ?? sh('node -p "require(\'./api/package.json\').version"')}\n- Git commit: ${sh('git rev-parse --short HEAD')} (${sh('git branch --show-current')})\n- Generated: ${new Date().toISOString()}\n\n${table.join('\n')}\n${failures.length ? `\n## Failures\n\n${failures.join('\n')}\n` : ''}\n> A MOCK run proves the CIS against the VSDC simulator only. It is not valid for RRA: the 28 tests must be re-run on the RRA Test VSDC with the approved TIN, branch id and device serial (CERT_ENV=OFFICIAL).\n`,
+  `# Certification run ${runDate}\n\n**${banner}**\n\n- Environment: ${environment}\n- Result: ${passed}/28 tests PASS\n- Compliance rows with evidence: ${rowsPass}/75 (documents to be completed by the owner: ${rowStatus.filter((r) => r.status.startsWith('TEMPLATE') || r.status === 'DOCUMENT PENDING').length}; manual checks: docs/certification/manual-checks.md)\n- Software: ${process.env.CIS_NAME ?? 'ERP-CMSR'} ${process.env.CIS_VERSION ?? sh('node -p "require(\'./api/package.json\').version"')}\n- Git commit: ${sh('git rev-parse --short HEAD')} (${sh('git branch --show-current')})\n- Generated: ${new Date().toISOString()}\n\n${table.join('\n')}\n${failures.length ? `\n## Failures\n\n${failures.join('\n')}\n` : ''}\n> A MOCK run proves the CIS against the VSDC simulator only. It is not valid for RRA: the 28 tests must be re-run on the RRA Test VSDC with the approved TIN, branch id and device serial (CERT_ENV=OFFICIAL).\n`,
 );
 const xls = toExcelFile({
   kind: 'sales', title: 'Compliance matrix', from: null, to: null, truncated: false, totals: null,

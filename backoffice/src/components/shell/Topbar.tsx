@@ -1,4 +1,4 @@
-import { ChevronDown, CircleHelp, Info, Keyboard, LogOut, Menu, Search } from 'lucide-react';
+import { BookOpen, ChevronDown, CircleHelp, Info, Keyboard, LogOut, Menu, Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../features/auth/useAuth.js';
 import { useHealth } from '../../features/status/useHealth.js';
@@ -22,6 +22,8 @@ function AboutDialog({ open, onClose }: { open: boolean; onClose: () => void }) 
   const rows: [string, string][] = [
     [en.about.cisName, health.data?.name ?? en.app.name],
     [en.about.cisVersion, health.data?.version ?? '—'],
+    [en.about.build, health.data?.build ?? '—'],
+    [en.about.support, health.data?.support || en.about.notSet],
     [
       en.about.api,
       health.isError ? en.dashboard.unavailable : (health.data?.status ?? en.dashboard.checking),
@@ -109,6 +111,15 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
         >
           {(close) => (
             <div className="text-sm">
+              <a
+                href="/manual/ERP-CMSR-user-manual.pdf"
+                target="_blank"
+                rel="noreferrer"
+                onClick={close}
+                className="flex w-full items-center gap-2.5 rounded-control px-3 py-1.5 text-left text-slate-700 hover:bg-slate-100"
+              >
+                <BookOpen className="h-4 w-4 text-slate-400" aria-hidden /> {en.topbar.manual}
+              </a>
               <button
                 type="button"
                 onClick={() => {

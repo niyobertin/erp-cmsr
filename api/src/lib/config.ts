@@ -49,6 +49,10 @@ const environmentSchema = z.object({
   RESTORE_TEST_INTERVAL_DAYS: z.coerce.number().int().min(1).default(7),
   CIS_NAME: z.string().min(1),
   CIS_VERSION: z.string().min(1),
+  /** Shown in Help > About (CMSR-84): the git commit of the build, set by the release script. */
+  BUILD_HASH: z.string().default('dev'),
+  /** Shown in Help > About: who to call for support. */
+  SUPPORT_CONTACT: z.string().default(''),
   REQUIRE_OPEN_SHIFT: z.enum(['true', 'false']).transform((value) => value === 'true'),
   FEATURE_SEND_ITEM_COMPOSITION: z.enum(['true', 'false']).transform((value) => value === 'true'),
   // Swagger UI at /api/docs. Defaults to on outside production.

@@ -23,3 +23,5 @@ api/backups/
 
 # Certification run output (CMSR-83): regenerate with pnpm cert:run
 /evidence/
+/dist/
+/backoffice/public/manual/

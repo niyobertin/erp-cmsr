@@ -1,0 +1,114 @@
+# ERP-CMSR installation guide
+
+For the person who installs the system on the business's server. Version 1.0.0.
+
+## 1. What you need
+
+| Item | Minimum |
+|---|---|
+| Server | 4 CPU cores, 8 GB RAM, 100 GB SSD, Linux (Ubuntu 22.04 LTS or similar) |
+| Software | Docker 24+ with Docker Compose v2 (or Node.js 20, PostgreSQL 16 and Redis 7 installed directly) |
+| Network | Fixed address on the shop network, outbound internet for email and RRA, ports below |
+| VSDC | The RRA **VSDC** (a Java WAR for Apache Tomcat 9) on the same network, with a TIN, branch id and device serial approved by RRA |
+| Printers | Optional 80 mm ESC/POS thermal printers on the network (port 9100) |
+| Browser | A current Chrome, Edge or Firefox on the tills |
+
+## 2. Ports
+
+| Port | Used by |
+|---|---|
+| 5432 | PostgreSQL (keep it private) |
+| 6379 | Redis (keep it private) |
+| 3000 | API |
+| 8080 | Back office (web server in front of the static files) |
+| 8089 | VSDC simulator (**development only**) |
+| 8080 / 8443 | The RRA VSDC on Tomcat (see section 5; give it a port that does not clash) |
+
+Open only the back-office and API ports to the shop network. Never expose PostgreSQL, Redis or the VSDC to the internet.
+
+## 3. Install with Docker Compose
+
+```bash
+git clone <repository> erp-cmsr && cd erp-cmsr
+cp .env.example .env          # then edit the values in section 4
+docker compose up -d --build  # postgres, redis, api, worker
+docker compose logs -f api    # wait for "listening"
+```
+
+The API container runs `prisma migrate deploy` at start, so the database schema is created and upgraded by itself. Create the first administrator by opening the back office and completing the **setup wizard**.
+
+The default `docker-compose.yml` is a **local stack with a VSDC simulator** and development secrets. For production:
+
+1. Remove the `vsdc-sim` service.
+2. Replace every secret (section 4) and set `NODE_ENV=production`.
+3. Put the back office and API behind HTTPS (a reverse proxy such as nginx or Caddy).
+4. Store the PostgreSQL data and the backup folder on disks that are backed up off the server.
+5. **Never load the demo data** (`pnpm db:seed:demo` refuses to run in production).
+
+## 4. Environment variables
+
+| Variable | Meaning | Example |
+|---|---|---|
+| `NODE_ENV` | `production` on a live server | `production` |
+| `APP_TZ` | Time zone | `Africa/Kigali` |
+| `DATABASE_URL` | PostgreSQL connection | `postgresql://erp:***@postgres:5432/erp_cmsr` |
+| `REDIS_URL` | Redis connection | `redis://redis:6379/0` |
+| `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | Long random values, different from each other | 64+ random characters |
+| `APP_ENCRYPTION_KEY` | 32-byte base64 key that encrypts device keys and backups. **Lose it and the backups cannot be read** | `openssl rand -base64 32` |
+| `CORS_ORIGINS` | Addresses the back office is served from | `https://erp.example.rw` |
+| `VSDC_MODE` | `mock`, `test` or `production` | `test` for certification |
+| `VSDC_BASE_URL` | Address of the VSDC | `http://vsdc-host:8080/<context>` |
+| `VSDC_TIMEOUT_MS` | Wait for the VSDC | `10000` |
+| `VSDC_TIN`, `VSDC_BHF_ID`, `VSDC_DEVICE_SERIAL` | The identity RRA approved | from RRA |
+| `VSDC_OFFLINE_MAX_HOURS`, `OFFLINE_WARN_HOURS` | Block after 24 h, warn from 20 h without contact with RRA | `24`, `20` |
+| `VSDC_OFFLINE_LIMIT_CODES` | Result codes that mean "offline limit" | `921` (to be confirmed with RRA) |
+| `CIS_NAME`, `CIS_VERSION` | Printed on every receipt and shown in About. Keep the version equal to the release | `ERP-CMSR`, `1.0.0` |
+| `BUILD_HASH`, `SUPPORT_CONTACT` | Shown in Help > About | git commit, phone and email |
+| `BACKUP_DIR`, `BACKUP_OFFSITE_DIR`, `BACKUP_RETENTION_DAYS`, `BACKUP_HOUR` | Where, how long and when backups are written | `/var/backups/cmsr`, `30`, `2` |
+| `SMTP_*` | Email for password codes and proformas | |
+| `REQUIRE_OPEN_SHIFT` | Cashiers must open a shift | `true` |
+
+Changing from the simulator to the RRA test VSDC and then to production is **only an environment change**.
+
+## 5. Installing the RRA VSDC on Tomcat 9
+
+The WAR file and the approved credentials come from RRA after the application is accepted; they are not part of this repository.
+
+1. Install Java 11 and Apache Tomcat 9 on the VSDC computer (a small server or the shop PC that stays on).
+2. Copy the RRA `.war` file into Tomcat's `webapps/` folder. Tomcat unpacks it and the **context path is the file name** without `.war` (for example `vsdc`).
+3. In `conf/server.xml` set the HTTP connector port (default 8080). If the API runs on the same machine, use a different port from the back office.
+4. Start Tomcat (`bin/startup.sh`) and watch `logs/catalina.out` until the application reports it has started.
+5. The VSDC address is then `http://<vsdc-host>:<port>/<context>`; put it in `VSDC_BASE_URL`.
+6. The VSDC computer needs a **permanent internet connection** to RRA. After 24 hours without contact it stops issuing receipt numbers.
+7. Keep Tomcat as a service (systemd) so it starts after a power cut, and keep its `logs/` folder: RRA may ask for it.
+
+## 6. Initialise the device
+
+1. Sign in as the administrator and open **Settings > Devices**.
+2. Check that TIN, branch id and serial match what RRA approved, then press **Initialize**. The VSDC answers with the SDC id and MRC number.
+3. Press **Sync codes** and **Sync item classes**.
+4. Make one test sale and check that the receipt shows the SDC information and a QR code.
+
+## 7. Backups and restore
+
+- Encrypted PostgreSQL backups run every night at `BACKUP_HOUR` into `BACKUP_DIR`, are copied to `BACKUP_OFFSITE_DIR` and kept for `BACKUP_RETENTION_DAYS` days. Settings > Backups shows them and a weekly restore test.
+- Take a backup before every upgrade (Settings > Backups > Back up now).
+- To restore on a new server: install as in section 3, put the **same `APP_ENCRYPTION_KEY`** in `.env`, stop the API and worker, and restore the dump with `pg_restore` into an empty database, then start them again.
+
+## 8. Upgrading
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+The database migrations run on start. Check Help > About for the new version and build, and keep `CIS_VERSION` equal to the release. Roll back by restoring the backup you took before the upgrade.
+
+## 9. Troubleshooting
+
+| Problem | Check |
+|---|---|
+| "VSDC blocked" | `docker compose logs api worker`, the VSDC computer, `VSDC_BASE_URL`, firewall |
+| Initialization answers 901 | TIN, branch id and serial are not the approved ones |
+| Items stay "Pending" | The worker container is not running (`docker compose ps`) |
+| Cannot sign in after restore | `JWT_*` and `APP_ENCRYPTION_KEY` differ from the old server |

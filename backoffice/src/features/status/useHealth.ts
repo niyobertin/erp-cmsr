@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/api.js';
 
-export type Health = { status: string; name?: string; version: string; db: 'ok' | 'down' };
+export type Health = { status: string; name?: string; version: string; build?: string; support?: string; db: 'ok' | 'down' };
 
 export function useHealth() {
   return useQuery({
