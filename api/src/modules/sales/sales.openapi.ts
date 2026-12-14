@@ -93,6 +93,7 @@ const invoice = z.object({
   id: z.string().uuid(),
   invcNo: z.number().int(),
   label: z.string().openapi({ example: 'NS' }),
+  originalInvoiceId: z.string().uuid().nullable().openapi({ description: 'Refunds and copies: the invoice they refer to' }),
   status: z.enum(['DRAFT', 'PENDING_SIGNATURE', 'APPROVED', 'FAILED', 'CANCELLED', 'REFUNDED']),
   custTin: z.string().nullable(),
   custName: z.string().nullable(),

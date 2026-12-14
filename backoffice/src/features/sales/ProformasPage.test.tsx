@@ -84,6 +84,7 @@ const created: CreatedProformaDto = {
     salesType: 'PROFORMA',
     receiptType: 'SALE',
     label: 'PS',
+    originalInvoiceId: null,
     status: 'APPROVED',
     customerId: null,
     custTin: null,

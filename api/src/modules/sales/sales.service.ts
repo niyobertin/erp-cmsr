@@ -1384,6 +1384,7 @@ export function toDetailDto(
     salesType: invoice.salesType,
     receiptType: invoice.receiptType,
     label: receiptLabel(invoice.salesType, invoice.receiptType),
+    originalInvoiceId: invoice.originalInvoiceId,
     status: invoice.status,
     customerId: invoice.customerId,
     custTin: invoice.custTin,

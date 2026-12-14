@@ -1460,6 +1460,7 @@ export const en = {
     previous: 'Previous page',
     next: 'Next page',
     issuedBy: 'Issued by',
+    refersTo: 'Refers to invoice',
     sdcReceipt: 'SDC receipt number',
     detailsTab: 'Details',
     copiesTab: 'Copies',

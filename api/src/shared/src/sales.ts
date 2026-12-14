@@ -393,6 +393,8 @@ export type SalesInvoiceDto = {
   receiptType: ReceiptType;
   /** Receipt label, e.g. NS. */
   label: string;
+  /** Refunds (NR/TR) and copies (CS/CR): the invoice this one refers to; null otherwise. */
+  originalInvoiceId: string | null;
   status: InvoiceStatus;
   customerId: string | null;
   custTin: string | null;

@@ -219,16 +219,25 @@ export function InvoicesPage() {
             </div>
           )}
         </Card>
-        <InvoiceDrawer id={openId} onClose={() => setOpenId(null)} />
+        <InvoiceDrawer id={openId} onClose={() => setOpenId(null)} onOpenOther={setOpenId} />
       </div>
     </Can>
   );
 }
 
 /** Read-only: approved invoices are corrected only by refunds (step 36) and reprinted as copies (step 37). */
-function InvoiceDrawer({ id, onClose }: { id: string | null; onClose: () => void }) {
+function InvoiceDrawer({
+  id,
+  onClose,
+  onOpenOther,
+}: {
+  id: string | null;
+  onClose: () => void;
+  onOpenOther: (id: string) => void;
+}) {
   const queryClient = useQueryClient();
   const invoice = useInvoice(id);
+  const original = useInvoice(invoice.data?.originalInvoiceId ?? null);
   const copies = useInvoiceCopies(id);
   const row = invoice.data;
   const [downloading, setDownloading] = useState(false);
@@ -459,6 +468,26 @@ function InvoiceDrawer({ id, onClose }: { id: string | null; onClose: () => void
                   <Detail label={t.columns.customer} value={row.custName ?? t.walkIn} />
                   <Detail label="TIN" value={row.custTin} mono />
                   <Detail label={t.issuedBy} value={row.issuedBy} />
+                  {row.originalInvoiceId && (
+                    <Detail
+                      label={t.refersTo}
+                      value={
+                        original.data ? (
+                          <button
+                            type="button"
+                            className="font-mono font-semibold text-brand-700 underline-offset-2 hover:underline"
+                            onClick={() => onOpenOther(original.data.id)}
+                          >
+                            {original.data.label} {original.data.invcNo}
+                            {original.data.signature &&
+                              ` · ${original.data.signature.rcptNo}/${original.data.signature.totRcptNo} ${original.data.signature.label}`}
+                          </button>
+                        ) : (
+                          '…'
+                        )
+                      }
+                    />
+                  )}
                   <Detail label={t.columns.total} value={money(row.totals.totAmt)} mono />
                   {row.signature && (
                     <Detail
