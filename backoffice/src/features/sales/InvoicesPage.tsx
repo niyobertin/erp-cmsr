@@ -22,6 +22,7 @@ import { Drawer } from '../../components/ui/Drawer.js';
 import { RowMenu } from '../../components/ui/RowMenu.js';
 import { Detail } from '../../components/ui/Field.js';
 import { SearchSelect } from '../../components/ui/SearchSelect.js';
+import { useToast } from '../../components/ui/feedback.js';
 import { en } from '../../i18n/en.js';
 import { isAlreadyPrinted, printInvoiceInFormat } from '../../lib/printing.js';
 import { useDebouncedValue } from '../../lib/useDebouncedValue.js';
@@ -59,7 +60,7 @@ export function InvoicesPage() {
   const [owingOnly, setOwingOnly] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [refundId, setRefundId] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const toast = useToast();
   const queryClient = useQueryClient();
   const mayRefund = usePermission(PERMISSIONS.SALES_REFUND);
   const mayCopy = usePermission(PERMISSIONS.SALES_COPY);
@@ -74,12 +75,11 @@ export function InvoicesPage() {
     pageSize: PAGE_SIZE,
   });
   const deliver = async (row: Parameters<typeof deliverReceipt>[0], how: 'download' | 'print', paper: 'A4' | 'MM80') => {
-    setNotice(null);
     try {
       const done = await deliverReceipt(row, how, paper);
-      setNotice({ tone: 'ok', text: t.handedOver(done.label, done.invcNo, done.copy) });
+      toast.success(t.handedOver(done.label, done.invcNo, done.copy));
     } catch (caught) {
-      setNotice({ tone: 'error', text: t.deliverError(caught instanceof Error ? caught.message : en.common.error) });
+      toast.error(t.deliverError(caught instanceof Error ? caught.message : en.common.error));
     } finally {
       await queryClient.invalidateQueries({ queryKey: ['invoices'] });
     }
@@ -268,18 +268,10 @@ export function InvoicesPage() {
             </div>
           )}
         </Card>
-        {notice && (
-          <p
-            role="status"
-            className={clsx('rounded-lg px-4 py-2 text-sm font-medium', notice.tone === 'ok' ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700')}
-          >
-            {notice.text}
-          </p>
-        )}
         <RefundDialog
           invoiceId={refundId}
           onClose={() => setRefundId(null)}
-          onDone={(refund) => setNotice({ tone: 'ok', text: t.refundDone(refund.label, refund.invcNo) })}
+          onDone={(refund) => toast.success(t.refundDone(refund.label, refund.invcNo))}
         />
         <InvoiceDrawer id={openId} onClose={() => setOpenId(null)} onOpenOther={setOpenId} />
       </div>
