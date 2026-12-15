@@ -8,6 +8,7 @@
  *    receives them (saveStockItems + saveStockMaster) like any other movement.
  *  - closing stock at a date = the ledger replayed to the end of that Kigali day (balanceAfter of each item's last line).
  */
+import { accountingHook } from '../accounting/accounting.hooks.js';
 import { Prisma } from '@prisma/client';
 import {
   Decimal,
@@ -233,7 +234,7 @@ export async function postCount(id: string, ctx: StockContext): Promise<StockCou
     }
     for (const [sarTyCd, lines] of [['06', more], ['16', less]] as const) {
       if (lines.length === 0) continue;
-      await ledger.post(tx, {
+      const posted = await ledger.post(tx, {
         branchId: ctx.branchId,
         deviceId,
         warehouseId: count.warehouseId,
@@ -246,6 +247,7 @@ export async function postCount(id: string, ctx: StockContext): Promise<StockCou
         userId: ctx.userId,
         lines,
       });
+      if (posted) await accountingHook.postStockMovement(tx, posted.movement.id);
     }
     await tx.stockCount.update({ where: { id }, data: { status: 'POSTED', postedById: ctx.userId, postedAt: new Date() } });
     await auditService.record(tx, { userId: ctx.userId, action: 'UPDATE', entity: 'StockCount', entityId: id, after: { posted: true, increases: more.length, decreases: less.length }, ip: ctx.ip });

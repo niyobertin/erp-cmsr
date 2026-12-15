@@ -40,6 +40,7 @@ import { salesRouter } from './modules/sales/sales.routes.js';
 import { trainingSalesRouter } from './modules/sales/training.routes.js';
 import { proformaRouter } from './modules/sales/proforma.routes.js';
 import { importsRouter, importsSyncRouter } from './modules/imports/imports.routes.js';
+import { accountsRouter, journalEntriesRouter, postingRulesRouter } from './modules/accounting/accounting.routes.js';
 import { bankAccountsRouter, paymentsRouter } from './modules/payments/payments.routes.js';
 import { salesOrdersRouter } from './modules/sales-orders/salesOrders.routes.js';
 import { posRouter } from './modules/pos/pos.routes.js';
@@ -118,6 +119,9 @@ export function createApp(): Express {
   app.use('/api/v1/proformas', proformaRouter);
   app.use('/api/v1/sales-orders', salesOrdersRouter);
   app.use('/api/v1/payments', paymentsRouter);
+  app.use('/api/v1/accounts', accountsRouter);
+  app.use('/api/v1/journal-entries', journalEntriesRouter);
+  app.use('/api/v1/posting-rules', postingRulesRouter);
   app.use('/api/v1/bank-accounts', bankAccountsRouter);
   app.use('/api/v1/printers', printersRouter);
   app.use('/api/v1/pos', posRouter);

@@ -8,6 +8,7 @@
  *   Refund flow (CMSR-51): same pattern, with rcptTyCd 'R', orgInvcNo, salesSttsCd '05', rfdDt, rfdRsnCd.
  */
 
+import { accountingHook } from '../accounting/accounting.hooks.js';
 import { openZReportNo } from '../reports/zNumber.js';
 import { blockSales, isOfflineLimitCode } from '../../lib/rraContact.js';
 import { createHash } from 'node:crypto';
@@ -77,32 +78,10 @@ export type SaleContext = {
   shiftId?: string;
 };
 
-/* ---------- Accounting hook (step 62) ---------- */
+/* ---------- Accounting hook (CMSR-71) ---------- */
 
-/** Journal entries for a sale arrive in step 62 (CMSR-71); intentionally a no-op until then. */
-export const accountingHook = {
-  async postSale(_tx: Prisma.TransactionClient, _invoiceId: string): Promise<void> {
-    // No-op until STEP 62 (chart of accounts + automatic journal entries).
-  },
-
-  /** Journal entries for a refund arrive in step 62 (CMSR-71); intentionally a no-op until then. */
-  async postRefund(_tx: Prisma.TransactionClient, _refundId: string): Promise<void> {
-    // No-op until STEP 62 (chart of accounts + automatic journal entries).
-  },
-
-  /**
-   * CMSR-70: a customer receipt (Dr Cash/Bank, Cr AR) or a supplier payment (Dr AP, Cr Cash/Bank).
-   * Intentionally a no-op until STEP 62 (chart of accounts + automatic journal entries).
-   */
-  async postPayment(_tx: Prisma.TransactionClient, _paymentId: string): Promise<void> {
-    // No-op until STEP 62.
-  },
-
-  /** CMSR-67: an approved import (Dr Inventory, Cr AP or Customs payable). No-op until STEP 62. */
-  async postImport(_tx: Prisma.TransactionClient, _importItemId: string): Promise<void> {
-    // No-op until STEP 62.
-  },
-};
+/** Journal postings of business events live in the accounting module; re-exported for the callers that already import it from here. */
+export { accountingHook };
 
 /* ---------- Pricing ---------- */
 

@@ -10,6 +10,7 @@
  *    The original is locked FOR UPDATE and a line can never be returned beyond what was purchased minus what
  *    earlier returns took. Lines keep the original's itemSeq in the database; the VSDC gets them renumbered.
  */
+import { accountingHook } from '../accounting/accounting.hooks.js';
 import { Prisma } from '@prisma/client';
 import {
   kigaliDayStart,
@@ -254,7 +255,7 @@ export async function createPurchase(input: CreatePurchase, ctx: PurchaseContext
         expiryDate: line.expiryDate,
       })),
     });
-    // AP and the journal entry (Dr Inventory + VAT receivable / Cr AP or cash) arrive with step 62 (CMSR-71).
+    await accountingHook.postPurchase(tx, purchase.id);
     await auditService.record(tx, {
       userId: ctx.userId,
       action: 'CREATE',
@@ -390,7 +391,7 @@ export async function createPurchaseReturn(originalId: string, input: PurchaseRe
       const reduce = D.min(original.openBalance.toString(), purchase.totalAmount.toString());
       await tx.purchase.update({ where: { id: original.id }, data: { openBalance: new D(original.openBalance.toString()).minus(reduce).toFixed(2) } });
     }
-    // AP is reduced by the journal entry of step 62 (CMSR-71).
+    await accountingHook.postPurchase(tx, purchase.id);
     await auditService.record(tx, {
       userId: ctx.userId,
       action: 'CREATE',

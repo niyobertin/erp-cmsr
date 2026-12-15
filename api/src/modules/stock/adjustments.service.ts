@@ -3,6 +3,7 @@
  * through StockLedgerService (sourceType ADJUSTMENT / PROCESSING, registrationType M), so it reaches RRA
  * as saveStockItems + saveStockMaster; outgoing quantities can never make stock negative.
  */
+import { accountingHook } from '../accounting/accounting.hooks.js';
 import { randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import {
@@ -125,6 +126,7 @@ export async function createAdjustment(input: CreateStockAdjustment, ctx: StockC
       })),
     });
     if (!posted) throw new AppError(422, 'SERVICE_HAS_NO_STOCK', 'Services hold no stock');
+    await accountingHook.postStockMovement(tx, posted.movement.id);
 
     const row = await tx.stockAdjustment.create({
       data: {

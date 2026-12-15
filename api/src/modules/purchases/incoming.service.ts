@@ -12,6 +12,7 @@
  *    ASSUMPTION to confirm with RRA (the issue says so): the status code for a refused purchase, and that
  *    unmapped lines are reported with the supplier's item codes.
  */
+import { accountingHook } from '../accounting/accounting.hooks.js';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import {
   INITIAL_LAST_REQ_DT,
@@ -501,7 +502,7 @@ export async function acceptIncoming(id: string, input: AcceptIncomingPurchase, 
         unitCost: round2(new Prisma.Decimal(item.taxblAmt).minus(item.taxAmt).dividedBy(item.qty)).toString(),
       })),
     });
-    // Accounting (Dr Inventory + VAT receivable / Cr AP) arrives with step 62 (CMSR-71).
+    await accountingHook.postPurchase(tx, purchase.id);
     await tx.rraIncomingPurchase.update({
       where: { id: row.id },
       data: { status: 'ACCEPTED', decidedAt: now, decidedById: ctx.userId, purchaseId: purchase.id },

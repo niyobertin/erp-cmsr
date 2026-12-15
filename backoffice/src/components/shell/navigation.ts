@@ -1,4 +1,6 @@
 import {
+  BookOpen,
+  ClipboardList,
   ArrowLeftRight,
   BarChart3,
   BookLock,
@@ -43,7 +45,7 @@ import {
   TrendingUp,
   Wallet,
 } from 'lucide-react';
-import { CASH_READ_PERMISSIONS, CUSTOMER_READ_PERMISSIONS, INVOICE_READ_PERMISSIONS, JOURNAL_PERMISSIONS, REPORT_READ_PERMISSIONS, PURCHASE_READ_PERMISSIONS, SALE_PERMISSIONS, SUPPLIER_READ_PERMISSIONS, ITEM_READ_PERMISSIONS, IMPORT_READ_PERMISSIONS, TRANSFER_READ_PERMISSIONS, STOCK_COUNT_READ_PERMISSIONS, XZ_READ_PERMISSIONS, DETAILED_REPORT_PERMISSIONS, PERMISSIONS as P, STOCK_READ_PERMISSIONS, type PermissionCode } from '@cmsr/shared';
+import { ACCOUNTING_READ_PERMISSIONS, CASH_READ_PERMISSIONS, CUSTOMER_READ_PERMISSIONS, INVOICE_READ_PERMISSIONS, JOURNAL_PERMISSIONS, REPORT_READ_PERMISSIONS, PURCHASE_READ_PERMISSIONS, SALE_PERMISSIONS, SUPPLIER_READ_PERMISSIONS, ITEM_READ_PERMISSIONS, IMPORT_READ_PERMISSIONS, TRANSFER_READ_PERMISSIONS, STOCK_COUNT_READ_PERMISSIONS, XZ_READ_PERMISSIONS, DETAILED_REPORT_PERMISSIONS, PERMISSIONS as P, STOCK_READ_PERMISSIONS, type PermissionCode } from '@cmsr/shared';
 import { en } from '../../i18n/en.js';
 
 export type NavItem = {
@@ -130,8 +132,11 @@ export const NAVIGATION: NavItem[] = [
   {
     label: en.nav.accounting,
     icon: Calculator,
-    soon: true,
-    permission: [P.ACCOUNTING_MANAGE, P.AUDIT_VIEW],
+    children: [
+      { label: en.accounting.nav.accounts, icon: BookOpen, to: '/accounting/accounts', permission: ACCOUNTING_READ_PERMISSIONS },
+      { label: en.accounting.nav.journal, icon: ClipboardList, to: '/accounting/journal', permission: ACCOUNTING_READ_PERMISSIONS },
+      { label: en.accounting.nav.rules, icon: SlidersHorizontal, to: '/accounting/rules', permission: ACCOUNTING_READ_PERMISSIONS },
+    ],
   },
   {
     label: en.nav.reports,

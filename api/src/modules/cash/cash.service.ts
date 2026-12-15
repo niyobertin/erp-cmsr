@@ -1,3 +1,4 @@
+import { accountingHook } from '../accounting/accounting.hooks.js';
 import { Prisma } from '@prisma/client';
 import type {
   CashMovementDto,
@@ -376,6 +377,7 @@ export async function createMovement(input: CreateCashMovement, ctx: CashContext
         createdById: ctx.userId,
       },
     });
+    await accountingHook.postCashMovement(tx, created.id);
     await auditService.record(tx, {
       userId: ctx.userId,
       action: 'CREATE',

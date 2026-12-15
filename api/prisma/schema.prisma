@@ -1658,3 +1658,98 @@ model RefundLog {
   @@index([approvedById])
   @@index([companyId])
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// CMSR-71: double-entry ledger (not the fiscal electronic journal). Posted entries are immutable; a deferred
+// constraint trigger makes the DB refuse any entry whose debits and credits differ.
+// ---------------------------------------------------------------------------------------------------------------
+enum AccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  INCOME
+  EXPENSE
+}
+
+enum JournalSource {
+  SALE
+  REFUND
+  PURCHASE
+  IMPORT
+  STOCK
+  CASH
+  PAYMENT
+  PAYROLL
+  MANUAL
+}
+
+model Account {
+  id        String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String      @db.Uuid
+  code      String      @db.VarChar(10)
+  name      String      @db.VarChar(120)
+  type      AccountType
+  parentId  String?     @db.Uuid
+  active    Boolean     @default(true)
+  // The default chart: its codes are referred to by the posting rules and cannot be renamed away.
+  isSystem  Boolean     @default(false)
+  createdAt DateTime    @default(now()) @db.Timestamptz(6)
+
+  parent Account?       @relation("AccountTree", fields: [parentId], references: [id])
+  kids   Account[]      @relation("AccountTree")
+  lines  JournalLine[]
+  rules  PostingRule[]
+
+  @@unique([companyId, code])
+}
+
+model JournalEntry {
+  id         String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId  String        @db.Uuid
+  branchId   String        @db.Uuid
+  entryNo    Int
+  date       DateTime      @db.Timestamptz(6)
+  sourceType JournalSource
+  sourceId   String?       @db.Uuid
+  memo       String?       @db.VarChar(300)
+  // A reversing entry points at the entry it cancels (once).
+  reversesId String?       @unique @db.Uuid
+  postedAt   DateTime      @default(now()) @db.Timestamptz(6)
+  createdById String?      @db.Uuid
+  lines      JournalLine[]
+
+  @@unique([companyId, sourceType, sourceId])
+  @@unique([companyId, entryNo])
+  @@index([companyId, date])
+}
+
+model JournalLine {
+  id        String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  entryId   String       @db.Uuid
+  accountId String       @db.Uuid
+  debit     Decimal      @default(0) @db.Decimal(18, 2)
+  credit    Decimal      @default(0) @db.Decimal(18, 2)
+  memo      String?      @db.VarChar(200)
+  entry     JournalEntry @relation(fields: [entryId], references: [id])
+  account   Account      @relation(fields: [accountId], references: [id])
+
+  @@index([entryId])
+  @@index([accountId])
+}
+
+// Which account each kind of posting uses (settings). key: a rule name (SALES, VAT_PAYABLE ...) or METHOD_<code of class 07>.
+model PostingRule {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String   @db.Uuid
+  key       String   @db.VarChar(40)
+  accountId String   @db.Uuid
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  account   Account  @relation(fields: [accountId], references: [id])
+
+  @@unique([companyId, key])
+}
+
+model JournalEntrySequence {
+  companyId String @id @db.Uuid
+  last      Int    @default(0)
+}

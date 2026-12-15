@@ -29,6 +29,9 @@ import { StockValuationPage } from './features/reports/StockValuationPage.js';
 import { PurchasesPage } from './features/purchases/PurchasesPage.js';
 import { IncomingPurchasesPage } from './features/purchases/IncomingPurchasesPage.js';
 import { ImportsPage } from './features/imports/ImportsPage.js';
+import { ChartOfAccountsPage } from './features/accounting/ChartOfAccountsPage.js';
+import { JournalEntriesPage } from './features/accounting/JournalEntriesPage.js';
+import { PostingRulesPage } from './features/accounting/PostingRulesPage.js';
 import { BankAccountsPage } from './features/payments/BankAccountsPage.js';
 import { SalesOrdersPage } from './features/sales/SalesOrdersPage.js';
 import { WholesaleInvoicePage } from './features/sales/WholesaleInvoicePage.js';
@@ -134,6 +137,9 @@ export function App() {
         <Route path="settings/backups" element={<BackupsPage />} />
         <Route path="settings/audit-overview" element={<AuditOverviewPage />} />
         <Route path="settings/audit-tables" element={<AuditTablesPage />} />
+        <Route path="accounting/accounts" element={<ChartOfAccountsPage />} />
+        <Route path="accounting/journal" element={<JournalEntriesPage />} />
+        <Route path="accounting/rules" element={<PostingRulesPage />} />
         <Route path="settings/bank-accounts" element={<BankAccountsPage />} />
         <Route path="settings/printers" element={<PrintersPage />} />
         <Route path="settings/rra-data" element={<RraDataPage />} />
