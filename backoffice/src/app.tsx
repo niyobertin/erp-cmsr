@@ -32,6 +32,9 @@ import { ImportsPage } from './features/imports/ImportsPage.js';
 import { BalanceSheetPage, PeriodsPage, ProfitLossPage, TrialBalancePage } from './features/accounting/StatementsPages.js';
 import { AgeingPage } from './features/accounting/AgeingPage.js';
 import { BankReconciliationPage } from './features/accounting/BankReconciliationPage.js';
+import { DepartmentsPage, AttendancePage, LeavePage, MyHrPage } from './features/hr/TimePages.js';
+import { EmployeesPage } from './features/hr/EmployeesPage.js';
+import { EmployeeProfilePage } from './features/hr/EmployeeProfilePage.js';
 import { ExpensesPage } from './features/accounting/ExpensesPage.js';
 import { ChartOfAccountsPage } from './features/accounting/ChartOfAccountsPage.js';
 import { JournalEntriesPage } from './features/accounting/JournalEntriesPage.js';
@@ -152,6 +155,12 @@ export function App() {
         <Route path="accounting/ap-ageing" element={<AgeingPage kind="AP" />} />
         <Route path="accounting/expenses" element={<ExpensesPage />} />
         <Route path="accounting/bank" element={<BankReconciliationPage />} />
+        <Route path="hr/employees" element={<EmployeesPage />} />
+        <Route path="hr/employees/:id" element={<EmployeeProfilePage />} />
+        <Route path="hr/departments" element={<DepartmentsPage />} />
+        <Route path="hr/attendance" element={<AttendancePage />} />
+        <Route path="hr/leave" element={<LeavePage />} />
+        <Route path="hr/me" element={<MyHrPage />} />
         <Route path="settings/bank-accounts" element={<BankAccountsPage />} />
         <Route path="settings/printers" element={<PrintersPage />} />
         <Route path="settings/rra-data" element={<RraDataPage />} />

@@ -21,13 +21,13 @@ afterAll(() => prisma.$disconnect());
 const uniqueName = (base: string) => `${base}-${randomUUID().slice(0, 8)}`;
 
 describe('GET /api/v1/roles and /permissions', () => {
-  it('lists the six default roles and 18 codes for settings.manage', async () => {
+  it('lists the six default roles and 21 codes for settings.manage', async () => {
     const roles = await request(app).get('/api/v1/roles').set(admin).expect(200);
     const names = roles.body.data.filter((role: { isSystem: boolean }) => role.isSystem).map((role: { name: string }) => role.name);
     expect(names.sort()).toEqual(['Accountant', 'Admin', 'Auditor', 'Cashier', 'Manager', 'StockKeeper']);
 
     const permissions = await request(app).get('/api/v1/permissions').set(admin).expect(200);
-    expect(permissions.body.data).toHaveLength(18);
+    expect(permissions.body.data).toHaveLength(21);
     expect(permissions.body.data[0]).toMatchObject({ code: 'settings.manage', area: 'settings' });
   });
 
@@ -107,6 +107,6 @@ describe('GET /api/v1/auth/me', () => {
     const { auth } = await createTestUser({ role: 'Cashier', branchIds: [branchId] });
     const me = await request(app).get('/api/v1/auth/me').set(auth).expect(200);
     expect(me.body).toMatchObject({ roleName: 'Cashier', branchIds: [branchId], activeBranchId: branchId });
-    expect(me.body.permissions).toEqual(['cash.movement', 'cash.shift', 'reports.xz', 'sales.copy', 'sales.create', 'sales.training']);
+    expect(me.body.permissions).toEqual(['cash.movement', 'cash.shift', 'hr.self', 'reports.xz', 'sales.copy', 'sales.create', 'sales.training']);
   });
 });

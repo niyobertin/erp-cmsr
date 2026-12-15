@@ -22,6 +22,9 @@ export const PERMISSIONS = {
   REPORTS_XZ: 'reports.xz',
   REPORTS_ALL: 'reports.all',
   AUDIT_VIEW: 'audit.view',
+  HR_MANAGE: 'hr.manage',
+  HR_VIEW: 'hr.view',
+  HR_SELF: 'hr.self',
 } as const;
 
 export type PermissionCode = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -47,6 +50,9 @@ export const PERMISSION_DESCRIPTIONS: Record<PermissionCode, string> = {
   'reports.xz': 'Print X and Z reports',
   'reports.all': 'View all reports',
   'audit.view': 'View the audit trail (read-only access)',
+  'hr.manage': 'Manage employees, contracts, attendance and leave (sees national IDs)',
+  'hr.view': 'View employees, contracts, attendance and leave (national IDs masked)',
+  'hr.self': 'Check in and out and ask for leave for oneself',
 };
 
 /** Area of a code, used to group the permission matrix in the UI: "sales.discount.override" -> "sales". */
@@ -82,13 +88,13 @@ export const SYSTEM_ROLES: Record<SystemRoleName, { description: string; permiss
   },
   Cashier: {
     description: 'Sales, copies, training, cash and X report',
-    permissions: [P.SALES_CREATE, P.SALES_COPY, P.SALES_TRAINING, P.CASH_SHIFT, P.CASH_MOVEMENT, P.REPORTS_XZ],
+    permissions: [P.SALES_CREATE, P.SALES_COPY, P.SALES_TRAINING, P.CASH_SHIFT, P.CASH_MOVEMENT, P.REPORTS_XZ, P.HR_SELF],
   },
   StockKeeper: {
     description: 'Items, purchases, imports and stock',
-    permissions: [P.ITEMS_MANAGE, P.PURCHASES_MANAGE, P.IMPORTS_MANAGE, P.STOCK_ADJUST, P.STOCK_TRANSFER],
+    permissions: [P.ITEMS_MANAGE, P.PURCHASES_MANAGE, P.IMPORTS_MANAGE, P.STOCK_ADJUST, P.STOCK_TRANSFER, P.HR_SELF],
   },
-  Accountant: { description: 'Accounting and reports', permissions: [P.ACCOUNTING_MANAGE, P.REPORTS_ALL] },
+  Accountant: { description: 'Accounting and reports', permissions: [P.ACCOUNTING_MANAGE, P.REPORTS_ALL, P.HR_VIEW, P.HR_SELF] },
   Auditor: { description: 'Read-only access and the audit trail', permissions: [P.AUDIT_VIEW, P.REPORTS_ALL] },
 };
 
