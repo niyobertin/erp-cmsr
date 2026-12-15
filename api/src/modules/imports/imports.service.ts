@@ -63,6 +63,15 @@ const importRowSchema = z.object({
 const d2 = (value: Decimal.Value) => new Decimal(value).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2);
 const orNull = (value: string | null) => (value === null ? null : d2(value));
 
+/** yyyyMMddHHmmss + 1 second, as wall-clock digits (no time zone involved). */
+export function plusOneSecond(reqDt: string): string {
+  const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/.exec(reqDt);
+  if (!m) return reqDt;
+  const date = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6]) + 1));
+  const pad = (n: number, w = 2) => String(n).padStart(w, '0');
+  return `${date.getUTCFullYear()}${pad(date.getUTCMonth() + 1)}${pad(date.getUTCDate())}${pad(date.getUTCHours())}${pad(date.getUTCMinutes())}${pad(date.getUTCSeconds())}`;
+}
+
 export type ImportContext = { userId?: string; companyId: string; branchId: string; ip?: string };
 
 /** Normalizes a request date to yyyyMMddHHmmss for comparison (14 digits compare as strings). */
@@ -80,13 +89,16 @@ export async function syncImports(
   if (options.lastReqDt && state && state.lastSyncAt && options.lastReqDt <= saved) {
     throw new AppError(422, 'REQUEST_DATE_TOO_OLD', `Request date must be later than ${saved}`, { lastReqDt: saved, field: 'lastReqDt' });
   }
-  const lastReqDt = options.lastReqDt ?? saved;
+  // The pull asks for everything after the saved date: one second later, so the last declaration is not sent again.
+  const lastReqDt = options.lastReqDt ?? plusOneSecond(saved);
   const startedAt = toVsdcDateTime(now());
   const response = await vsdc.call<{ itemList?: unknown[] }>(SELECT_IMPORT_ITEMS_PATH, { lastReqDt });
   const info = describeVsdcResult(response.resultCd, response.resultMsg);
   const success = isVsdcSuccess(response.resultCd);
   const rows = response.resultCd === '000' ? (response.data?.itemList ?? []) : [];
-  const newReqDt = success ? startedAt : saved;
+  // The saved request date only moves when RRA actually sent something; an empty answer leaves it where it was.
+  const gotRows = rows.length > 0;
+  const newReqDt = success && gotRows ? startedAt : saved;
 
   return db.$transaction(async (tx) => {
     let received = 0;

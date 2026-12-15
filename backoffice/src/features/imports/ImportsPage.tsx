@@ -3,6 +3,7 @@ import { PackageOpen, RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ApiClientError, IMPORT_READ_PERMISSIONS, IMPORT_STATUS_CODES, IMPORT_WRITE_PERMISSIONS, type ImportItemDto, type ImportStatusCd } from '@cmsr/shared';
 import { Can, usePermission } from '@cmsr/shared/react';
+import { SearchSelect } from '../../components/ui/SearchSelect.js';
 import { Button } from '../../components/ui/Button.js';
 import { Badge, Card, EmptyState, ErrorState, LoadingState, PageHeader } from '../../components/ui/Card.js';
 import { useConfirm, useToast } from '../../components/ui/feedback.js';
@@ -29,7 +30,6 @@ export function ImportsPage() {
   const [to, setTo] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
-  const [requestDate, setRequestDate] = useState('');
   const [syncError, setSyncError] = useState<string | null>(null);
   const q = useDebouncedValue(search.trim(), 300);
   useEffect(() => setPage(1), [status, from, to, q]);
@@ -59,9 +59,8 @@ export function ImportsPage() {
   const runSync = async () => {
     setSyncError(null);
     try {
-      const result = await sync.mutateAsync(requestDate || undefined);
+      const result = await sync.mutateAsync(undefined);
       toast.success(t.synced(result.received, result.updated));
-      setRequestDate('');
     } catch (caught) {
       // The request-date rule (RRA #66/#67): an older date is refused with the date to beat.
       setSyncError(caught instanceof ApiClientError || caught instanceof Error ? caught.message : en.common.error);
@@ -79,14 +78,7 @@ export function ImportsPage() {
           <Card className="overflow-hidden">
             <div className="flex flex-wrap items-end gap-3 border-b border-slate-100 p-4">
               <input className="field-input min-w-[220px] flex-1" placeholder={t.search} aria-label={t.search} value={search} onChange={(event) => setSearch(event.target.value)} />
-              <select className="field-input w-40" aria-label={t.status} value={status} onChange={(event) => setStatus(event.target.value)}>
-                <option value="">{t.allStatuses}</option>
-                {IMPORT_STATUS_CODES.map((code) => (
-                  <option key={code} value={code}>
-                    {t.statuses[code]}
-                  </option>
-                ))}
-              </select>
+              <SearchSelect className="w-44" aria-label={t.status} value={status} onChange={setStatus} options={[{ value: '', label: t.allStatuses }, ...IMPORT_STATUS_CODES.map((code) => ({ value: code, label: t.statuses[code] }))]} />
               <label className="space-y-1 text-xs font-medium text-slate-600">
                 <span>{t.from}</span>
                 <input type="date" className="field-input" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} />
@@ -97,10 +89,6 @@ export function ImportsPage() {
               </label>
               {canSync && (
                 <span className="ml-auto flex flex-wrap items-end gap-2">
-                  <label className="space-y-1 text-xs font-medium text-slate-600">
-                    <span>{t.requestDate}</span>
-                    <input type="date" className="field-input" aria-label={t.requestDate} value={requestDate} onChange={(event) => setRequestDate(event.target.value)} />
-                  </label>
                   <Button variant="secondary" icon={<RefreshCw className={clsx('h-4 w-4', sync.isPending && 'animate-spin')} />} disabled={sync.isPending} onClick={() => void runSync()}>
                     {sync.isPending ? t.syncing : t.sync}
                   </Button>
@@ -112,7 +100,6 @@ export function ImportsPage() {
                 <ErrorState message={syncError} />
               </div>
             )}
-            {canSync && <p className="px-4 pt-3 text-xs text-slate-500">{t.requestDateHint}</p>}
             <div className="p-2">
               {rows.isLoading && <LoadingState />}
               {rows.isError && <ErrorState message={rows.error.message} onRetry={() => void rows.refetch()} />}

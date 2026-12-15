@@ -2445,8 +2445,6 @@ export const en = {
     statuses: { '1': 'Unsent', '2': 'Waiting', '3': 'Approved', '4': 'Cancelled' },
     from: 'Declared from',
     to: 'to',
-    requestDate: 'Request date (optional)',
-    requestDateHint: 'Leave the request date empty to continue from the last sync. A date you choose must be later than the last successful request.',
     sync: 'Sync now',
     syncing: 'Syncing…',
     synced: (received: number, updated: number) => `${received} new, ${updated} updated.`,

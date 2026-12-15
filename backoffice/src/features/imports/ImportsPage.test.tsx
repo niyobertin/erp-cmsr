@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiClientError } from '@cmsr/shared';
+import { en } from '../../i18n/en.js';
 import { PermissionProvider } from '@cmsr/shared/react';
 import { MemoryRouter } from 'react-router-dom';
 import { ConfirmProvider } from '../../components/ui/ConfirmDialog.js';
@@ -64,27 +65,26 @@ describe('Purchases > Imports (CMSR-66)', () => {
   it('filters by status and sends the filters to the API', async () => {
     renderPage(['imports.manage']);
     await screen.findByText('C3460-2019-TZDL');
-    fireEvent.change(screen.getByLabelText('Status'), { target: { value: '3' } });
+    Element.prototype.scrollIntoView = vi.fn();
+    fireEvent.click(screen.getByRole('combobox', { name: 'Status' }));
+    fireEvent.click(await screen.findByText(en.imports.statuses['3']));
     await waitFor(() => expect(apiGet.mock.calls.some(([path]) => String(path).includes('status=3'))).toBe(true));
   });
 
-  it('syncs now, optionally from a request date, and shows what came in', async () => {
+  it('syncs now (no request date to type) and shows what came in', async () => {
     apiPost.mockResolvedValue({ resultCd: '000', message: 'ok', received: 2, updated: 1, lastReqDt: '20261214120000' });
     renderPage(['imports.manage']);
     await screen.findByText('C3460-2019-TZDL');
     fireEvent.click(screen.getByRole('button', { name: 'Sync now' }));
     await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/v1/rra/sync/imports', {}));
     expect(await screen.findByText('2 new, 1 updated.')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Request date (optional)'), { target: { value: '2099-01-01' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Sync now' }));
-    await waitFor(() => expect(apiPost).toHaveBeenLastCalledWith('/api/v1/rra/sync/imports', { lastReqDt: '2099-01-01' }));
+    expect(screen.queryByLabelText('Request date (optional)')).toBeNull();
   });
 
   it('shows the message when the request date is older than the last successful one', async () => {
     apiPost.mockRejectedValue(new ApiClientError(422, { code: 'REQUEST_DATE_TOO_OLD', message: 'Request date must be later than 20261214120000' }));
     renderPage(['imports.manage']);
     await screen.findByText('C3460-2019-TZDL');
-    fireEvent.change(screen.getByLabelText('Request date (optional)'), { target: { value: '2020-01-01' } });
     fireEvent.click(screen.getByRole('button', { name: 'Sync now' }));
     expect(await screen.findByText('Request date must be later than 20261214120000')).toBeTruthy();
   });

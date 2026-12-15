@@ -2,6 +2,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Decimal } from '@cmsr/shared';
 import { createApp } from '../../app.js';
+import { plusOneSecond } from './imports.service.js';
 import { prisma } from '../../lib/prisma.js';
 import { createCompanyWithDevice, startFakeVsdc, vsdcOk } from '../../test/fakeVsdc.js';
 import { createTestCompany, createTestUser } from '../../test/helpers.js';
@@ -42,7 +43,7 @@ describe('import declarations inbox (CMSR-66, T24)', () => {
   it('stores the sample declaration, every field mapped, and lists it with status and RWF value', async () => {
     const res = await sync().expect(200);
     expect(res.body).toMatchObject({ resultCd: '000', received: 1, updated: 0, lastReqDt: expect.stringMatching(/^\d{14}$/) });
-    expect(vsdc.bodies(SELECT_IMPORT_ITEMS_PATH)[0]).toMatchObject({ tin: setup.company.tin, bhfId: '00', lastReqDt: '20180101000000' });
+    expect(vsdc.bodies(SELECT_IMPORT_ITEMS_PATH)[0]).toMatchObject({ tin: setup.company.tin, bhfId: '00', lastReqDt: '20180101000001' }); // the saved date plus one second
 
     const rows = await list().expect(200);
     expect(rows.body.total).toBe(1);
@@ -66,8 +67,8 @@ describe('import declarations inbox (CMSR-66, T24)', () => {
     expect(again.body).toMatchObject({ received: 0, updated: 1 });
     expect(await prisma.importItem.count({ where: { companyId: setup.company.id } })).toBe(1);
     expect((await prisma.importItem.findFirstOrThrow({ where: { companyId: setup.company.id } })).qty.toFixed(2)).toBe('20000.00');
-    // The next request asks RRA from the date saved by the last successful sync.
-    expect(vsdc.bodies(SELECT_IMPORT_ITEMS_PATH)[1]).toMatchObject({ lastReqDt: first });
+    // The next request asks RRA from the saved date plus one second.
+    expect(vsdc.bodies(SELECT_IMPORT_ITEMS_PATH)[1]).toMatchObject({ lastReqDt: plusOneSecond(first) });
     // The screen and the report show the saved request date.
     const state = (await request(app).get('/api/v1/imports/sync-state').set(setup.admin.auth).expect(200)).body;
     expect(state.lastReqDt).toBe((await prisma.syncState.findUniqueOrThrow({ where: { kind: `imports:${setup.hq.id}` } })).lastReqDt);
@@ -115,15 +116,29 @@ describe('import declarations inbox (CMSR-66, T24)', () => {
     expect(vsdc.bodies(SELECT_IMPORT_ITEMS_PATH)[0]).toMatchObject({ lastReqDt: '20200524000000' });
   });
 
-  it('001 (nothing new) is a success that moves the date; another result code does not', async () => {
+  it('adds one second to the saved date, and leaves the saved date alone when RRA sends nothing', async () => {
+    expect(plusOneSecond('20261231235959')).toBe('20270101000000');
+    expect(plusOneSecond('20180101000000')).toBe('20180101000001');
     answer.resultCd = '001';
     const none = await sync().expect(200);
-    expect(none.body).toMatchObject({ resultCd: '001', received: 0 });
-    const afterNone = (await prisma.syncState.findUniqueOrThrow({ where: { kind: `imports:${setup.hq.id}` } })).lastReqDt;
-    expect(afterNone).not.toBe('20180101000000');
+    expect(none.body).toMatchObject({ resultCd: '001', received: 0, lastReqDt: '20180101000000' });
+    const state = await prisma.syncState.findUniqueOrThrow({ where: { kind: `imports:${setup.hq.id}` } });
+    expect(state.lastReqDt).toBe('20180101000000'); // nothing came: the date did not move
+    expect(state.lastSyncAt).toBeTruthy(); // but the pull itself is recorded
+    // Rows came: the date moves forward; an empty pull after that keeps it, and the next ask is that date + 1 second.
+    answer.resultCd = '000';
+    answer.items = [sample()];
+    await sync().expect(200);
+    const moved = (await prisma.syncState.findUniqueOrThrow({ where: { kind: `imports:${setup.hq.id}` } })).lastReqDt;
+    expect(moved).not.toBe('20180101000000');
+    answer.resultCd = '001';
+    answer.items = [];
+    await sync().expect(200);
+    expect((await prisma.syncState.findUniqueOrThrow({ where: { kind: `imports:${setup.hq.id}` } })).lastReqDt).toBe(moved);
+    expect(vsdc.bodies(SELECT_IMPORT_ITEMS_PATH).at(-1)).toMatchObject({ lastReqDt: plusOneSecond(moved) });
     answer.resultCd = '999';
     await sync().expect(200);
-    expect((await prisma.syncState.findUniqueOrThrow({ where: { kind: `imports:${setup.hq.id}` } })).lastReqDt).toBe(afterNone);
+    expect((await prisma.syncState.findUniqueOrThrow({ where: { kind: `imports:${setup.hq.id}` } })).lastReqDt).toBe(moved);
   });
 
   it('skips a malformed row instead of storing half of it, and answers 503 when the VSDC is down', async () => {
