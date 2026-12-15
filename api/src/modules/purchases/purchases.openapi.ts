@@ -43,6 +43,16 @@ const detailSchema = registry.register(
   }),
 );
 const params = z.object({ id: z.string().uuid() });
+const pullStatus = registry.register(
+  'RraPullStatus',
+  z.object({
+    lastReqDt: z.string().openapi({ example: '20261215183000', description: 'The request date RRA was last asked from (yyyyMMddHHmmss); 20180101000000 before the first pull' }),
+    lastSyncAt: z.string().datetime().nullable().openapi({ description: 'When the last successful pull ran; null = never pulled' }),
+    lastResultCd: z.string().nullable(),
+    lastResultMsg: z.string().nullable(),
+  }),
+);
+
 const manage = [PERMISSIONS.PURCHASES_MANAGE] as const;
 
 documentRoute({
@@ -53,8 +63,18 @@ documentRoute({
   description: 'Sales other VSDC taxpayers made to the company TIN for this branch, newest first, filterable by status.',
   access: PURCHASE_READ_PERMISSIONS,
   branchScoped: true,
-  query: z.object({ status: z.enum(['NEW', 'ACCEPTED', 'REJECTED']).optional(), page: z.number().optional(), pageSize: z.number().optional() }),
+  query: z.object({ status: z.enum(['NEW', 'ACCEPTED', 'REJECTED']).optional(), from: z.string().optional().openapi({ example: '2026-12-01' }), to: z.string().optional().openapi({ example: '2026-12-31' }), page: z.number().optional(), pageSize: z.number().optional() }),
   responses: { 200: { description: 'Page of incoming purchases', schema: z.object({ data: z.array(rowSchema), page: z.number(), pageSize: z.number(), total: z.number() }) } },
+});
+documentRoute({
+  method: 'get',
+  path: '/api/v1/purchases/incoming/sync-state',
+  tag: 'Purchases',
+  summary: 'Where the pull of incoming purchases from RRA stands',
+  description: 'The last request date RRA was asked from, when the last successful pull ran, and what RRA answered. Shown on the purchases screens and printed on the purchases report.',
+  access: PURCHASE_READ_PERMISSIONS,
+  branchScoped: true,
+  responses: { 200: { description: 'Pull status', schema: pullStatus } },
 });
 documentRoute({
   method: 'post',
@@ -163,7 +183,7 @@ documentRoute({
   description: 'Every numbered purchase document: manual and RRA purchases (rcptTyCd P) and returns (R), newest first.',
   access: PURCHASE_READ_PERMISSIONS,
   branchScoped: true,
-  query: z.object({ kind: z.enum(['purchase', 'return']).optional(), q: z.string().optional(), page: z.number().optional(), pageSize: z.number().optional() }),
+  query: z.object({ kind: z.enum(['purchase', 'return']).optional(), q: z.string().optional(), from: z.string().optional().openapi({ example: '2026-12-01' }), to: z.string().optional().openapi({ example: '2026-12-31' }), page: z.number().optional(), pageSize: z.number().optional() }),
   responses: { 200: { description: 'Page of purchases', schema: z.object({ data: z.array(purchaseRowSchema), page: z.number(), pageSize: z.number(), total: z.number() }) } },
 });
 documentRoute({

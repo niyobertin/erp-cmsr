@@ -68,6 +68,10 @@ describe('import declarations inbox (CMSR-66, T24)', () => {
     expect((await prisma.importItem.findFirstOrThrow({ where: { companyId: setup.company.id } })).qty.toFixed(2)).toBe('20000.00');
     // The next request asks RRA from the date saved by the last successful sync.
     expect(vsdc.bodies(SELECT_IMPORT_ITEMS_PATH)[1]).toMatchObject({ lastReqDt: first });
+    // The screen and the report show the saved request date.
+    const state = (await request(app).get('/api/v1/imports/sync-state').set(setup.admin.auth).expect(200)).body;
+    expect(state.lastReqDt).toBe((await prisma.syncState.findUniqueOrThrow({ where: { kind: `imports:${setup.hq.id}` } })).lastReqDt);
+    expect(state.lastSyncAt).toBeTruthy();
   });
 
   it('never overwrites an approved or cancelled status set here, nor the mapping and landed cost', async () => {

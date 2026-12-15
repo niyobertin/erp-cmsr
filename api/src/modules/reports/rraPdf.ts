@@ -202,6 +202,8 @@ export type ListPdfInput = {
   generatedAt: Date;
   /** Lines under "Generated on" (the PLU template names the system). */
   footerLines?: string[];
+  /** A line under the date: "Last request date: 2026-12-15 18:30:00" (purchases and imports pulled from RRA). */
+  lastRequest?: string;
 };
 
 /** A landscape list report on RRA's template: bold title, bold company block, brown-grey header, bordered centred cells. */
@@ -212,19 +214,49 @@ export function renderListPdf(input: ListPdfInput): Promise<Buffer> {
   const H = 595.28;
   const left = 49;
   const tableW = W - 2 * left;
-  const total = input.columns.reduce((sum, c) => sum + c.weight, 0);
-  const widths = input.columns.map((c) => (c.weight / total) * tableW);
-  const xs = widths.map((_, i) => left + widths.slice(0, i).reduce((a, b) => a + b, 0));
   const pad = 5;
   const lineH = 9.5;
   const bottom = H - 60;
+  // No cell wraps at a space: the columns take the width their longest line needs, at the largest font (8 down to
+  // 5.5 pt) that fits the page. Only when even 5.5 pt does not fit do the template's column weights (and wrapping) apply.
+  const lines = (text: string) => text.split('\n');
+  const natural = (size: number) =>
+    input.columns.map((column, i) => {
+      doc.font('Helvetica-Bold').fontSize(size);
+      let widest = Math.max(...lines(column.label).map((line) => doc.widthOfString(line)));
+      doc.font('Helvetica').fontSize(size);
+      for (const row of input.rows) widest = Math.max(widest, ...lines(row[i] ?? '').map((line) => doc.widthOfString(line)));
+      if (input.totals && i >= input.totals.labelSpan) {
+        doc.font('Helvetica-Bold');
+        widest = Math.max(widest, ...lines(input.totals.cells[i - input.totals.labelSpan] ?? '').map((line) => doc.widthOfString(line)));
+      }
+      return widest + 2 * pad + 2;
+    });
+  let fontSize = 8;
+  let fitted: number[] | null = null;
+  for (let size = 8; size >= 5.5; size -= 0.5) {
+    const need = natural(size);
+    const sum = need.reduce((x, y) => x + y, 0);
+    if (sum <= tableW) {
+      fontSize = size;
+      fitted = need.map((width) => width + ((tableW - sum) * width) / sum);
+      break;
+    }
+  }
+  if (!fitted) {
+    fontSize = 6.5;
+    const total = input.columns.reduce((sum, c) => sum + c.weight, 0);
+    fitted = input.columns.map((c) => (c.weight / total) * tableW);
+  }
+  const colWidths: number[] = fitted;
+  const xs = colWidths.map((_, i) => left + colWidths.slice(0, i).reduce((x, y) => x + y, 0));
 
   const header = (y: number) => {
-    doc.font('Helvetica-Bold').fontSize(8);
-    const h = Math.max(...input.columns.map((c, i) => doc.heightOfString(c.label, { width: widths[i]! - 2 * pad, align: 'center' }))) + 14;
+    doc.font('Helvetica-Bold').fontSize(fontSize);
+    const h = Math.max(...input.columns.map((c, i) => doc.heightOfString(c.label, { width: colWidths[i]! - 2 * pad, align: 'center' }))) + 14;
     input.columns.forEach((c, i) => {
-      doc.rect(xs[i]!, y, widths[i]!, h).fillAndStroke(LIST_HEAD, '#000000');
-      doc.fillColor('#FFFFFF').text(c.label, xs[i]! + pad, y + (h - doc.heightOfString(c.label, { width: widths[i]! - 2 * pad, align: 'center' })) / 2, { width: widths[i]! - 2 * pad, align: 'center' });
+      doc.rect(xs[i]!, y, colWidths[i]!, h).fillAndStroke(LIST_HEAD, '#000000');
+      doc.fillColor('#FFFFFF').text(c.label, xs[i]! + pad, y + (h - doc.heightOfString(c.label, { width: colWidths[i]! - 2 * pad, align: 'center' })) / 2, { width: colWidths[i]! - 2 * pad, align: 'center' });
     });
     doc.fillColor('#000000');
     return y + h;
@@ -235,11 +267,12 @@ export function renderListPdf(input: ListPdfInput): Promise<Buffer> {
   doc.text(input.tradeName, left, 84, { lineBreak: false });
   doc.text(`TIN: ${input.tin}`, left, 103, { lineBreak: false });
   doc.text(`Date: ${input.dateRange}`, left, 122, { lineBreak: false });
-  let y = header(147);
+  if (input.lastRequest) doc.text(input.lastRequest, left, 141, { lineBreak: false });
+  let y = header(input.lastRequest ? 166 : 147);
 
   const drawRow = (cells: string[], fill?: string, bold = false, spans?: { from: number; to: number; text: string }) => {
-    doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(8);
-    const heights = cells.map((text, i) => doc.heightOfString(text || ' ', { width: widths[i]! - 2 * pad, align: 'center', lineGap: 1 }));
+    doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(fontSize);
+    const heights = cells.map((text, i) => doc.heightOfString(text || ' ', { width: colWidths[i]! - 2 * pad, align: 'center', lineGap: 1 }));
     const h = Math.max(lineH + 2 * pad, ...heights.map((x) => x + 2 * pad));
     if (y + h > bottom) {
       doc.addPage({ size: [841.89, 595.28], margin: 0 });
@@ -247,10 +280,10 @@ export function renderListPdf(input: ListPdfInput): Promise<Buffer> {
     }
     cells.forEach((text, i) => {
       if (spans && i > spans.from && i <= spans.to) return;
-      const wide = spans && i === spans.from ? xs[spans.to]! + widths[spans.to]! - xs[i]! : widths[i]!;
+      const wide = spans && i === spans.from ? xs[spans.to]! + colWidths[spans.to]! - xs[i]! : colWidths[i]!;
       doc.rect(xs[i]!, y, wide, h).fillAndStroke(fill ?? '#FFFFFF', '#000000');
       const t = spans && i === spans.from ? spans.text : text;
-      doc.fillColor('#000000').font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(8).text(t, xs[i]! + pad, y + (h - doc.heightOfString(t || ' ', { width: wide - 2 * pad, align: 'center', lineGap: 1 })) / 2, { width: wide - 2 * pad, align: 'center', lineGap: 1 });
+      doc.fillColor('#000000').font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(fontSize).text(t, xs[i]! + pad, y + (h - doc.heightOfString(t || ' ', { width: wide - 2 * pad, align: 'center', lineGap: 1 })) / 2, { width: wide - 2 * pad, align: 'center', lineGap: 1 });
     });
     y += h;
   };

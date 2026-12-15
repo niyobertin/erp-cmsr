@@ -13,6 +13,7 @@
 import { accountingHook } from '../accounting/accounting.hooks.js';
 import { Prisma } from '@prisma/client';
 import {
+  addDaysIso,
   kigaliDayStart,
   toKigaliIsoDate,
   toVsdcDate,
@@ -441,6 +442,7 @@ export async function listPurchases(query: ListPurchasesQuery, ctx: Pick<Purchas
     branchId: ctx.branchId,
     invcNo: { not: null },
     ...(query.kind ? { receiptTypeCd: query.kind === 'return' ? 'R' : 'P' } : {}),
+    ...(query.from || query.to ? { purchasedAt: { ...(query.from ? { gte: kigaliDayStart(query.from) } : {}), ...(query.to ? { lt: kigaliDayStart(addDaysIso(query.to, 1)) } : {}) } } : {}),
   };
   if (query.q) {
     const number = Number(query.q);

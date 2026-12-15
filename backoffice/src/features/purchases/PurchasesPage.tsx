@@ -10,7 +10,9 @@ import { useDebouncedValue } from '../../lib/useDebouncedValue.js';
 import { useAuth } from '../auth/useAuth.js';
 import { Pager } from '../inventory/parts.js';
 import { formatMoney } from '../reports/format.js';
-import { usePurchases } from './api.js';
+import { useToast } from '../../components/ui/feedback.js';
+import { usePurchases, useSyncIncoming } from './api.js';
+import { PullStatusBar } from './PullStatusBar.js';
 import { NewPurchaseDrawer } from './NewPurchaseDrawer.js';
 import { PurchaseDrawer } from './PurchaseDrawer.js';
 
@@ -26,8 +28,20 @@ export function PurchasesPage() {
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const toast = useToast();
+  const sync = useSyncIncoming();
   const q = useDebouncedValue(search.trim(), 300);
-  const rows = usePurchases(kind, q, page);
+  const rows = usePurchases(kind, q, page, { from, to });
+  const pull = async () => {
+    try {
+      const result = await sync.mutateAsync();
+      toast.success(en.purchases.pull.done(result.received, result.duplicates));
+    } catch (caught) {
+      toast.error(caught instanceof Error ? caught.message : en.common.error);
+    }
+  };
 
   return (
     <Can permission={PURCHASE_READ_PERMISSIONS} fallback={<ErrorState message={en.common.forbidden} />}>
@@ -44,6 +58,7 @@ export function PurchasesPage() {
             ) : undefined
           }
         />
+        {activeBranchId && <PullStatusBar kind="purchases" onPull={canManage ? () => void pull() : undefined} pulling={sync.isPending} />}
         {!activeBranchId ? (
           <EmptyState message={en.purchases.incoming.noBranch} />
         ) : (
@@ -66,7 +81,15 @@ export function PurchasesPage() {
                   </button>
                 ))}
               </div>
-              <label className="relative ml-auto min-w-[240px]">
+              <label className="ml-auto space-y-1 text-xs font-medium text-slate-600">
+                <span>{en.purchases.pull.from}</span>
+                <input type="date" className="field-input" value={from} max={to || undefined} onChange={(event) => { setFrom(event.target.value); setPage(1); }} />
+              </label>
+              <label className="space-y-1 text-xs font-medium text-slate-600">
+                <span>{en.purchases.pull.to}</span>
+                <input type="date" className="field-input" value={to} min={from || undefined} onChange={(event) => { setTo(event.target.value); setPage(1); }} />
+              </label>
+              <label className="relative min-w-[240px]">
                 <span className="sr-only">{t.search}</span>
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
                 <input className="field-input pl-9" placeholder={t.search} value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
@@ -78,7 +101,7 @@ export function PurchasesPage() {
               {rows.data?.data.length === 0 && <EmptyState message={t.empty} />}
               {rows.data && rows.data.data.length > 0 && (
                 <div className={clsx('overflow-x-auto', rows.isPlaceholderData && 'opacity-60')}>
-                  <table className="w-full min-w-[860px] text-left text-sm">
+                  <table className="w-full min-w-[860px] text-left text-sm [&_td]:whitespace-nowrap [&_th]:whitespace-nowrap">
                     <caption className="sr-only">{t.title}</caption>
                     <thead>
                       <tr className="bg-slate-50 text-xs font-semibold text-slate-700">

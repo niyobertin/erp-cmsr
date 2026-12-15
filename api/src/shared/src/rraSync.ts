@@ -63,3 +63,14 @@ export const JOB_QUEUES = {
 
 /** Job data of the rra-sync queue. Without deviceId the worker uses any initialized device. */
 export type RraSyncJob = { kind: SyncKind; deviceId?: string; reason: 'schedule' | 'device-initialized' | 'manual' };
+
+/**
+ * Where a pull from RRA stands (purchases, imports): the request date RRA was last asked from (yyyyMMddHHmmss),
+ * when the last successful pull ran, and what RRA answered last. lastSyncAt is null until a pull succeeded.
+ */
+export type RraPullStatusDto = {
+  lastReqDt: string;
+  lastSyncAt: string | null;
+  lastResultCd: string | null;
+  lastResultMsg: string | null;
+};

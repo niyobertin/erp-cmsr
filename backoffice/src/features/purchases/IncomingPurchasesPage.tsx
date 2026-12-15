@@ -12,6 +12,7 @@ import { Pager } from '../inventory/parts.js';
 import { formatMoney } from '../reports/format.js';
 import { useIncomingPurchases, useSyncIncoming } from './api.js';
 import { IncomingPurchaseDrawer } from './IncomingPurchaseDrawer.js';
+import { PullStatusBar } from './PullStatusBar.js';
 import { STATUS_TONE } from './status.js';
 
 const t = en.purchases.incoming;
@@ -25,7 +26,9 @@ export function IncomingPurchasesPage() {
   const [status, setStatus] = useState<IncomingPurchaseStatus | ''>('NEW');
   const [page, setPage] = useState(1);
   const [openId, setOpenId] = useState<string | null>(null);
-  const rows = useIncomingPurchases(status, page);
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const rows = useIncomingPurchases(status, page, { from, to });
   const sync = useSyncIncoming();
 
   const runSync = async () => {
@@ -52,11 +55,13 @@ export function IncomingPurchasesPage() {
             ) : undefined
           }
         />
+        {activeBranchId && <PullStatusBar kind="purchases" />}
         {!activeBranchId ? (
           <EmptyState message={t.noBranch} />
         ) : (
           <Card className="overflow-hidden">
-            <div role="tablist" aria-label={t.status} className="flex flex-wrap gap-1 border-b border-slate-100 p-3">
+            <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-100 p-3">
+            <div role="tablist" aria-label={t.status} className="flex flex-wrap gap-1">
               {(['', ...INCOMING_PURCHASE_STATUSES] as const).map((value) => (
                 <button
                   key={value || 'all'}
@@ -76,13 +81,24 @@ export function IncomingPurchasesPage() {
                 </button>
               ))}
             </div>
+              <div className="flex flex-wrap items-end gap-3">
+                <label className="space-y-1 text-xs font-medium text-slate-600">
+                  <span>{en.purchases.pull.from}</span>
+                  <input type="date" className="field-input" value={from} max={to || undefined} onChange={(event) => { setFrom(event.target.value); setPage(1); }} />
+                </label>
+                <label className="space-y-1 text-xs font-medium text-slate-600">
+                  <span>{en.purchases.pull.to}</span>
+                  <input type="date" className="field-input" value={to} min={from || undefined} onChange={(event) => { setTo(event.target.value); setPage(1); }} />
+                </label>
+              </div>
+            </div>
             <div className="p-2">
               {rows.isLoading && <LoadingState />}
               {rows.isError && <ErrorState message={rows.error.message} onRetry={() => void rows.refetch()} />}
               {rows.data?.data.length === 0 && <EmptyState message={status === 'NEW' ? t.emptyNew : t.empty} />}
               {rows.data && rows.data.data.length > 0 && (
                 <div className={clsx('overflow-x-auto', rows.isPlaceholderData && 'opacity-60')}>
-                  <table className="w-full min-w-[860px] text-left text-sm">
+                  <table className="w-full min-w-[860px] text-left text-sm [&_td]:whitespace-nowrap [&_th]:whitespace-nowrap">
                     <caption className="sr-only">{t.title}</caption>
                     <thead>
                       <tr className="bg-slate-50 text-xs font-semibold text-slate-700">

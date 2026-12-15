@@ -9,6 +9,7 @@ import { useToast } from '../../components/ui/feedback.js';
 import { en } from '../../i18n/en.js';
 import { useDebouncedValue } from '../../lib/useDebouncedValue.js';
 import { useAuth } from '../auth/useAuth.js';
+import { PullStatusBar } from '../purchases/PullStatusBar.js';
 import { downloadDetailedReport, useDetailedReport } from './api.js';
 
 const t = en.detailedReports;
@@ -58,6 +59,7 @@ export function DetailedReportsPage() {
             </span>
           }
         />
+        {activeBranchId && (kind === 'purchases' || kind === 'imports') && <PullStatusBar kind={kind} />}
         {!activeBranchId ? (
           <EmptyState message={t.noBranch} />
         ) : (
@@ -112,7 +114,7 @@ export function DetailedReportsPage() {
               {data && data.truncated && <p className="px-3 py-2 text-xs text-amber-700">{t.truncated}</p>}
               {data && data.rows.length > 0 && (
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[800px] text-left text-sm">
+                  <table className="w-full min-w-[800px] text-left text-sm [&_td]:whitespace-nowrap [&_th]:whitespace-nowrap">
                     <caption className="sr-only">{data.title}</caption>
                     <thead>
                       <tr className="bg-slate-50 text-xs font-semibold text-slate-700">

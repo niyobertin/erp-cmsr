@@ -12,11 +12,11 @@ import { useAuth } from '../auth/useAuth.js';
 
 const useBranch = () => useAuth().activeBranchId ?? '';
 
-export function useIncomingPurchases(status: IncomingPurchaseStatus | '', page: number) {
+export function useIncomingPurchases(status: IncomingPurchaseStatus | '', page: number, range: { from?: string; to?: string } = {}) {
   const branch = useBranch();
   return useQuery({
-    queryKey: ['purchases', branch, 'incoming', status, page],
-    queryFn: () => api.get<IncomingPurchaseListDto>(`/api/v1/purchases/incoming?status=${status}&page=${page}&pageSize=25`),
+    queryKey: ['purchases', branch, 'incoming', status, page, range.from ?? '', range.to ?? ''],
+    queryFn: () => api.get<IncomingPurchaseListDto>(`/api/v1/purchases/incoming?status=${status}&from=${range.from ?? ''}&to=${range.to ?? ''}&page=${page}&pageSize=25`),
     placeholderData: keepPreviousData,
     enabled: branch !== '',
   });
@@ -59,11 +59,11 @@ export function useRejectIncoming(id: string) {
 
 /* ---------- Manual purchases and returns (CMSR-63) ---------- */
 
-export function usePurchases(kind: '' | 'purchase' | 'return', q: string, page: number) {
+export function usePurchases(kind: '' | 'purchase' | 'return', q: string, page: number, range: { from?: string; to?: string } = {}) {
   const branch = useBranch();
   return useQuery({
-    queryKey: ['purchases', branch, 'list', kind, q, page],
-    queryFn: () => api.get<PurchaseListDto>(`/api/v1/purchases?kind=${kind}&q=${encodeURIComponent(q)}&page=${page}&pageSize=25`),
+    queryKey: ['purchases', branch, 'list', kind, q, page, range.from ?? '', range.to ?? ''],
+    queryFn: () => api.get<PurchaseListDto>(`/api/v1/purchases?kind=${kind}&q=${encodeURIComponent(q)}&from=${range.from ?? ''}&to=${range.to ?? ''}&page=${page}&pageSize=25`),
     placeholderData: keepPreviousData,
     enabled: branch !== '',
   });

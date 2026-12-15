@@ -2,6 +2,7 @@ import { CODE_CLASSES, Decimal, kigaliDayStart, toKigaliIsoDate, addDaysIso, typ
 import { config } from '../../lib/config.js';
 import { prisma } from '../../lib/prisma.js';
 import { listCodes } from '../rra/codes.service.js';
+import { formatReqDt, pullStatus } from '../rra/pullStatus.js';
 import { amountText, fixedText, renderListPdf, type ListPdfInput } from './rraPdf.js';
 
 /**
@@ -198,7 +199,13 @@ export async function rraListPdf(kind: RraListKind, query: DetailedReportQuery, 
   const { from, to } = range(query);
   const input = kind === 'sales' ? await salesInput(query, ctx, from, to) : kind === 'purchases' ? await purchasesInput(query, ctx, from, to) : await importsInput(query, ctx, from, to);
   const co = await company(ctx.companyId);
-  return { file: await renderListPdf({ ...input, tradeName: co.tradeName, tin: co.tin, generatedAt: new Date() }), base: `${kind}-${from}-${to}` };
+  // Purchases and imports are pulled from RRA: say from which request date, and when.
+  let lastRequest: string | undefined;
+  if (kind !== 'sales') {
+    const status = await pullStatus(kind, ctx.branchId);
+    lastRequest = status.lastSyncAt ? `Last request date: ${formatReqDt(status.lastReqDt)}` : 'Last request date: not pulled from RRA yet';
+  }
+  return { file: await renderListPdf({ ...input, tradeName: co.tradeName, tin: co.tin, generatedAt: new Date(), lastRequest }), base: `${kind}-${from}-${to}` };
 }
 
 /** The PLU report on the template (RRA #24, T21). */

@@ -191,7 +191,13 @@ function toRow(row: IncomingRow): IncomingPurchaseRowDto {
 }
 
 export async function listIncoming(query: ListIncomingPurchasesQuery, ctx: Pick<PurchaseContext, 'companyId' | 'branchId'>): Promise<IncomingPurchaseListDto> {
-  const where: Prisma.RraIncomingPurchaseWhereInput = { companyId: ctx.companyId, branchId: ctx.branchId, ...(query.status ? { status: query.status } : {}) };
+  const where: Prisma.RraIncomingPurchaseWhereInput = {
+    companyId: ctx.companyId,
+    branchId: ctx.branchId,
+    ...(query.status ? { status: query.status } : {}),
+    // salesDate is kept as RRA sends it: yyyyMMdd.
+    ...(query.from || query.to ? { salesDate: { ...(query.from ? { gte: query.from.replaceAll('-', '') } : {}), ...(query.to ? { lte: query.to.replaceAll('-', '') } : {}) } } : {}),
+  };
   const [rows, total] = await Promise.all([
     prisma.rraIncomingPurchase.findMany({
       where,

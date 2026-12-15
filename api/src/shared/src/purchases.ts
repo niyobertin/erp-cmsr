@@ -12,6 +12,9 @@ const blank = (value: unknown) => (typeof value === 'string' && value.trim() ===
 /** GET /purchases/incoming (CMSR-62). */
 export const listIncomingPurchasesQuerySchema = z.object({
   status: z.preprocess(blank, z.enum(INCOMING_PURCHASE_STATUSES).optional()),
+  /** Sales date of the supplier's invoice, Kigali days, inclusive. */
+  from: z.preprocess(blank, z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use yyyy-mm-dd').optional()),
+  to: z.preprocess(blank, z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use yyyy-mm-dd').optional()),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
@@ -130,6 +133,9 @@ export const PURCHASE_KINDS = ['purchase', 'return'] as const;
 export const listPurchasesQuerySchema = z.object({
   kind: z.preprocess(blank, z.enum(PURCHASE_KINDS).optional()),
   q: z.preprocess(blank, z.string().trim().max(60).optional()),
+  /** Purchase date, Kigali days, inclusive. */
+  from: z.preprocess(blank, z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use yyyy-mm-dd').optional()),
+  to: z.preprocess(blank, z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use yyyy-mm-dd').optional()),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });

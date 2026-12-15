@@ -10,7 +10,8 @@ import { ToastProvider } from '../../components/ui/Toast.js';
 
 const apiGet = vi.hoisted(() => vi.fn());
 const apiPostWithHeaders = vi.hoisted(() => vi.fn());
-vi.mock('../../lib/api.js', () => ({ api: { get: apiGet, post: vi.fn(), postWithHeaders: apiPostWithHeaders }, session: { getAccessToken: () => 't', getBranchId: () => 'b1' } }));
+const apiPost = vi.hoisted(() => vi.fn());
+vi.mock('../../lib/api.js', () => ({ api: { get: apiGet, post: apiPost, postWithHeaders: apiPostWithHeaders }, session: { getAccessToken: () => 't', getBranchId: () => 'b1' } }));
 const { PurchasesPage } = await import('./PurchasesPage.js');
 
 const row = {
@@ -44,6 +45,7 @@ beforeEach(() => {
   apiGet.mockImplementation(async (path: string) => {
     if (path.startsWith('/api/v1/purchases?')) return list;
     if (path === '/api/v1/purchases/p1') return detail;
+    if (path === '/api/v1/purchases/incoming/sync-state') return { lastReqDt: '20261215183000', lastSyncAt: '2026-12-15T16:30:05.000Z', lastResultCd: '000', lastResultMsg: 'ok' };
     if (path.startsWith('/api/v1/suppliers')) return { data: [{ id: 's1', name: 'Local farm', tin: null, active: true }], page: 1, pageSize: 100, total: 1 };
     if (path.startsWith('/api/v1/items')) return { data: [{ id: 'i1', itemCd: 'RW2NTU0000001', name: 'Maize flour', taxTyCd: 'B', active: true }], page: 1, pageSize: 100, total: 1 };
     if (path.startsWith('/api/v1/rra/codes')) return { data: [{ cd: '01', name: 'CASH' }] };
@@ -56,6 +58,26 @@ afterEach(() => {
 });
 
 describe('Purchases > Purchases (CMSR-63)', () => {
+  it('shows the last request date, pulls from RRA, filters by date, and keeps table cells on one line', async () => {
+    apiPost.mockResolvedValue({ resultCd: '000', message: 'ok', received: 2, duplicates: 1, lastReqDt: '20261215190000' });
+    renderPage();
+    const table = await screen.findByRole('table', { name: 'Purchases' });
+    expect(await screen.findByText('2026-12-15 18:30:00')).toBeTruthy();
+    expect(table.className).toContain('[&_td]:whitespace-nowrap');
+    fireEvent.click(screen.getByRole('button', { name: 'Pull from RRA' }));
+    await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/v1/purchases/incoming/sync', {}));
+    expect(await screen.findByText('2 new from RRA, 1 already here.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-12-01' } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-12-31' } });
+    await waitFor(() => expect(apiGet.mock.calls.some(([path]) => String(path).includes('from=2026-12-01&to=2026-12-31'))).toBe(true));
+  });
+
+  it('says when nothing was pulled from RRA yet', async () => {
+    apiGet.mockImplementation(async (path: string) => (path === '/api/v1/purchases/incoming/sync-state' ? { lastReqDt: '20180101000000', lastSyncAt: null, lastResultCd: null, lastResultMsg: null } : path.startsWith('/api/v1/purchases?') ? list : { data: [] }));
+    renderPage();
+    expect(await screen.findByText('not pulled from RRA yet')).toBeTruthy();
+  });
+
   it('lists purchases and validates the new purchase form before sending', async () => {
     renderPage();
     const table = await screen.findByRole('table', { name: 'Purchases' });

@@ -52,6 +52,17 @@ documentRoute({
 
 documentRoute({
   method: 'get',
+  path: '/api/v1/imports/sync-state',
+  tag,
+  summary: 'Where the pull of import declarations from RRA stands',
+  description: 'The last request date RRA was asked from (yyyyMMddHHmmss; 20180101000000 before the first pull), when the last successful pull ran, and what RRA answered. Printed on the imports report.',
+  access: IMPORT_READ_PERMISSIONS,
+  branchScoped: true,
+  responses: { 200: { description: 'Pull status', schema: z.object({ lastReqDt: z.string(), lastSyncAt: z.string().datetime().nullable(), lastResultCd: z.string().nullable(), lastResultMsg: z.string().nullable() }) } },
+});
+
+documentRoute({
+  method: 'get',
   path: '/api/v1/imports/:id',
   tag,
   summary: 'One import declaration item',

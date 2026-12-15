@@ -12,6 +12,7 @@ import { useAuth } from '../auth/useAuth.js';
 import { Pager } from '../inventory/parts.js';
 import { formatMoney } from '../reports/format.js';
 import { useApproveImport, useImports, useSyncImports } from './api.js';
+import { PullStatusBar } from '../purchases/PullStatusBar.js';
 import { CancelImportDialog, MapImportDialog } from './ImportDecisionDialogs.js';
 
 const t = en.imports;
@@ -71,6 +72,7 @@ export function ImportsPage() {
     <Can permission={IMPORT_READ_PERMISSIONS} fallback={<ErrorState message={en.common.forbidden} />}>
       <div className="space-y-6">
         <PageHeader icon={<PackageOpen className="h-8 w-8" />} title={t.title} description={t.intro} />
+        {activeBranchId && <PullStatusBar kind="imports" />}
         {!activeBranchId ? (
           <EmptyState message={t.noBranch} />
         ) : (
@@ -117,7 +119,7 @@ export function ImportsPage() {
               {rows.data?.data.length === 0 && <EmptyState message={t.empty} />}
               {rows.data && rows.data.data.length > 0 && (
                 <div className={clsx('overflow-x-auto', rows.isPlaceholderData && 'opacity-60')}>
-                  <table className="w-full min-w-[1100px] text-left text-sm">
+                  <table className="w-full min-w-[1100px] text-left text-sm [&_td]:whitespace-nowrap [&_th]:whitespace-nowrap">
                     <caption className="sr-only">{t.title}</caption>
                     <thead>
                       <tr className="bg-slate-50 text-xs font-semibold text-slate-700">

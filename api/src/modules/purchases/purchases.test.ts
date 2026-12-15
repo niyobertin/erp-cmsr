@@ -48,12 +48,23 @@ afterAll(async () => {
 
 describe('RRA incoming purchases (CMSR-62, T22)', () => {
   it('pulls the purchases RRA holds for the branch once; a re-sync ignores duplicates', async () => {
+    // Before the first pull: no request date saved yet.
+    const never = await request(app).get('/api/v1/purchases/incoming/sync-state').set(setup.admin.auth).expect(200);
+    expect(never.body).toEqual({ lastReqDt: '20180101000000', lastSyncAt: null, lastResultCd: null, lastResultMsg: null });
     const first = await sync(setup).expect(200);
     expect(first.body).toMatchObject({ resultCd: '000', received: 1, duplicates: 0 });
     expect((await sync(setup).expect(200)).body).toMatchObject({ resultCd: '001', received: 0 });
     await prisma.syncState.update({ where: { kind: `purchases:${setup.hq.id}` }, data: { lastReqDt: '20180101000000' } });
     expect((await sync(setup).expect(200)).body).toMatchObject({ received: 0, duplicates: 1 });
 
+    // The saved request date moved to the time of the pull, and the date filters narrow the list.
+    const pulled = (await request(app).get('/api/v1/purchases/incoming/sync-state').set(setup.admin.auth).expect(200)).body;
+    expect(pulled.lastReqDt).toMatch(/^\d{14}$/);
+    expect(pulled.lastReqDt > '20180101000000').toBe(true);
+    expect(pulled.lastSyncAt).toBeTruthy();
+    expect((await request(app).get('/api/v1/purchases/incoming?from=2999-01-01').set(setup.admin.auth).expect(200)).body.total).toBe(0);
+    expect((await request(app).get('/api/v1/purchases/incoming?from=2026-12-01&to=2026-12-31').set(setup.admin.auth).expect(200)).body.total).toBe(1);
+    expect((await request(app).get('/api/v1/purchases?from=2999-01-01').set(setup.admin.auth).expect(200)).body.total).toBe(0);
     const rows = await list(setup, 'NEW').expect(200);
     expect(rows.body).toMatchObject({ total: 1, data: [{ spplrTin: '999991111', spplrInvcNo: 2, totAmt: '7000.00', totTaxAmt: '1067.80', itemCount: 1, status: 'NEW' }] });
   });

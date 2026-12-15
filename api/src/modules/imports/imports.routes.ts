@@ -12,6 +12,7 @@ const idParams = z.object({ id: z.string().uuid() });
 /** /api/v1/imports: customs import declarations of the active branch (CMSR-66). Branch data. */
 export const importsRouter: Router = Router();
 importsRouter.get('/', requirePermission(...IMPORT_READ_PERMISSIONS), branchScope, validate({ query: listImportsQuerySchema }), controller.list);
+importsRouter.get('/sync-state', requirePermission(...IMPORT_READ_PERMISSIONS), branchScope, controller.pullStatusOf);
 importsRouter.get('/:id', requirePermission(...IMPORT_READ_PERMISSIONS), branchScope, validate({ params: idParams }), controller.get);
 
 // CMSR-67: decide a declaration. The service writes its own audit rows inside the decision's transaction.

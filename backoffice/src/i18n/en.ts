@@ -2490,6 +2490,19 @@ export const en = {
     },
   },
   purchases: {
+    pull: {
+      lastRequest: 'Last request date',
+      never: 'not pulled from RRA yet',
+      pulledAt: (time: string) => `pulled ${time}`,
+      lastAnswer: (code: string, message: string | null) => `RRA answered ${code}${message ? `: ${message}` : ''}`,
+      loading: 'Reading the last request date…',
+      unavailable: 'The last request date is not available.',
+      pull: 'Pull from RRA',
+      pulling: 'Pulling…',
+      done: (received: number, duplicates: number) => `${received} new from RRA${duplicates ? `, ${duplicates} already here` : ''}.`,
+      from: 'From',
+      to: 'To',
+    },
     list: {
       title: 'Purchases',
       intro: 'Every purchase and return to a supplier, with its RRA status. Record purchases from suppliers without EBM here; purchases from EBM suppliers arrive in RRA purchases.',

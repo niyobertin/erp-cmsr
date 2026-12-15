@@ -1,3 +1,4 @@
+import { pullStatus } from '../rra/pullStatus.js';
 import type { Request, Response } from 'express';
 import type { ApproveImportInput, CancelImportInput, ListImportsQuery, MapImportInput, SyncImportsInput } from '@cmsr/shared';
 import { AppError } from '../../lib/errors.js';
@@ -44,4 +45,9 @@ export async function approve(req: Request, res: Response) {
 
 export async function cancel(req: Request, res: Response) {
   res.json(await decisions.cancelImport(req.params.id as string, req.body as CancelImportInput, ctxOf(req)));
+}
+
+/** GET /imports/sync-state: the request date RRA was last asked from. */
+export async function pullStatusOf(req: Request, res: Response) {
+  res.json(await pullStatus('imports', req.branchId!));
 }

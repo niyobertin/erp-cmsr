@@ -143,7 +143,13 @@ describe('RRA report templates (X, Z, PLU, sales, purchases, imports)', () => {
     for (const label of ['Purchases REPORT', 'Supplier TIN', 'Supplier Name', 'Invoice Number', 'Request Date', 'Total Item', '999909695', 'TESTING COMPANY 14 LTD', '2440932811', '9,000', `Report item=>${item.itemCd}=>1U`]) expect(purchases, label).toContain(label);
 
     const imports = pdfText((await get(`/reports/detailed/imports?from=${today}&to=${today}&format=pdf`).expect(200)).body as Buffer);
-    for (const label of ['Imports REPORT', 'Declaration', 'Quantity', 'Supplier name', 'Agent name', 'Foreign', 'C1416-2020', 'RECT TUBE', '32002', 'KGM', 'DOSHI & CO', 'CARE CLEARING', '25296', 'USD']) expect(imports, label).toContain(label);
+    for (const label of ['Imports REPORT', 'Declaration', 'Quantity', 'Supplier name', 'Agent name', 'Foreign', 'C1416-2020-KESCT', 'RECT TUBE 80*40*1.12MM*6MTR', '32002', 'KGM', 'DOSHI & CO HARD WARE LTD-SPD', 'CARE CLEARING AND FREIGHT', '25296', 'USD', 'Last request date: not pulled from RRA yet']) expect(imports, label).toContain(label);
+
+    // Once RRA was asked, the reports say from which request date.
+    await prisma.syncState.createMany({ data: [`purchases:${setup.hq.id}`, `imports:${setup.hq.id}`].map((kind) => ({ kind, lastReqDt: '20261215183000', lastSyncAt: new Date(), lastResultCd: '000' })) });
+    expect(pdfText((await get(`/reports/detailed/purchases?from=${today}&to=${today}&format=pdf`).expect(200)).body as Buffer)).toContain('Last request date: 2026-12-15 18:30:00');
+    expect(pdfText((await get(`/reports/detailed/imports?from=${today}&to=${today}&format=pdf`).expect(200)).body as Buffer)).toContain('Last request date: 2026-12-15 18:30:00');
+    expect(pdfText(sales.body as Buffer)).not.toContain('Last request date');
 
     // Other detailed kinds keep their table PDF; CSV and Excel are unchanged.
     expect((await get(`/reports/detailed/stock?from=${today}&to=${today}&format=pdf`).expect(200)).headers['content-type']).toBe('application/pdf');

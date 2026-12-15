@@ -1,3 +1,4 @@
+import { pullStatus } from '../rra/pullStatus.js';
 import type { Request, Response } from 'express';
 import type { AcceptIncomingPurchase, CreatePurchase, ListIncomingPurchasesQuery, ListPurchasesQuery, PurchaseReturn, RejectIncomingPurchase } from '@cmsr/shared';
 import { AppError } from '../../lib/errors.js';
@@ -61,4 +62,9 @@ export async function createPurchase(req: Request, res: Response) {
 
 export async function createReturn(req: Request, res: Response) {
   res.status(201).json(await manual.createPurchaseReturn(String(req.params.id), req.body as PurchaseReturn, context(req)));
+}
+
+/** GET /purchases/incoming/sync-state: the request date RRA was last asked from. */
+export async function incomingPullStatus(req: Request, res: Response) {
+  res.json(await pullStatus('purchases', req.branchId!));
 }

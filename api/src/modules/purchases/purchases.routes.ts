@@ -35,6 +35,7 @@ purchasesRouter.post(
   audit('UPDATE', 'SyncState'),
   controller.syncIncoming,
 );
+purchasesRouter.get('/incoming/sync-state', requirePermission(...PURCHASE_READ_PERMISSIONS), branchScope, controller.incomingPullStatus);
 purchasesRouter.get(
   '/incoming/:id',
   requirePermission(...PURCHASE_READ_PERMISSIONS),
