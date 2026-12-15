@@ -72,7 +72,7 @@ describe('trial balance, profit and loss, balance sheet (CMSR-73)', () => {
       data: { companyId: setup.company.id, branchId: setup.hq.id, purchaseNo: `P-${randomUUID().slice(0, 8)}`, supplierName: 'Mills', totalAmount: '118000', totTaxAmt: '18000', totTaxblAmt: '100000', purchasedAt: new Date(), paymentTypeCd: '01' },
     });
     await prisma.$transaction((tx) => accountingHook.postPurchase(tx, purchase.id));
-    const rent = (await request(app).post('/api/v1/accounts').set(auth()).send({ code: '6300', name: 'Rent', type: 'EXPENSE', parentId: null }).expect(201)).body;
+    const rent = (await request(app).post('/api/v1/accounts').set(auth()).send({ code: '6900', name: 'Rent', type: 'EXPENSE', parentId: null }).expect(201)).body;
     await request(app).post('/api/v1/expenses').set(auth()).send({ accountId: rent.id, amount: 150000, methodCd: '01', description: 'Rent' }).expect(201);
   });
 
@@ -101,7 +101,7 @@ describe('trial balance, profit and loss, balance sheet (CMSR-73)', () => {
     expect(Number(pl.totals.income)).toBeGreaterThan(0);
     expect(Number(pl.totals.costOfSales)).toBeGreaterThan(0);
     expect(pl.totals.grossProfit).toBe((Number(pl.totals.income) - Number(pl.totals.costOfSales)).toFixed(2));
-    expect(pl.expenses.map((r: { code: string }) => r.code)).toContain('6300');
+    expect(pl.expenses.map((r: { code: string }) => r.code)).toContain('6900');
     expect(pl.totals.netProfit).toBe((Number(pl.totals.grossProfit) - Number(pl.totals.expenses)).toFixed(2));
     expect(pl.income[0]).toMatchObject({ code: '4000', compare: null });
   });

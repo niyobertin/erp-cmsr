@@ -1954,3 +1954,62 @@ model LeaveRequest {
   @@index([employeeId, status])
   @@index([status, fromDate])
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// CMSR-75: payroll. Rates and PAYE bands are data (StatutoryRate), never constants in code.
+// ---------------------------------------------------------------------------------------------------------------
+enum PayrollStatus {
+  DRAFT
+  APPROVED
+  PAID
+}
+
+model StatutoryRate {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String   @db.Uuid
+  code      String   @db.VarChar(40)
+  value     Json
+  validFrom DateTime @db.Date
+  // false = a placeholder nobody has confirmed with RRA / RSSB yet.
+  verified  Boolean  @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([companyId, code, validFrom])
+}
+
+model PayrollRun {
+  id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId    String        @db.Uuid
+  period       String        @db.VarChar(7)
+  status       PayrollStatus @default(DRAFT)
+  createdById  String        @db.Uuid
+  createdAt    DateTime      @default(now()) @db.Timestamptz(6)
+  approvedById String?       @db.Uuid
+  approvedAt   DateTime?     @db.Timestamptz(6)
+  paidById     String?       @db.Uuid
+  paidAt       DateTime?     @db.Timestamptz(6)
+  payslips     Payslip[]
+
+  @@unique([companyId, period])
+}
+
+model Payslip {
+  id             String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  runId          String     @db.Uuid
+  employeeId     String     @db.Uuid
+  employeeName   String     @db.VarChar(120)
+  position       String     @db.VarChar(80)
+  baseSalary     Decimal    @db.Decimal(18, 2)
+  workingDays    Int
+  unpaidDays     Decimal    @default(0) @db.Decimal(6, 1)
+  allowances     Decimal    @default(0) @db.Decimal(18, 2)
+  overtime       Decimal    @default(0) @db.Decimal(18, 2)
+  otherDeduction Decimal    @default(0) @db.Decimal(18, 2)
+  gross          Decimal    @db.Decimal(18, 2)
+  lines          Json
+  employerLines  Json
+  netPay         Decimal    @db.Decimal(18, 2)
+  run            PayrollRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, employeeId])
+}

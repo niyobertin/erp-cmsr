@@ -44,3 +44,4 @@ export * from './accounting.js';
 export * from './finance.js';
 export * from './financialStatements.js';
 export * from './hr.js';
+export * from './payroll.js';

@@ -129,12 +129,12 @@ describe('AR / AP ageing (CMSR-72)', () => {
 
 describe('expenses (CMSR-72)', () => {
   it('posts Dr expense account / Cr cash in the same transaction, numbers the expense and filters the list', async () => {
-    const rent = await request(app).post('/api/v1/accounts').set(auth()).send({ code: '6300', name: 'Rent', type: 'EXPENSE' }).expect(201);
+    const rent = await request(app).post('/api/v1/accounts').set(auth()).send({ code: '6900', name: 'Rent', type: 'EXPENSE' }).expect(201);
     const res = await request(app).post('/api/v1/expenses').set(auth()).send({ accountId: rent.body.id, amount: 150000, methodCd: '01', payee: 'Landlord', description: 'December rent', paidAt: today }).expect(201);
-    expect(res.body).toMatchObject({ amount: '150000.00', accountCode: '6300', payee: 'Landlord', attachment: null });
+    expect(res.body).toMatchObject({ amount: '150000.00', accountCode: '6900', payee: 'Landlord', attachment: null });
     expect(res.body.expenseNo).toMatch(/^EXP-\d{4}$/);
     const entry = await prisma.journalEntry.findFirstOrThrow({ where: { sourceType: 'EXPENSE', sourceId: res.body.id }, include: { lines: { include: { account: true } } } });
-    expect(entry.lines.map((l) => [l.account.code, Number(l.debit), Number(l.credit)]).sort()).toEqual([['1000', 0, 150000], ['6300', 150000, 0]]);
+    expect(entry.lines.map((l) => [l.account.code, Number(l.debit), Number(l.credit)]).sort()).toEqual([['1000', 0, 150000], ['6900', 150000, 0]]);
     const second = await request(app).post('/api/v1/expenses').set(auth()).send({ accountId: rent.body.id, amount: 5000, methodCd: '06', description: 'Mobile money fee' }).expect(201);
     expect(Number(second.body.expenseNo.slice(4))).toBe(Number(res.body.expenseNo.slice(4)) + 1);
     const mobile = await prisma.journalEntry.findFirstOrThrow({ where: { sourceType: 'EXPENSE', sourceId: second.body.id }, include: { lines: { include: { account: true } } } });
@@ -147,13 +147,13 @@ describe('expenses (CMSR-72)', () => {
     const sales = await account('4000');
     const res = await request(app).post('/api/v1/expenses').set(auth()).send({ accountId: sales, amount: 10, methodCd: '01', description: 'Wrong account' }).expect(422);
     expect(res.body.error.code).toBe('ACCOUNT_NOT_EXPENSE');
-    const rent = await account('6300');
+    const rent = await account('6900');
     await request(app).post('/api/v1/expenses').set(auth()).send({ accountId: rent, amount: 10, methodCd: '02', description: 'On credit' }).expect(400);
     await request(app).post('/api/v1/expenses').set(auth()).send({ accountId: rent, amount: 0, methodCd: '01', description: 'Nothing' }).expect(400);
   });
 
   it('keeps a receipt scan: PDF/JPG/PNG up to 5 MB, downloadable, and audited', async () => {
-    const rent = await account('6300');
+    const rent = await account('6900');
     const made = (await request(app).post('/api/v1/expenses').set(auth()).send({ accountId: rent, amount: 20000, methodCd: '01', description: 'Cleaning supplies' }).expect(201)).body;
     const pdf = Buffer.from('%PDF-1.4 receipt');
     const attached = await request(app).put(`/api/v1/expenses/${made.id}/attachment`).set(auth()).set('Content-Type', 'application/pdf').set('x-file-name', 'receipt%20Dec.pdf').send(pdf).expect(200);

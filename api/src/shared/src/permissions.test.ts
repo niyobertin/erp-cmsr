@@ -9,9 +9,9 @@ import {
 import { createRoleSchema } from './roles.js';
 
 describe('permission codes', () => {
-  it('defines the 21 codes from CMSR-23', () => {
-    expect(PERMISSION_CODES).toHaveLength(21);
-    expect(new Set(PERMISSION_CODES).size).toBe(21);
+  it('defines the 23 codes from CMSR-23', () => {
+    expect(PERMISSION_CODES).toHaveLength(23);
+    expect(new Set(PERMISSION_CODES).size).toBe(23);
   });
 
   it('groups codes by area', () => {
@@ -27,7 +27,7 @@ describe('permission codes', () => {
 describe('default role matrix', () => {
   const codes = (role: keyof typeof SYSTEM_ROLES) => new Set(SYSTEM_ROLES[role].permissions);
 
-  it('gives Admin every code', () => expect(codes('Admin').size).toBe(21));
+  it('gives Admin every code', () => expect(codes('Admin').size).toBe(23));
 
   it('keeps Cashier away from refunds, stock and discounts', () => {
     const cashier = codes('Cashier');

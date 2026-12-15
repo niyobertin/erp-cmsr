@@ -35,6 +35,7 @@ import '../../modules/payments/payments.openapi.js';
 import '../../modules/accounting/accounting.openapi.js';
 import '../../modules/finance/finance.openapi.js';
 import '../../modules/hr/hr.openapi.js';
+import '../../modules/payroll/payroll.openapi.js';
 import '../../modules/accounting/statements.openapi.js';
 import '../../modules/imports/imports.openapi.js';
 

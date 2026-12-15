@@ -35,6 +35,9 @@ import { BankReconciliationPage } from './features/accounting/BankReconciliation
 import { DepartmentsPage, AttendancePage, LeavePage, MyHrPage } from './features/hr/TimePages.js';
 import { EmployeesPage } from './features/hr/EmployeesPage.js';
 import { EmployeeProfilePage } from './features/hr/EmployeeProfilePage.js';
+import { RunsPage } from './features/payroll/RunsPage.js';
+import { RunDetailPage } from './features/payroll/RunDetailPage.js';
+import { RatesPage } from './features/payroll/RatesPage.js';
 import { ExpensesPage } from './features/accounting/ExpensesPage.js';
 import { ChartOfAccountsPage } from './features/accounting/ChartOfAccountsPage.js';
 import { JournalEntriesPage } from './features/accounting/JournalEntriesPage.js';
@@ -161,6 +164,9 @@ export function App() {
         <Route path="hr/attendance" element={<AttendancePage />} />
         <Route path="hr/leave" element={<LeavePage />} />
         <Route path="hr/me" element={<MyHrPage />} />
+        <Route path="payroll/runs" element={<RunsPage />} />
+        <Route path="payroll/runs/:id" element={<RunDetailPage />} />
+        <Route path="payroll/rates" element={<RatesPage />} />
         <Route path="settings/bank-accounts" element={<BankAccountsPage />} />
         <Route path="settings/printers" element={<PrintersPage />} />
         <Route path="settings/rra-data" element={<RraDataPage />} />

@@ -21,13 +21,13 @@ afterAll(() => prisma.$disconnect());
 const uniqueName = (base: string) => `${base}-${randomUUID().slice(0, 8)}`;
 
 describe('GET /api/v1/roles and /permissions', () => {
-  it('lists the six default roles and 21 codes for settings.manage', async () => {
+  it('lists the six default roles and 23 codes for settings.manage', async () => {
     const roles = await request(app).get('/api/v1/roles').set(admin).expect(200);
     const names = roles.body.data.filter((role: { isSystem: boolean }) => role.isSystem).map((role: { name: string }) => role.name);
     expect(names.sort()).toEqual(['Accountant', 'Admin', 'Auditor', 'Cashier', 'Manager', 'StockKeeper']);
 
     const permissions = await request(app).get('/api/v1/permissions').set(admin).expect(200);
-    expect(permissions.body.data).toHaveLength(21);
+    expect(permissions.body.data).toHaveLength(23);
     expect(permissions.body.data[0]).toMatchObject({ code: 'settings.manage', area: 'settings' });
   });
 

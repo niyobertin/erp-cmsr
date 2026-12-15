@@ -25,6 +25,8 @@ export const PERMISSIONS = {
   HR_MANAGE: 'hr.manage',
   HR_VIEW: 'hr.view',
   HR_SELF: 'hr.self',
+  PAYROLL_MANAGE: 'payroll.manage',
+  PAYROLL_APPROVE: 'payroll.approve',
 } as const;
 
 export type PermissionCode = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -53,6 +55,8 @@ export const PERMISSION_DESCRIPTIONS: Record<PermissionCode, string> = {
   'hr.manage': 'Manage employees, contracts, attendance and leave (sees national IDs)',
   'hr.view': 'View employees, contracts, attendance and leave (national IDs masked)',
   'hr.self': 'Check in and out and ask for leave for oneself',
+  'payroll.manage': 'Prepare payroll runs, adjust payslips and set statutory rates',
+  'payroll.approve': 'Approve payroll runs (posts to the ledger) and mark them paid',
 };
 
 /** Area of a code, used to group the permission matrix in the UI: "sales.discount.override" -> "sales". */
@@ -83,8 +87,8 @@ const except = (...excluded: PermissionCode[]) => PERMISSION_CODES.filter((code)
 export const SYSTEM_ROLES: Record<SystemRoleName, { description: string; permissions: PermissionCode[] }> = {
   Admin: { description: 'Full access', permissions: [...PERMISSION_CODES] },
   Manager: {
-    description: 'Everything except settings, users and accounting',
-    permissions: except(P.SETTINGS_MANAGE, P.USERS_MANAGE, P.ACCOUNTING_MANAGE),
+    description: 'Everything except settings, users, accounting and payroll',
+    permissions: except(P.SETTINGS_MANAGE, P.USERS_MANAGE, P.ACCOUNTING_MANAGE, P.PAYROLL_MANAGE, P.PAYROLL_APPROVE),
   },
   Cashier: {
     description: 'Sales, copies, training, cash and X report',
@@ -94,7 +98,7 @@ export const SYSTEM_ROLES: Record<SystemRoleName, { description: string; permiss
     description: 'Items, purchases, imports and stock',
     permissions: [P.ITEMS_MANAGE, P.PURCHASES_MANAGE, P.IMPORTS_MANAGE, P.STOCK_ADJUST, P.STOCK_TRANSFER, P.HR_SELF],
   },
-  Accountant: { description: 'Accounting and reports', permissions: [P.ACCOUNTING_MANAGE, P.REPORTS_ALL, P.HR_VIEW, P.HR_SELF] },
+  Accountant: { description: 'Accounting and reports', permissions: [P.ACCOUNTING_MANAGE, P.REPORTS_ALL, P.HR_VIEW, P.HR_SELF, P.PAYROLL_MANAGE] },
   Auditor: { description: 'Read-only access and the audit trail', permissions: [P.AUDIT_VIEW, P.REPORTS_ALL] },
 };
 

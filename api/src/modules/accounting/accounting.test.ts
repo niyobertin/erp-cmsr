@@ -60,8 +60,8 @@ describe('chart of accounts (CMSR-71)', () => {
     expect(codes).toEqual(expect.arrayContaining(['1000', '1100', '1200', '1300', '1400', '2000', '2100', '3000', '4000', '5000', '6000', '6100']));
     expect((await request(app).get('/api/v1/posting-rules').set(setup.admin.auth).expect(200)).body).toHaveLength(POSTING_RULES.length);
 
-    const created = await request(app).post('/api/v1/accounts').set(setup.admin.auth).send({ code: '6300', name: 'Rent', type: 'EXPENSE' }).expect(201);
-    await request(app).post('/api/v1/accounts').set(setup.admin.auth).send({ code: '6300', name: 'Rent again', type: 'EXPENSE' }).expect(409);
+    const created = await request(app).post('/api/v1/accounts').set(setup.admin.auth).send({ code: '6900', name: 'Rent', type: 'EXPENSE' }).expect(201);
+    await request(app).post('/api/v1/accounts').set(setup.admin.auth).send({ code: '6900', name: 'Rent again', type: 'EXPENSE' }).expect(409);
     const off = await request(app).patch(`/api/v1/accounts/${created.body.id}`).set(setup.admin.auth).send({ active: false }).expect(200);
     expect(off.body.active).toBe(false);
     // An account a rule points at stays active.

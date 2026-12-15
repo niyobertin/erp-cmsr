@@ -41,6 +41,7 @@ import { trainingSalesRouter } from './modules/sales/training.routes.js';
 import { proformaRouter } from './modules/sales/proforma.routes.js';
 import { importsRouter, importsSyncRouter } from './modules/imports/imports.routes.js';
 import { statementsRouter } from './modules/accounting/statements.routes.js';
+import { payrollRouter } from './modules/payroll/payroll.routes.js';
 import { attendanceRouter, departmentsRouter, employeesRouter, leaveEntitlementsRouter, leaveRouter } from './modules/hr/hr.routes.js';
 import { apRouter, arRouter, bankRouter, expensesRouter } from './modules/finance/finance.routes.js';
 import { accountsRouter, journalEntriesRouter, postingRulesRouter } from './modules/accounting/accounting.routes.js';
@@ -128,6 +129,7 @@ export function createApp(): Express {
   app.use('/api/v1/ap', apRouter);
   app.use('/api/v1/expenses', expensesRouter);
   app.use('/api/v1/bank', bankRouter);
+  app.use('/api/v1/payroll', payrollRouter);
   app.use('/api/v1/departments', departmentsRouter);
   app.use('/api/v1/employees', employeesRouter);
   app.use('/api/v1/attendance', attendanceRouter);

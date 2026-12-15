@@ -198,7 +198,64 @@ async function postCashMovement(tx: Tx, movementId: string): Promise<void> {
   });
 }
 
+type StoredLine = { code: string; amount: string };
+
+/** Approved payroll run: Dr salaries (gross) + employer contributions / Cr PAYE, RSSB, other deductions and net salaries payable. */
+async function postPayroll(tx: Tx, runId: string, userId: string): Promise<void> {
+  const run = await tx.payrollRun.findUnique({ where: { id: runId }, include: { payslips: true } });
+  if (!run) return;
+  const branch = await tx.branch.findFirst({ where: { companyId: run.companyId, isHq: true }, select: { id: true } });
+  if (!branch) return;
+  const total = (predicate: (code: string) => boolean, key: 'lines' | 'employerLines') =>
+    d2(run.payslips.reduce((acc, slip) => (slip[key] as unknown as StoredLine[]).filter((l) => predicate(l.code)).reduce((a, l) => a.plus(l.amount), acc), new Decimal(0)));
+  const gross = d2(run.payslips.reduce((acc, slip) => acc.plus(slip.gross.toString()), new Decimal(0)));
+  const net = d2(run.payslips.reduce((acc, slip) => acc.plus(slip.netPay.toString()), new Decimal(0)));
+  const employer = total(() => true, 'employerLines');
+  const paye = total((c) => c === 'PAYE', 'lines');
+  const rssb = total((c) => c.startsWith('RSSB_'), 'lines').plus(employer);
+  const other = total((c) => c !== 'PAYE' && !c.startsWith('RSSB_'), 'lines');
+  await postEntry(tx, {
+    companyId: run.companyId,
+    branchId: branch.id,
+    date: new Date(),
+    sourceType: 'PAYROLL',
+    sourceId: run.id,
+    memo: `Payroll ${run.period}`,
+    userId,
+    lines: [
+      { rule: 'SALARY_EXPENSE', debit: gross },
+      { rule: 'EMPLOYER_CONTRIB_EXPENSE', debit: employer },
+      { rule: 'PAYE_PAYABLE', credit: paye },
+      { rule: 'RSSB_PAYABLE', credit: rssb },
+      { rule: 'OTHER_DEDUCTIONS_PAYABLE', credit: other },
+      { rule: 'NET_SALARY_PAYABLE', credit: net },
+    ],
+  });
+}
+
+/** Net pay handed to staff: Dr net salaries payable / Cr bank (or the cash / method account). */
+async function postPayrollPayment(tx: Tx, runId: string, userId: string, how: { bankAccountId: string | null; methodCd: string }): Promise<void> {
+  const run = await tx.payrollRun.findUnique({ where: { id: runId }, include: { payslips: true } });
+  if (!run) return;
+  const branch = await tx.branch.findFirst({ where: { companyId: run.companyId, isHq: true }, select: { id: true } });
+  if (!branch) return;
+  const net = d2(run.payslips.reduce((acc, slip) => acc.plus(slip.netPay.toString()), new Decimal(0)));
+  const money = await moneyAccount(tx, run.companyId, how.methodCd, how.bankAccountId);
+  await postEntry(tx, {
+    companyId: run.companyId,
+    branchId: branch.id,
+    date: new Date(),
+    sourceType: 'PAYMENT',
+    sourceId: run.id,
+    memo: `Salaries paid ${run.period}`,
+    userId,
+    lines: [{ rule: 'NET_SALARY_PAYABLE', debit: net }, { ...money, credit: net }],
+  });
+}
+
 export const accountingHook = {
+  postPayroll,
+  postPayrollPayment,
   postSale: (tx: Tx, invoiceId: string) => postReceipt(tx, invoiceId, 'SALE'),
   postRefund: (tx: Tx, refundId: string) => postReceipt(tx, refundId, 'REFUND'),
   postPurchase,

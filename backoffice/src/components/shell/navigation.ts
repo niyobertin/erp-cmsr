@@ -1,4 +1,5 @@
 import {
+  Percent,
   CalendarCheck,
   Network,
   Palmtree,
@@ -54,7 +55,7 @@ import {
   TrendingUp,
   Wallet,
 } from 'lucide-react';
-import { ACCOUNTING_READ_PERMISSIONS, FINANCE_READ_PERMISSIONS, HR_READ_PERMISSIONS, HR_SELF_PERMISSIONS, CASH_READ_PERMISSIONS, CUSTOMER_READ_PERMISSIONS, INVOICE_READ_PERMISSIONS, JOURNAL_PERMISSIONS, REPORT_READ_PERMISSIONS, PURCHASE_READ_PERMISSIONS, SALE_PERMISSIONS, SUPPLIER_READ_PERMISSIONS, ITEM_READ_PERMISSIONS, IMPORT_READ_PERMISSIONS, TRANSFER_READ_PERMISSIONS, STOCK_COUNT_READ_PERMISSIONS, XZ_READ_PERMISSIONS, DETAILED_REPORT_PERMISSIONS, PERMISSIONS as P, STOCK_READ_PERMISSIONS, type PermissionCode } from '@cmsr/shared';
+import { ACCOUNTING_READ_PERMISSIONS, FINANCE_READ_PERMISSIONS, HR_READ_PERMISSIONS, HR_SELF_PERMISSIONS, PAYROLL_READ_PERMISSIONS, CASH_READ_PERMISSIONS, CUSTOMER_READ_PERMISSIONS, INVOICE_READ_PERMISSIONS, JOURNAL_PERMISSIONS, REPORT_READ_PERMISSIONS, PURCHASE_READ_PERMISSIONS, SALE_PERMISSIONS, SUPPLIER_READ_PERMISSIONS, ITEM_READ_PERMISSIONS, IMPORT_READ_PERMISSIONS, TRANSFER_READ_PERMISSIONS, STOCK_COUNT_READ_PERMISSIONS, XZ_READ_PERMISSIONS, DETAILED_REPORT_PERMISSIONS, PERMISSIONS as P, STOCK_READ_PERMISSIONS, type PermissionCode } from '@cmsr/shared';
 import { en } from '../../i18n/en.js';
 
 export type NavItem = {
@@ -164,6 +165,14 @@ export const NAVIGATION: NavItem[] = [
       { label: en.hr.nav.attendance, icon: CalendarCheck, to: '/hr/attendance', permission: HR_READ_PERMISSIONS },
       { label: en.hr.nav.leave, icon: Palmtree, to: '/hr/leave', permission: HR_READ_PERMISSIONS },
       { label: en.hr.nav.mine, icon: UserCheck, to: '/hr/me', permission: HR_SELF_PERMISSIONS },
+    ],
+  },
+  {
+    label: en.nav.payroll,
+    icon: Wallet,
+    children: [
+      { label: en.payroll.nav.runs, icon: Banknote, to: '/payroll/runs', permission: PAYROLL_READ_PERMISSIONS },
+      { label: en.payroll.nav.rates, icon: Percent, to: '/payroll/rates', permission: PAYROLL_READ_PERMISSIONS },
     ],
   },
   {
