@@ -46,14 +46,16 @@ export function RefundDialog({
   const [key, setKey] = useState(() => crypto.randomUUID());
 
   useEffect(() => {
-    setQty({});
     setReason('');
     setJustification('');
     setError(null);
     setKey(crypto.randomUUID());
   }, [invoiceId]);
   useEffect(() => {
-    if (row) setRecipient(row.custName ?? '');
+    if (!row) return;
+    // The refund goes to the client of this invoice (walk-in when none was named) and, by default, covers every item.
+    setRecipient(row.custName?.trim() || t.walkIn);
+    setQty(Object.fromEntries(row.lines.map((line) => [line.itemId, left(line).toString()])));
   }, [row]);
   useEffect(() => {
     if (!method && methods.data?.[0]) setMethod(methods.data[0].cd);

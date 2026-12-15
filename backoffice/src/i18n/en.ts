@@ -1509,6 +1509,7 @@ export const en = {
       returnQtyFor: (name: string) => `Quantity of ${name} to return`,
       reason: 'Reason',
       recipient: 'Money goes to',
+      walkIn: 'Walk-in customer',
       justification: 'Justification',
       justificationHint: 'Short explanation, e.g. goods damaged',
       paidBack: 'Paid back by',
