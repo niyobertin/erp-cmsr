@@ -93,7 +93,8 @@ describe('Sales > Sales orders (CMSR-55)', () => {
       return current;
     });
     renderPage();
-    fireEvent.click(await screen.findByRole('button', { name: 'Open' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Open' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Confirm order' }));
     await waitFor(() => expect(apiPost).toHaveBeenCalledTimes(1));
     expect(await screen.findByRole('button', { name: 'Create invoice' })).toBeTruthy();
@@ -104,7 +105,8 @@ describe('Sales > Sales orders (CMSR-55)', () => {
     apiPost.mockResolvedValue({ totals: { totAmt: '30000.00', totTaxAmt: '4576.27' } });
     apiPostWithHeaders.mockResolvedValue({ order: order('INVOICED'), invoice: { id: 'inv-1', invcNo: 77, label: 'NS' } });
     renderPage();
-    fireEvent.click(await screen.findByRole('button', { name: 'Open' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Open' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Create invoice' }));
     // The exact total with VAT comes from a quote of the order's lines, at the agreed prices.
     expect(await screen.findByText('Payment')).toBeTruthy();

@@ -1,4 +1,5 @@
 import { Download, FileBarChart, Lock } from 'lucide-react';
+import { RowMenu } from '../../components/ui/RowMenu.js';
 import { useState, type ReactNode } from 'react';
 import { FINANCE_READ_PERMISSIONS, FINANCE_WRITE_PERMISSIONS, toKigaliIsoDate, type PlRowDto } from '@cmsr/shared';
 import { Can, usePermission } from '@cmsr/shared/react';
@@ -295,9 +296,7 @@ export function PeriodsPage() {
                     <td className="px-3 py-3 text-slate-600">{period.closedBy ? `${period.closedBy} · ${day(period.closedAt!)}` : ''}</td>
                     <td className="px-3 py-3 text-right">
                       {canClose && period.status === 'OPEN' && (
-                        <Button variant="secondary" size="sm" disabled={!period.closable || close.isPending} title={period.closable ? undefined : r.notEnded} icon={<Lock className="h-4 w-4" />} onClick={() => void run(period.period)}>
-                          {r.close}
-                        </Button>
+                        <RowMenu label={en.common.actions} items={[{ label: r.close, icon: <Lock className="h-4 w-4" />, danger: true, disabled: !period.closable || close.isPending, hint: period.closable ? undefined : r.notEnded, onSelect: () => void run(period.period) }]} />
                       )}
                     </td>
                   </tr>

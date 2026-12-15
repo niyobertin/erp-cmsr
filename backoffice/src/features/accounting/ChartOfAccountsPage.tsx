@@ -1,4 +1,5 @@
 import { BookOpen, Plus, Power, PowerOff } from 'lucide-react';
+import { RowMenu } from '../../components/ui/RowMenu.js';
 import { useState, type FormEvent } from 'react';
 import { ACCOUNTING_PERMISSIONS, ACCOUNTING_READ_PERMISSIONS, ACCOUNT_TYPES, ApiClientError, createAccountSchema, type AccountDto } from '@cmsr/shared';
 import { Can, usePermission } from '@cmsr/shared/react';
@@ -7,7 +8,7 @@ import { Badge, Card, EmptyState, ErrorState, LoadingState, PageHeader } from '.
 import { Drawer } from '../../components/ui/Drawer.js';
 import { Field } from '../../components/ui/Field.js';
 import { SearchSelect } from '../../components/ui/SearchSelect.js';
-import { useToast } from '../../components/ui/feedback.js';
+import { useConfirm, useToast } from '../../components/ui/feedback.js';
 import { en } from '../../i18n/en.js';
 import { useAccounts, useCreateAccount, useLedger, useSetAccountActive } from './api.js';
 
@@ -23,11 +24,13 @@ export function ChartOfAccountsPage() {
   const accounts = useAccounts();
   const setActive = useSetAccountActive();
   const toast = useToast();
+  const confirm = useConfirm();
   const [showInactive, setShowInactive] = useState(false);
   const [adding, setAdding] = useState(0);
   const [ledgerId, setLedgerId] = useState<string | null>(null);
 
   const toggle = async (account: AccountDto) => {
+    if (account.active && !(await confirm({ title: `${t.deactivate} ${account.code}?`, message: account.name, confirmLabel: t.deactivate }))) return;
     try {
       await setActive.mutateAsync({ id: account.id, active: !account.active });
       toast.success(account.active ? t.deactivated(account.code) : t.activated(account.code));
@@ -81,9 +84,7 @@ export function ChartOfAccountsPage() {
                       <td className="px-4 py-3 text-right font-mono">{money(account.balance)}</td>
                       <td className="px-4 py-3 text-right" onClick={(event) => event.stopPropagation()}>
                         {canWrite && !account.isSystem && (
-                          <Button variant="secondary" size="sm" disabled={setActive.isPending} icon={account.active ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />} onClick={() => void toggle(account)}>
-                            {account.active ? t.deactivate : t.activate}
-                          </Button>
+                          <RowMenu label={en.common.actions} items={[{ label: account.active ? t.deactivate : t.activate, icon: account.active ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />, danger: account.active, disabled: setActive.isPending, onSelect: () => void toggle(account) }]} />
                         )}
                       </td>
                     </tr>

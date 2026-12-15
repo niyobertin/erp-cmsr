@@ -1,4 +1,5 @@
 import { ClipboardCheck, ScanLine } from 'lucide-react';
+import { RowMenu } from '../../components/ui/RowMenu.js';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ApiClientError, Decimal, STOCK_COUNT_READ_PERMISSIONS, STOCK_COUNT_WRITE_PERMISSIONS, saveStockCountLinesSchema, type StockCountDto } from '@cmsr/shared';
 import { Can, usePermission } from '@cmsr/shared/react';
@@ -79,9 +80,7 @@ export function StockCountsPage() {
                         </td>
                         <td className="px-4 py-3">{row.createdAt.slice(0, 10)}</td>
                         <td className="px-4 py-3 text-right">
-                          <Button size="sm" variant="secondary" onClick={() => setOpenId(row.id)}>
-                            {row.status === 'OPEN' && canWrite ? t.open : t.view}
-                          </Button>
+                          <RowMenu label={en.common.actions} items={[{ label: row.status === 'OPEN' && canWrite ? t.open : t.view, onSelect: () => setOpenId(row.id) }]} />
                         </td>
                       </tr>
                     ))}

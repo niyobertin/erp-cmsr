@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { ApiClientError, IMPORT_READ_PERMISSIONS, IMPORT_STATUS_CODES, IMPORT_WRITE_PERMISSIONS, type ImportItemDto, type ImportStatusCd } from '@cmsr/shared';
 import { Can, usePermission } from '@cmsr/shared/react';
 import { SearchSelect } from '../../components/ui/SearchSelect.js';
+import { RowMenu } from '../../components/ui/RowMenu.js';
 import { Button } from '../../components/ui/Button.js';
 import { Badge, Card, EmptyState, ErrorState, LoadingState, PageHeader } from '../../components/ui/Card.js';
 import { useConfirm, useToast } from '../../components/ui/feedback.js';
@@ -157,17 +158,14 @@ export function ImportsPage() {
                           {canSync && (
                             <td className="whitespace-nowrap px-3 py-3 text-right">
                               {(row.statusCd === '1' || row.statusCd === '2') && (
-                                <span className="inline-flex gap-1.5">
-                                  <Button size="sm" variant="secondary" onClick={() => setMapping(row)}>
-                                    {row.mappedItemId ? t.actions.remap : t.actions.map}
-                                  </Button>
-                                  <Button size="sm" disabled={!row.mappedItemId || approve.isPending} onClick={() => void approveRow(row)}>
-                                    {t.actions.approve}
-                                  </Button>
-                                  <Button size="sm" variant="danger" onClick={() => setCancelling(row)}>
-                                    {t.actions.cancel}
-                                  </Button>
-                                </span>
+                                <RowMenu
+                                  label={en.common.actions}
+                                  items={[
+                                    { label: row.mappedItemId ? t.actions.remap : t.actions.map, onSelect: () => setMapping(row) },
+                                    { label: t.actions.approve, disabled: !row.mappedItemId || approve.isPending, hint: t.actions.map, onSelect: () => void approveRow(row) },
+                                    { label: t.actions.cancel, danger: true, separated: true, onSelect: () => setCancelling(row) },
+                                  ]}
+                                />
                               )}
                             </td>
                           )}

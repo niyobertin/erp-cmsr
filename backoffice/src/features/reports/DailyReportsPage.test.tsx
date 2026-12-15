@@ -66,7 +66,8 @@ describe('Reports > X / Z (CMSR-76)', () => {
     await screen.findByText('#4');
     fireEvent.click(screen.getAllByRole('button', { name: /^Download PDF$/ })[0]!);
     await waitFor(() => expect(download).toHaveBeenCalledWith('/api/v1/reports/x?format=pdf', 'X_Report.pdf'));
-    fireEvent.click(screen.getByRole('button', { name: 'Download PDF #4' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Actions' })[0]!);
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Download PDF #4' }));
     await waitFor(() => expect(download).toHaveBeenCalledWith('/api/v1/reports/z/4?format=pdf', 'Z_Report_4.pdf'));
   });
 

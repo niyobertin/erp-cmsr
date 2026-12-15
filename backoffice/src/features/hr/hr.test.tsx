@@ -16,7 +16,7 @@ vi.mock('../../lib/api.js', () => ({
 }));
 
 const { EmployeesPage } = await import('./EmployeesPage.js');
-const { MyHrPage } = await import('./TimePages.js');
+const { MyHrPage, LeavePage } = await import('./TimePages.js');
 
 const row = { id: 'e1', fullName: 'Aline Uwase', position: 'Accountant', branchId: 'b1', branchName: 'Headquarter', departmentId: null, departmentName: 'Finance', hireDate: '2025-01-06', active: true, phone: null, email: null, nationalIdMasked: '••••5678', hasLogin: false, activeContract: { id: 'c1', type: 'PERMANENT', startDate: '2025-01-06', endDate: null, grossSalary: '450000.00', active: true } };
 const balances = [{ type: 'ANNUAL', year: 2026, entitledDays: '18.0', takenDays: '3.0', remainingDays: '15.0' }];
@@ -35,7 +35,8 @@ beforeEach(() => {
     if (path.startsWith('/api/v1/employees/me')) return { employee: row, today: null, balances };
     if (path.startsWith('/api/v1/employees')) return { data: [row], total: 1, page: 1, pageSize: 25 };
     if (path.startsWith('/api/v1/departments')) return { data: [] };
-    if (path.startsWith('/api/v1/leave-requests')) return { data: [] };
+    if (path.startsWith('/api/v1/leave-requests')) return { data: [{ id: 'l1', employeeId: 'e1', employeeName: 'Aline Uwase', type: 'ANNUAL', fromDate: '2026-12-21', toDate: '2026-12-23', days: '3.0', reason: null, status: 'PENDING', decidedAt: null, decisionNote: null, createdAt: '2026-12-10T00:00:00Z' }] };
+    if (path.startsWith('/api/v1/leave-entitlements')) return { data: [] };
     if (path.startsWith('/api/v1/users')) throw new Error('forbidden');
     throw new Error(`unexpected ${path}`);
   });
@@ -60,5 +61,15 @@ describe('HR screens (CMSR-74)', () => {
     expect(screen.getByText('15.0')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Check in' }));
     await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/v1/attendance/check-in', {}));
+  });
+
+  it('asks before approving leave, from the Actions menu', async () => {
+    renderPage(<LeavePage />, ['hr.manage']);
+    fireEvent.click(await screen.findByRole('button', { name: 'Actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Approve' }));
+    expect(await screen.findByText('Approve?')).toBeTruthy();
+    expect(apiPost).not.toHaveBeenCalled();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Approve' }).at(-1)!);
+    await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/v1/leave-requests/l1/approve', { note: undefined }));
   });
 });

@@ -1,4 +1,5 @@
 import clsx from 'clsx';
+import { RowMenu } from '../../components/ui/RowMenu.js';
 import { ListOrdered, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import { ApiClientError, OUTBOX_STATUSES, PERMISSIONS, type OutboxRowDto, type OutboxStatus } from '@cmsr/shared';
@@ -153,9 +154,7 @@ function QueueRow({ row, canRetry }: { row: OutboxRowDto; canRetry: boolean }) {
       </td>
       <td className="px-3 py-3 text-right">
         {canRetry && (row.status === 'FAILED' || row.status === 'DEAD') && (
-          <Button variant="secondary" size="sm" icon={<RotateCcw className="h-3.5 w-3.5" aria-hidden />} disabled={retry.isPending} onClick={() => void run()}>
-            {t.retry}
-          </Button>
+          <RowMenu label={en.common.actions} items={[{ label: t.retry, icon: <RotateCcw className="h-4 w-4" aria-hidden />, disabled: retry.isPending, onSelect: () => void run() }]} />
         )}
       </td>
     </tr>

@@ -92,9 +92,10 @@ describe('Purchases > Imports (CMSR-66)', () => {
   it('offers Map, Approve and Cancel on an open declaration; Approve needs a mapping first', async () => {
     renderPage(['imports.manage']);
     await screen.findByText('C3460-2019-TZDL');
-    expect(screen.getByRole('button', { name: 'Map' })).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
+    expect(screen.getByRole('menuitem', { name: 'Map' })).toBeTruthy();
+    expect((screen.getByRole('menuitem', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('menuitem', { name: 'Cancel' })).toBeTruthy();
   });
 
   it('approves a mapped declaration after a confirmation that names the stock and the cost', async () => {
@@ -103,7 +104,8 @@ describe('Purchases > Imports (CMSR-66)', () => {
     renderPage(['imports.manage']);
     await screen.findByText('C3460-2019-TZDL');
     expect(screen.getByText('Mapped · Landed 3,250,000.00')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Approve' }));
     expect(await screen.findByText(/go into stock at a landed cost of 3,250,000.00 RWF/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Approve and receive' }));
     await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/v1/imports/i1/approve', {}));
@@ -113,7 +115,8 @@ describe('Purchases > Imports (CMSR-66)', () => {
     apiPost.mockResolvedValue({ ...row, statusCd: '4', statusLabel: 'Cancelled' });
     renderPage(['imports.manage']);
     await screen.findByText('C3460-2019-TZDL');
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Cancel' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel declaration' }));
     expect(apiPost).not.toHaveBeenCalled();
     expect(await screen.findByText('Enter the reason (at least 3 characters)')).toBeTruthy();

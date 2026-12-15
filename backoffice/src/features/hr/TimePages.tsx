@@ -2,6 +2,7 @@ import { CalendarCheck, Network, Palmtree, UserCheck } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { HR_READ_PERMISSIONS, HR_SELF_PERMISSIONS, HR_WRITE_PERMISSIONS, LEAVE_TYPES, leaveRequestSchema, toKigaliIsoDate, type LeaveRequestDto } from '@cmsr/shared';
 import { Can, usePermission } from '@cmsr/shared/react';
+import { RowMenu } from '../../components/ui/RowMenu.js';
 import { Button } from '../../components/ui/Button.js';
 import { Card, EmptyState, ErrorState, LoadingState, PageHeader } from '../../components/ui/Card.js';
 import { Field } from '../../components/ui/Field.js';
@@ -67,10 +68,13 @@ export function DepartmentsPage() {
                       {canWrite && (editing?.id === d.id ? (
                         <Button size="sm" onClick={() => void run(() => save.mutateAsync({ id: d.id, name: editing.name.trim() }), t.saved).then(() => setEditing(null))}>{en.hr.form.save}</Button>
                       ) : (
-                        <span className="inline-flex gap-2">
-                          <Button size="sm" variant="secondary" onClick={() => setEditing({ id: d.id, name: d.name })}>{t.rename}</Button>
-                          <Button size="sm" variant="danger" onClick={() => void confirm({ title: t.deleteTitle, message: d.name, confirmLabel: t.delete }).then(async (ok) => { if (ok) await run(() => remove.mutateAsync(d.id), t.deleted); })}>{t.delete}</Button>
-                        </span>
+                        <RowMenu
+                          label={en.common.actions}
+                          items={[
+                            { label: t.rename, onSelect: () => setEditing({ id: d.id, name: d.name }) },
+                            { label: t.delete, danger: true, separated: true, onSelect: () => void confirm({ title: t.deleteTitle, message: d.name, confirmLabel: t.delete }).then(async (ok) => { if (ok) await run(() => remove.mutateAsync(d.id), t.deleted); }) },
+                          ]}
+                        />
                       ))}
                     </td>
                   </tr>
@@ -133,8 +137,11 @@ export function LeavePage() {
   const requests = useLeaveRequests({ status });
   const decide = useDecideLeave();
   const toast = useToast();
+  const confirm = useConfirm();
   const [notes, setNotes] = useState<Record<string, string>>({});
   const act = async (row: LeaveRequestDto, decision: 'approve' | 'reject') => {
+    const label = decision === 'approve' ? t.approve : t.reject;
+    if (!(await confirm({ title: `${label}?`, message: `${row.employeeName} · ${en.hr.leaveTypes[row.type]} · ${row.fromDate} → ${row.toDate} (${row.days})`, confirmLabel: label, danger: decision === 'reject' }))) return;
     try {
       await decide.mutateAsync({ id: row.id, decision, note: notes[row.id]?.trim() || undefined });
       toast.success(decision === 'approve' ? t.approved : t.rejected);
@@ -154,8 +161,7 @@ export function LeavePage() {
             actions={(row) => canWrite && row.status === 'PENDING' ? (
               <span className="inline-flex items-center gap-2">
                 <input className="field-input w-40" aria-label={`${t.note} ${row.employeeName}`} placeholder={t.note} maxLength={300} value={notes[row.id] ?? ''} onChange={(event) => setNotes({ ...notes, [row.id]: event.target.value })} />
-                <Button size="sm" onClick={() => void act(row, 'approve')}>{t.approve}</Button>
-                <Button size="sm" variant="danger" onClick={() => void act(row, 'reject')}>{t.reject}</Button>
+                <RowMenu label={en.common.actions} items={[{ label: t.approve, onSelect: () => void act(row, 'approve') }, { label: t.reject, danger: true, separated: true, onSelect: () => void act(row, 'reject') }]} />
               </span>
             ) : <span className="text-xs text-slate-500">{row.decisionNote ?? ''}</span>}
           />

@@ -69,7 +69,8 @@ describe('Purchases > RRA purchases (CMSR-62)', () => {
 
   it('will not accept until every line is mapped, then sends the mapping', async () => {
     renderPage();
-    fireEvent.click(await screen.findByRole('button', { name: 'Review' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Review' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Accept and add to stock' }));
     expect(await screen.findByText('Choose an item for this line.')).toBeTruthy();
     expect(apiPost).not.toHaveBeenCalled();
@@ -79,6 +80,7 @@ describe('Purchases > RRA purchases (CMSR-62)', () => {
     renderPage(['audit.view']);
     await screen.findByRole('table', { name: 'RRA purchases' });
     expect(screen.queryByRole('button', { name: 'Get new from RRA' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Open' })).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Actions' }));
+    expect(screen.getByRole('menuitem', { name: 'Open' })).toBeTruthy();
   });
 });

@@ -112,10 +112,13 @@ describe('Financial statements screens (CMSR-73)', () => {
     apiPost.mockResolvedValue({});
     renderPage(<PeriodsPage />);
     expect(await screen.findByText('2026-11')).toBeTruthy();
-    const buttons = screen.getAllByRole('button', { name: 'Close month' }) as HTMLButtonElement[];
+    const buttons = screen.getAllByRole('button', { name: 'Actions' });
     expect(buttons).toHaveLength(2); // the current month is listed but cannot be closed yet
-    expect(buttons[0]!.disabled).toBe(true);
+    fireEvent.click(buttons[0]!);
+    expect((screen.getByRole('menuitem', { name: 'Close month' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.keyDown(document, { key: 'Escape' });
     fireEvent.click(buttons[1]!);
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Close month' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/cannot be reopened/)).toBeTruthy();
     expect(apiPost).not.toHaveBeenCalled();

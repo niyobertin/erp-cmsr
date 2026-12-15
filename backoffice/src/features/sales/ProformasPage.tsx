@@ -1,4 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { RowMenu } from '../../components/ui/RowMenu.js';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -227,9 +228,7 @@ export function ProformasPage() {
                             </Badge>
                           </td>
                           <td className="px-4 py-3 text-right">
-                            <Button variant="secondary" size="sm" onClick={() => setOpenId(row.id)}>
-                              {t.open}
-                            </Button>
+                            <RowMenu label={en.common.actions} items={[{ label: t.open, onSelect: () => setOpenId(row.id) }]} />
                           </td>
                         </tr>
                       ))}

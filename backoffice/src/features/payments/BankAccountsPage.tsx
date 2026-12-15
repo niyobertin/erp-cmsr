@@ -1,4 +1,5 @@
 import { Landmark, Pencil, Plus, Power, PowerOff } from 'lucide-react';
+import { RowMenu } from '../../components/ui/RowMenu.js';
 import { useState, type FormEvent } from 'react';
 import { ApiClientError, BANK_ACCOUNT_READ_PERMISSIONS, BANK_ACCOUNT_WRITE_PERMISSIONS, bankAccountSchema, type BankAccountDto } from '@cmsr/shared';
 import { Can, usePermission } from '@cmsr/shared/react';
@@ -6,7 +7,7 @@ import { Button } from '../../components/ui/Button.js';
 import { Badge, Card, EmptyState, ErrorState, LoadingState, PageHeader } from '../../components/ui/Card.js';
 import { Drawer } from '../../components/ui/Drawer.js';
 import { Field } from '../../components/ui/Field.js';
-import { useToast } from '../../components/ui/feedback.js';
+import { useConfirm, useToast } from '../../components/ui/feedback.js';
 import { en } from '../../i18n/en.js';
 import { useBankAccounts, useCreateBankAccount, useSetBankAccountActive, useUpdateBankAccount } from './api.js';
 
@@ -21,8 +22,10 @@ export function BankAccountsPage() {
   const accounts = useBankAccounts(showInactive);
   const setActive = useSetBankAccountActive();
   const toast = useToast();
+  const confirm = useConfirm();
 
   const toggle = async (account: BankAccountDto) => {
+    if (account.active && !(await confirm({ title: `${t.deactivate} ${account.name}?`, message: account.bankName, confirmLabel: t.deactivate }))) return;
     try {
       const saved = await setActive.mutateAsync({ id: account.id, active: !account.active });
       toast.success(saved.active ? t.activated(saved.name) : t.deactivated(saved.name));
@@ -65,14 +68,13 @@ export function BankAccountsPage() {
                     <span className="flex items-center gap-2">
                       <Badge tone={account.active ? 'green' : 'slate'}>{account.active ? en.common.active : en.common.inactive}</Badge>
                       {canWrite && (
-                        <>
-                          <Button variant="secondary" size="sm" icon={<Pencil className="h-4 w-4" />} onClick={() => setEditing({ account, seq: (editing?.seq ?? 0) + 1 })}>
-                            {t.edit}
-                          </Button>
-                          <Button variant="secondary" size="sm" disabled={setActive.isPending} icon={account.active ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />} onClick={() => void toggle(account)}>
-                            {account.active ? t.deactivate : t.activate}
-                          </Button>
-                        </>
+                        <RowMenu
+                          label={en.common.actions}
+                          items={[
+                            { label: t.edit, icon: <Pencil className="h-4 w-4" />, onSelect: () => setEditing({ account, seq: (editing?.seq ?? 0) + 1 }) },
+                            { label: account.active ? t.deactivate : t.activate, icon: account.active ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />, danger: account.active, separated: true, disabled: setActive.isPending, onSelect: () => void toggle(account) },
+                          ]}
+                        />
                       )}
                     </span>
                   </li>

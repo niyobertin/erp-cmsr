@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, within, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PermissionProvider } from '@cmsr/shared/react';
+import { ConfirmProvider } from '../../components/ui/ConfirmDialog.js';
 import { ToastProvider } from '../../components/ui/Toast.js';
 
 const apiGet = vi.hoisted(() => vi.fn());
@@ -24,7 +25,9 @@ function renderPage(permissions: string[]) {
     <QueryClientProvider client={client}>
       <PermissionProvider permissions={permissions}>
         <ToastProvider>
-          <BankAccountsPage />
+          <ConfirmProvider>
+            <BankAccountsPage />
+          </ConfirmProvider>
         </ToastProvider>
       </PermissionProvider>
     </QueryClientProvider>,
@@ -58,7 +61,10 @@ describe('Settings > Bank accounts (CMSR-70)', () => {
   it('deactivates instead of deleting', async () => {
     apiPatch.mockResolvedValue({ ...account, active: false });
     renderPage(['accounting.manage']);
-    fireEvent.click(await screen.findByRole('button', { name: 'Deactivate' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Deactivate' }));
+    expect(apiPatch).not.toHaveBeenCalled(); // it asks first
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Deactivate' }));
     await waitFor(() => expect(apiPatch).toHaveBeenCalledWith('/api/v1/bank-accounts/b1/active', { active: false }));
     expect(screen.queryByRole('button', { name: /delete/i })).toBeNull();
   });
@@ -67,6 +73,6 @@ describe('Settings > Bank accounts (CMSR-70)', () => {
     renderPage(['audit.view']);
     expect(await screen.findByText('BK Main')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Add bank account' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Deactivate' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Actions' })).toBeNull();
   });
 });

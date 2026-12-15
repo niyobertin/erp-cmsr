@@ -69,7 +69,8 @@ describe('Inventory > Transfers (CMSR-46)', () => {
   it('receives what arrived: defaults to everything sent, flags the missing quantity and sends the lines', async () => {
     apiPost.mockResolvedValue(transfer({ status: 'DISCREPANCY', hasDiscrepancy: true }));
     renderPage(['stock.transfer']);
-    fireEvent.click(await screen.findByRole('button', { name: 'Receive' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Receive' }));
     const input = (await screen.findByLabelText('Received Sugar 50kg')) as HTMLInputElement;
     expect(input.value).toBe('40.000');
     fireEvent.change(input, { target: { value: '36' } });
@@ -80,7 +81,8 @@ describe('Inventory > Transfers (CMSR-46)', () => {
 
   it('does not let more be received than was sent', async () => {
     renderPage(['stock.transfer']);
-    fireEvent.click(await screen.findByRole('button', { name: 'Receive' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Receive' }));
     fireEvent.change(await screen.findByLabelText('Received Sugar 50kg'), { target: { value: '41' } });
     expect(screen.getByText('More than was sent.')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Confirm receipt' }) as HTMLButtonElement).disabled).toBe(true);
@@ -94,8 +96,9 @@ describe('Inventory > Transfers (CMSR-46)', () => {
     );
     renderPage(['stock.transfer']);
     expect(await screen.findByText('1 item received short')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Receive' })).toBeNull(); // already received
-    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    expect(screen.queryByRole('menuitem', { name: 'Receive' })).toBeNull(); // already received
+    fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Details' }));
     expect(await screen.findByText('Transfer 7')).toBeTruthy();
     expect(screen.getByText('36')).toBeTruthy();
   });
@@ -113,6 +116,6 @@ describe('Inventory > Transfers (CMSR-46)', () => {
     renderPage(['audit.view']);
     expect(await screen.findByText('#7')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'New transfer' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Receive' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Receive' })).toBeNull();
   });
 });

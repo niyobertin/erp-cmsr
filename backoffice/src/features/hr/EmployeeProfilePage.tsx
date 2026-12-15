@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { CONTRACT_TYPES, HR_READ_PERMISSIONS, HR_WRITE_PERMISSIONS, contractSchema, toKigaliIsoDate, type EmployeeDetailDto } from '@cmsr/shared';
 import { Can, usePermission } from '@cmsr/shared/react';
+import { RowMenu } from '../../components/ui/RowMenu.js';
 import { Button } from '../../components/ui/Button.js';
 import { Card, ErrorState, LoadingState, PageHeader } from '../../components/ui/Card.js';
 import { Drawer } from '../../components/ui/Drawer.js';
@@ -101,7 +102,9 @@ function Contracts({ data, canWrite }: { data: EmployeeDetailDto; canWrite: bool
   const toast = useToast();
   const [endingId, setEndingId] = useState<string | null>(null);
   const [endDate, setEndDate] = useState(toKigaliIsoDate(new Date()));
+  const confirm = useConfirm();
   const finish = async (contractId: string) => {
+    if (!(await confirm({ title: `${c.endIt}?`, message: `${c.endTitle} ${endDate}`, confirmLabel: c.endIt }))) return;
     try {
       await end.mutateAsync({ employeeId: data.id, contractId, endDate });
       toast.success(c.ended);
@@ -129,7 +132,7 @@ function Contracts({ data, canWrite }: { data: EmployeeDetailDto; canWrite: bool
                       <input type="date" className="field-input w-40" aria-label={c.endTitle} value={endDate} onChange={(event) => setEndDate(event.target.value)} />
                       <Button size="sm" onClick={() => void finish(contract.id)}>{c.endIt}</Button>
                     </span>
-                  ) : <Button size="sm" variant="secondary" onClick={() => setEndingId(contract.id)}>{c.endIt}</Button>)}
+                  ) : <RowMenu label={en.common.actions} items={[{ label: c.endIt, danger: true, onSelect: () => setEndingId(contract.id) }]} />)}
                 </td>
               </tr>
             ))}

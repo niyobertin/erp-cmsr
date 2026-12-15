@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { PAYROLL_APPROVE_PERMISSIONS, PAYROLL_READ_PERMISSIONS, PAYROLL_WRITE_PERMISSIONS, type PayslipDto } from '@cmsr/shared';
 import { Can, usePermission } from '@cmsr/shared/react';
+import { RowMenu } from '../../components/ui/RowMenu.js';
 import { Button } from '../../components/ui/Button.js';
 import { Card, ErrorState, LoadingState, PageHeader } from '../../components/ui/Card.js';
 import { Drawer } from '../../components/ui/Drawer.js';
@@ -90,7 +91,7 @@ export function RunDetailPage() {
                       <td className="px-3 py-3 text-right font-mono">{money(s.gross)}</td>
                       <td className="px-3 py-3 text-right font-mono">{money(s.totalDeductions)}</td>
                       <td className="px-3 py-3 text-right font-mono font-semibold">{money(s.netPay)}</td>
-                      <td className="px-3 py-3 text-right"><Button size="sm" variant="secondary" onClick={() => setSlip(s)}>{t.payslip}</Button></td>
+                      <td className="px-3 py-3 text-right"><RowMenu label={en.common.actions} items={[{ label: t.payslip, onSelect: () => setSlip(s) }, { label: t.pdf, onSelect: () => void download(`/api/v1/payroll/payslips/${s.id}.pdf`, `payslip-${s.period}.pdf`) }]} /></td>
                     </tr>
                   ))}
                   <tr className="bg-slate-50 font-semibold">

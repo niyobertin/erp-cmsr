@@ -1,4 +1,5 @@
 import { Download, FileText, Printer, RefreshCw } from 'lucide-react';
+import { RowMenu } from '../../components/ui/RowMenu.js';
 import { useState } from 'react';
 import { ApiClientError, XZ_READ_PERMISSIONS, XZ_WRITE_PERMISSIONS, type ZReportDto } from '@cmsr/shared';
 import { Can, usePermission } from '@cmsr/shared/react';
@@ -150,14 +151,13 @@ export function DailyReportsPage() {
                           <td className="px-4 py-3 text-right font-mono">{row.data.nsCount}</td>
                           <td className="px-4 py-3">{row.createdBy}</td>
                           <td className="px-4 py-3 text-right">
-                            <span className="inline-flex gap-1.5">
-                              <Button size="sm" variant="secondary" onClick={() => setViewing(row)}>
-                                {t.z.view}
-                              </Button>
-                              <Button size="sm" variant="secondary" icon={<Download className="h-4 w-4" />} aria-label={`${t.pdf} #${row.reportNo}`} onClick={() => void pdf(`/api/v1/reports/z/${row.reportNo}?format=pdf`, `Z_Report_${row.reportNo}.pdf`)}>
-                                PDF
-                              </Button>
-                            </span>
+                            <RowMenu
+                              label={en.common.actions}
+                              items={[
+                                { label: t.z.view, onSelect: () => setViewing(row) },
+                                { label: `${t.pdf} #${row.reportNo}`, icon: <Download className="h-4 w-4" />, onSelect: () => void pdf(`/api/v1/reports/z/${row.reportNo}?format=pdf`, `Z_Report_${row.reportNo}.pdf`) },
+                              ]}
+                            />
                           </td>
                         </tr>
                       ))}

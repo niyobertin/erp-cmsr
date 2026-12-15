@@ -1,4 +1,5 @@
 import clsx from 'clsx';
+import { RowMenu } from '../../components/ui/RowMenu.js';
 import { RefreshCw, Send as SendIcon, Truck } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import {
@@ -145,16 +146,13 @@ export function TransfersPage() {
                             </td>
                             <td className="whitespace-nowrap px-4 py-3">{day(row.createdAt)}</td>
                             <td className="whitespace-nowrap px-4 py-3 text-right">
-                              <span className="inline-flex gap-1.5">
-                                <Button size="sm" variant="secondary" onClick={() => setDetails(row)}>
-                                  {t.open}
-                                </Button>
-                                {canWrite && incomingHere && row.status === 'SENT' && (
-                                  <Button size="sm" onClick={() => setReceiving(row)}>
-                                    {t.receive}
-                                  </Button>
-                                )}
-                              </span>
+                              <RowMenu
+                                label={en.common.actions}
+                                items={[
+                                  { label: t.open, onSelect: () => setDetails(row) },
+                                  ...(canWrite && incomingHere && row.status === 'SENT' ? [{ label: t.receive, separated: true, onSelect: () => setReceiving(row) }] : []),
+                                ]}
+                              />
                             </td>
                           </tr>
                         );

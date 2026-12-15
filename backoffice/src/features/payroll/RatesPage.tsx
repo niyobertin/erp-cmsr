@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { PAYROLL_READ_PERMISSIONS, PAYROLL_WRITE_PERMISSIONS, toKigaliIsoDate, type PayeBandsValue, type StatutoryRateDto } from '@cmsr/shared';
 import { Can, usePermission } from '@cmsr/shared/react';
 import { AlertTriangle } from 'lucide-react';
+import { RowMenu } from '../../components/ui/RowMenu.js';
 import { Button } from '../../components/ui/Button.js';
 import { Card, ErrorState, LoadingState, PageHeader } from '../../components/ui/Card.js';
 import { Drawer } from '../../components/ui/Drawer.js';
@@ -52,7 +53,7 @@ export function RatesPage() {
                     <td className="px-3 py-3 font-mono text-xs">{describe(rate)}</td>
                     <td className="px-3 py-3">{rate.validFrom}</td>
                     <td className="px-3 py-3"><span className={`rounded-full px-2 py-0.5 text-xs font-medium ${rate.verified ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{rate.verified ? t.verified : t.unverified}</span></td>
-                    <td className="px-3 py-3 text-right">{canWrite && <Button size="sm" variant="secondary" onClick={() => setEditing(rate)}>{t.edit}</Button>}</td>
+                    <td className="px-3 py-3 text-right">{canWrite && <RowMenu label={en.common.actions} items={[{ label: t.edit, onSelect: () => setEditing(rate) }]} />}</td>
                   </tr>
                 ))}
               </tbody>

@@ -86,6 +86,7 @@ export const en = {
   select: { placeholder: 'Select…', search: 'Search…', noMatches: 'No matches' },
   common: {
     loading: 'Loading…',
+    actions: 'Actions',
     retry: 'Try again',
     save: 'Save changes',
     create: 'Create role',

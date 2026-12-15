@@ -92,7 +92,8 @@ describe('Purchases > Purchases (CMSR-63)', () => {
   it('refuses to return more than is left on a line, then sends the return with an Idempotency-Key', async () => {
     apiPostWithHeaders.mockResolvedValue({ ...detail, id: 'r1', invcNo: 2, receiptTypeCd: 'R' });
     renderPage();
-    fireEvent.click(await screen.findByRole('button', { name: 'Open' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Open' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Return to supplier' }));
     fireEvent.change(screen.getByLabelText('Return'), { target: { value: '8' } });
     fireEvent.change(screen.getByLabelText('Reason for the return'), { target: { value: 'Damaged bags' } });

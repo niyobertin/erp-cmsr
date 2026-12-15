@@ -3,6 +3,7 @@ import { Plus, Search, ShoppingBag } from 'lucide-react';
 import { useState } from 'react';
 import { PERMISSIONS, PURCHASE_READ_PERMISSIONS } from '@cmsr/shared';
 import { Can, usePermission } from '@cmsr/shared/react';
+import { RowMenu } from '../../components/ui/RowMenu.js';
 import { Button } from '../../components/ui/Button.js';
 import { Badge, Card, EmptyState, ErrorState, LoadingState, PageHeader } from '../../components/ui/Card.js';
 import { en } from '../../i18n/en.js';
@@ -131,7 +132,7 @@ export function PurchasesPage() {
                             <Badge tone={row.syncStatus === 'SENT' ? 'green' : row.syncStatus === 'FAILED' ? 'red' : 'slate'}>{t.sync[row.syncStatus]}</Badge>
                           </td>
                           <td className="px-4 py-3 text-right">
-                            <Button size="sm" variant="secondary" onClick={() => setOpenId(row.id)}>{t.open}</Button>
+                            <RowMenu label={en.common.actions} items={[{ label: t.open, onSelect: () => setOpenId(row.id) }]} />
                           </td>
                         </tr>
                       ))}

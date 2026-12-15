@@ -3,6 +3,7 @@ import { Inbox, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { INCOMING_PURCHASE_STATUSES, PURCHASE_READ_PERMISSIONS, PERMISSIONS, type IncomingPurchaseStatus } from '@cmsr/shared';
 import { Can, usePermission } from '@cmsr/shared/react';
+import { RowMenu } from '../../components/ui/RowMenu.js';
 import { Button } from '../../components/ui/Button.js';
 import { Badge, Card, EmptyState, ErrorState, LoadingState, PageHeader } from '../../components/ui/Card.js';
 import { useToast } from '../../components/ui/feedback.js';
@@ -127,9 +128,7 @@ export function IncomingPurchasesPage() {
                             {row.purchaseInvcNo !== null && <span className="ml-2 font-mono text-xs text-slate-500">#{row.purchaseInvcNo}</span>}
                           </td>
                           <td className="px-4 py-3 text-right">
-                            <Button size="sm" variant={row.status === 'NEW' && canManage ? 'primary' : 'secondary'} onClick={() => setOpenId(row.id)}>
-                              {row.status === 'NEW' && canManage ? t.review : t.open}
-                            </Button>
+                            <RowMenu label={en.common.actions} items={[{ label: row.status === 'NEW' && canManage ? t.review : t.open, onSelect: () => setOpenId(row.id) }]} />
                           </td>
                         </tr>
                       ))}

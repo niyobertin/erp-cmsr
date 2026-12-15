@@ -60,14 +60,16 @@ describe('Inventory > Stock counts (CMSR-47)', () => {
     renderPage(<StockCountsPage />, ['stock.adjust']);
     expect(await screen.findByText('#3')).toBeTruthy();
     expect(screen.getByText('0 of 2')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Open' }));
     expect(await screen.findByLabelText('Counted Rice 25kg')).toBeTruthy();
     expect(screen.getAllByText('Not counted')).toHaveLength(2);
   });
 
   it('shows the difference and variance value as you type, and a scan adds 1', async () => {
     renderPage(<StockCountsPage />, ['stock.adjust']);
-    fireEvent.click(await screen.findByRole('button', { name: 'Open' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Open' }));
     const rice = (await screen.findByLabelText('Counted Rice 25kg')) as HTMLInputElement;
     fireEvent.change(rice, { target: { value: '47' } });
     const row = rice.closest('tr')!;
@@ -86,7 +88,8 @@ describe('Inventory > Stock counts (CMSR-47)', () => {
     apiPut.mockResolvedValue(detail({ countedCount: 1, lines: [line(RICE, 'Rice 25kg', { countedQty: '47.000', difference: '-3.000', varianceValue: '-1500.00' }), line(BEANS, 'Beans 10kg')] }));
     apiPost.mockResolvedValue(detail({ status: 'POSTED', sarNos: [12] }));
     renderPage(<StockCountsPage />, ['stock.adjust']);
-    fireEvent.click(await screen.findByRole('button', { name: 'Open' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Open' }));
     fireEvent.change(await screen.findByLabelText('Counted Rice 25kg'), { target: { value: '47' } });
     fireEvent.click(screen.getByRole('button', { name: 'Post count' }));
     await waitFor(() => expect(apiPut).toHaveBeenCalledWith('/api/v1/stock/counts/c-1/lines', { lines: [{ itemId: RICE, countedQty: '47' }] }));
@@ -101,7 +104,8 @@ describe('Inventory > Stock counts (CMSR-47)', () => {
       return detail();
     });
     renderPage(<StockCountsPage />, ['stock.transfer']);
-    expect(await screen.findByRole('button', { name: 'View' })).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Actions' }));
+    expect(await screen.findByRole('menuitem', { name: 'View' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'New count' })).toBeNull();
   });
 });

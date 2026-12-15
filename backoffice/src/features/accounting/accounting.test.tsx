@@ -76,7 +76,7 @@ describe('Accounting (CMSR-71)', () => {
     expect(await screen.findByText('Rent')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add account' })).toBeTruthy();
     // Default accounts cannot be switched off from here; a custom one can.
-    expect(screen.getAllByRole('button', { name: 'Deactivate' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Actions' })).toHaveLength(1);
   });
 
   it('lists entries with debit and credit lines, the source and a reverse button', async () => {
