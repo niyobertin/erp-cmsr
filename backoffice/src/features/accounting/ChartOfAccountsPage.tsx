@@ -183,7 +183,8 @@ function LedgerDrawer({ accountId, onClose }: { accountId: string | null; onClos
             {data.rows.length === 0 ? (
               <EmptyState message={L.empty} />
             ) : (
-              <table className="w-full text-left text-sm">
+              <div className="overflow-x-auto">
+              <table className="w-full min-w-[560px] text-left text-sm">
                 <thead>
                   <tr className="bg-slate-50 text-xs font-semibold text-slate-700">
                     <th className="rounded-l-lg px-3 py-2">{L.date}</th>
@@ -198,7 +199,7 @@ function LedgerDrawer({ accountId, onClose }: { accountId: string | null; onClos
                   {data.rows.map((row) => (
                     <tr key={`${row.entryId}-${row.debit}-${row.credit}`} className="border-b border-slate-100 last:border-0">
                       <td className="whitespace-nowrap px-3 py-2 text-slate-600">{day(row.date)}</td>
-                      <td className="px-3 py-2 font-mono text-xs">{row.entryNo} · {en.accounting.sources[row.sourceType]}</td>
+                      <td className="whitespace-nowrap px-3 py-2 font-mono text-xs">{row.entryNo} · {en.accounting.sources[row.sourceType]}</td>
                       <td className="px-3 py-2 text-slate-600">{row.memo}</td>
                       <td className="px-3 py-2 text-right font-mono">{Number(row.debit) ? money(row.debit) : ''}</td>
                       <td className="px-3 py-2 text-right font-mono">{Number(row.credit) ? money(row.credit) : ''}</td>
@@ -207,6 +208,7 @@ function LedgerDrawer({ accountId, onClose }: { accountId: string | null; onClos
                   ))}
                 </tbody>
               </table>
+              </div>
             )}
           </>
         )}
