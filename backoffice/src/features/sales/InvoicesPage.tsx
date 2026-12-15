@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { ChevronLeft, ChevronRight, Copy, Download, Eye, FileText, Printer } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Copy, Download, Eye, FileText, Printer, Undo2 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
@@ -8,7 +8,7 @@ import {
   PERMISSIONS,
   type InvoiceStatus,
 } from '@cmsr/shared';
-import { Can, ReceiptPreview } from '@cmsr/shared/react';
+import { Can, ReceiptPreview, usePermission } from '@cmsr/shared/react';
 import { Button } from '../../components/ui/Button.js';
 import {
   Badge,
@@ -19,13 +19,15 @@ import {
   PageHeader,
 } from '../../components/ui/Card.js';
 import { Drawer } from '../../components/ui/Drawer.js';
+import { RowMenu } from '../../components/ui/RowMenu.js';
 import { Detail } from '../../components/ui/Field.js';
 import { SearchSelect } from '../../components/ui/SearchSelect.js';
 import { en } from '../../i18n/en.js';
-import { downloadInvoicePdf } from '../../lib/download.js';
 import { isAlreadyPrinted, printInvoiceInFormat } from '../../lib/printing.js';
 import { useDebouncedValue } from '../../lib/useDebouncedValue.js';
 import { createInvoiceCopy, useInvoice, useInvoiceCopies, useInvoices } from './api.js';
+import { canCopy, deliverReceipt } from './delivery.js';
+import { RefundDialog } from './RefundDialog.js';
 
 const t = en.sales;
 const PAGE_SIZE = 25;
@@ -56,6 +58,11 @@ export function InvoicesPage() {
   const [creditOnly, setCreditOnly] = useState(false);
   const [owingOnly, setOwingOnly] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [refundId, setRefundId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const queryClient = useQueryClient();
+  const mayRefund = usePermission(PERMISSIONS.SALES_REFUND);
+  const mayCopy = usePermission(PERMISSIONS.SALES_COPY);
   const q = useDebouncedValue(search.trim(), 300);
   useEffect(() => setPage(1), [q, status, creditOnly, owingOnly]);
   const invoices = useInvoices({
@@ -66,6 +73,17 @@ export function InvoicesPage() {
     page,
     pageSize: PAGE_SIZE,
   });
+  const deliver = async (row: Parameters<typeof deliverReceipt>[0], how: 'download' | 'print', paper: 'A4' | 'MM80') => {
+    setNotice(null);
+    try {
+      const done = await deliverReceipt(row, how, paper);
+      setNotice({ tone: 'ok', text: t.handedOver(done.label, done.invcNo, done.copy) });
+    } catch (caught) {
+      setNotice({ tone: 'error', text: t.deliverError(caught instanceof Error ? caught.message : en.common.error) });
+    } finally {
+      await queryClient.invalidateQueries({ queryKey: ['invoices'] });
+    }
+  };
   const total = invoices.data?.total ?? 0;
   const first = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
   const last = Math.min(page * PAGE_SIZE, total);
@@ -187,9 +205,40 @@ export function InvoicesPage() {
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <IconAction label={t.open(row.invcNo)} onClick={() => setOpenId(row.id)}>
-                          <Eye className="h-4 w-4" />
-                        </IconAction>
+                        <RowMenu
+                          label={t.actions}
+                          items={[
+                            { label: t.actionView, icon: <Eye className="h-4 w-4" />, onSelect: () => setOpenId(row.id) },
+                            {
+                              label: t.actionRefund,
+                              icon: <Undo2 className="h-4 w-4" />,
+                              disabled: !mayRefund || row.salesType !== 'NORMAL' || row.label !== 'NS' || row.status !== 'APPROVED',
+                              hint: t.refundHint,
+                              onSelect: () => setRefundId(row.id),
+                              separated: true,
+                            },
+                            ...(['A4', 'MM80'] as const).flatMap((paper) => {
+                              const copyNext = canCopy(row) && Boolean(row.printedAt);
+                              const blocked = copyNext && !mayCopy;
+                              return [
+                                {
+                                  label: `${paper === 'A4' ? t.actionDownloadA4 : t.actionDownload80}${copyNext ? t.copyNote : ''}`,
+                                  icon: <Download className="h-4 w-4" />,
+                                  disabled: blocked,
+                                  hint: t.printCopy,
+                                  onSelect: () => void deliver(row, 'download', paper),
+                                },
+                                {
+                                  label: `${paper === 'A4' ? t.actionPrintA4 : t.actionPrint80}${copyNext ? t.copyNote : ''}`,
+                                  icon: <Printer className="h-4 w-4" />,
+                                  disabled: blocked,
+                                  hint: t.printCopy,
+                                  onSelect: () => void deliver(row, 'print', paper),
+                                },
+                              ];
+                            }),
+                          ]}
+                        />
                       </td>
                     </tr>
                   ))}
@@ -219,6 +268,19 @@ export function InvoicesPage() {
             </div>
           )}
         </Card>
+        {notice && (
+          <p
+            role="status"
+            className={clsx('rounded-lg px-4 py-2 text-sm font-medium', notice.tone === 'ok' ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700')}
+          >
+            {notice.text}
+          </p>
+        )}
+        <RefundDialog
+          invoiceId={refundId}
+          onClose={() => setRefundId(null)}
+          onDone={(refund) => setNotice({ tone: 'ok', text: t.refundDone(refund.label, refund.invcNo) })}
+        />
         <InvoiceDrawer id={openId} onClose={() => setOpenId(null)} onOpenOther={setOpenId} />
       </div>
     </Can>
@@ -268,7 +330,9 @@ function InvoiceDrawer({
     setDownloading(true);
     setDownloadError(null);
     try {
-      await downloadInvoicePdf(row, format);
+      const done = await deliverReceipt(row, 'download', format);
+      setPrintMessage(t.handedOver(done.label, done.invcNo, done.copy));
+      await queryClient.invalidateQueries({ queryKey: ['invoices'] });
     } catch (caught) {
       setDownloadError(caught instanceof Error ? caught.message : en.common.error);
     } finally {

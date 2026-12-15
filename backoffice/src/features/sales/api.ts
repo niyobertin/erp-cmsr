@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { CREDIT_METHOD_CD } from '@cmsr/shared';
 import type {
+  RefundSaleInput,
   CustomerCreditDto,
   OverrideRequest,
   OverrideTokenDto,
@@ -72,6 +73,9 @@ export const useInvoiceCopies = (id: string | null) =>
     queryFn: () => api.get<InvoiceCopyDto[]>(`/api/v1/sales/invoices/${id}/copies`),
     enabled: Boolean(id),
   });
+
+export const refundInvoice = (id: string, input: RefundSaleInput, idempotencyKey: string) =>
+  api.postWithHeaders<CreatedSaleDto>(`/api/v1/sales/invoices/${id}/refund`, input, { 'Idempotency-Key': idempotencyKey });
 
 export const createInvoiceCopy = (id: string, idempotencyKey: string) =>
   api.postWithHeaders<CreatedSaleDto>(

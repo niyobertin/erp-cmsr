@@ -336,6 +336,8 @@ export type SaleLineDto = {
   taxableAmt: string;
   taxAmt: string;
   totalAmt: string;
+  /** Quantity already returned by refunds (so a refund form can cap what is left). */
+  refundedQty?: string;
 };
 
 export type SaleTotalsDto = {

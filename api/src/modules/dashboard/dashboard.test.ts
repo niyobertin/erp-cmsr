@@ -4,13 +4,14 @@ import { createApp } from '../../app.js';
 import { prisma } from '../../lib/prisma.js';
 import { seedDemoBusiness } from '../../scripts/demoBusiness.js';
 import { createTestCompany, createTestUser } from '../../test/helpers.js';
-import { createDraftInvoice } from '../../test/salesFixtures.js';
+import { createDraftInvoice, createSaleItem } from '../../test/salesFixtures.js';
 
 const app = createApp();
 let branchA: string;
 let branchB: string;
 let companyA: string;
 let manager: Record<string, string>;
+let failedNo: number;
 
 beforeAll(async () => {
   const a = await createTestCompany();
@@ -45,42 +46,34 @@ beforeAll(async () => {
   });
 
   const base = { companyId: companyA, branchId: branchA };
-  await prisma.dashboardSale.createMany({
-    data: [
-      {
-        ...base,
-        invoiceNo: 'INV-1',
-        customerName: 'ABC Ltd',
-        totalAmount: '1000.00',
-        costAmount: '600.00',
-        issuedAt: new Date('2026-11-10T08:00:00Z'),
+  const warehouseId = trainingInvoice.warehouseId;
+  const goods = await createSaleItem(companyA, { name: 'Dashboard goods' });
+  /** A signed receipt as the VSDC flow leaves it: totals on the invoice and the cost on its line. */
+  const signed = async (input: { amount: string; cost: string; at: string; receiptType?: 'SALE' | 'REFUND'; status?: 'APPROVED' | 'FAILED' }) => {
+    const invoice = await createDraftInvoice({ companyId: companyA, branchId: branchA, deviceId: device.id, userId: a.admin.user.id });
+    await prisma.salesInvoice.update({
+      where: { id: invoice.id },
+      data: { receiptType: input.receiptType ?? 'SALE', status: input.status ?? 'APPROVED', confirmedAt: new Date(input.at), totAmt: input.amount },
+    });
+    await prisma.salesInvoiceLine.create({
+      data: {
+        invoiceId: invoice.id, itemSeq: 1, itemId: goods.id, itemCd: goods.itemCd, itemClsCd: goods.itemClsCd, itemName: goods.name,
+        pkgUnitCd: 'NT', pkg: '1', qtyUnitCd: 'U', qty: '1', unitPrice: input.amount, supplyAmt: input.amount, taxTyCd: 'B',
+        taxableAmt: input.amount, taxAmt: '0', totalAmt: input.amount, costAmt: input.cost,
       },
-      {
-        ...base,
-        invoiceNo: 'INV-2',
-        customerName: 'Walk-in',
-        totalAmount: '500.50',
-        costAmount: '300.00',
-        issuedAt: new Date('2026-11-10T21:30:00Z'),
-      },
-      {
-        ...base,
-        invoiceNo: 'INV-0',
-        customerName: 'Old',
-        totalAmount: '800.00',
-        costAmount: '500.00',
-        issuedAt: new Date('2026-10-15T08:00:00Z'),
-      },
-      {
-        ...base,
-        invoiceNo: 'INV-F',
-        customerName: 'Failed',
-        totalAmount: '9999.00',
-        status: 'FAILED',
-        issuedAt: new Date('2026-11-12T08:00:00Z'),
-      },
-    ],
+    });
+    return invoice;
+  };
+  await signed({ amount: '1000.00', cost: '600.00', at: '2026-11-10T08:00:00Z' });
+  await signed({ amount: '500.50', cost: '300.00', at: '2026-11-10T21:30:00Z' });
+  await signed({ amount: '800.00', cost: '500.00', at: '2026-10-15T08:00:00Z' });
+  await signed({ amount: '9999.00', cost: '0', at: '2026-11-12T08:00:00Z', status: 'FAILED' });
+  await signed({ amount: '100.50', cost: '60.00', at: '2026-11-12T07:00:00Z', receiptType: 'REFUND' });
+  // Fake history in the old placeholder table must never reach the dashboard.
+  await prisma.dashboardSale.create({
+    data: { ...base, invoiceNo: 'FAKE-1', customerName: 'Fake', totalAmount: '5000000.00', costAmount: '1.00', issuedAt: new Date('2026-11-10T08:00:00Z') },
   });
+  failedNo = (await prisma.salesInvoice.findFirstOrThrow({ where: { branchId: branchA, status: 'FAILED' } })).invcNo;
   await prisma.purchase.create({
     data: {
       ...base,
@@ -105,37 +98,14 @@ beforeAll(async () => {
       { ...base, name: 'Bank', kind: 'BANK', balance: '300.25' },
     ],
   });
-  await prisma.branchStockItem.createMany({
-    data: [
-      {
-        ...base,
-        code: 'A',
-        name: 'In stock',
-        costPrice: '10.00',
-        salePrice: '15.00',
-        quantity: '50',
-        reorderLevel: '10',
-      },
-      {
-        ...base,
-        code: 'B',
-        name: 'Low',
-        costPrice: '20.00',
-        salePrice: '25.00',
-        quantity: '5',
-        reorderLevel: '10',
-      },
-      {
-        ...base,
-        code: 'C',
-        name: 'Out',
-        costPrice: '30.00',
-        salePrice: '35.00',
-        quantity: '0',
-        reorderLevel: '10',
-      },
-    ],
-  });
+  const stockItem = async (name: string, qty: string, avgCost: string, extra: Record<string, unknown> = {}) => {
+    const item = await createSaleItem(companyA, { name, safetyQty: '10', ...extra });
+    await prisma.stockBalance.create({ data: { itemId: item.id, warehouseId, qty, avgCost } });
+  };
+  await stockItem('In stock', '50', '10.00');
+  await stockItem('Low', '5', '20.00');
+  await stockItem('Out', '0', '30.00');
+  await stockItem('A service', '0', '0.00', { itemTyCd: 'SERVICE', safetyQty: null });
 });
 afterAll(() => prisma.$disconnect());
 
@@ -148,9 +118,9 @@ describe('GET /api/v1/dashboard/summary', () => {
       .expect(200);
     const body = res.body;
     expect(body.period).toEqual({ from: '2026-11-01', to: '2026-11-30' });
-    // FAILED and TRAINING invoices never count; INV-0 is in the previous period.
-    expect(body.kpis.sales).toEqual({ amount: '1500.50', changePct: '87.6' });
-    expect(body.kpis.grossProfit).toEqual({ amount: '600.50', changePct: '100.2' });
+    // Real signed receipts only, net of the refund: FAILED and TRAINING invoices and the fake placeholder rows never count.
+    expect(body.kpis.sales).toEqual({ amount: '1400.00', changePct: '75.0' });
+    expect(body.kpis.grossProfit).toEqual({ amount: '560.00', changePct: '86.7' });
     expect(body.kpis.purchases).toEqual({ amount: '700.00', changePct: null });
     expect(body.kpis.expenses.amount).toBe('150.00');
     expect(body.performance).toHaveLength(30);
@@ -160,15 +130,17 @@ describe('GET /api/v1/dashboard/summary', () => {
     );
     expect(body.cash).toEqual({ total: '500.25', cashOnHand: '200.00', bank: '300.25' });
     expect(body.inventory).toEqual({
-      totalItems: 3,
+      // 'Dashboard goods' was never stocked, so it counts as out of stock; the service has no stock and is left out.
+      totalItems: 4,
       lowStock: 1,
-      outOfStock: 1,
+      outOfStock: 2,
       stockValue: '600.00',
     });
     expect(body.recentTransactions[0]).toMatchObject({ type: 'EXPENSE', reference: 'EXP-1' });
-    expect(body.recentTransactions.map((t: { reference: string }) => t.reference)).not.toContain(
-      'INV-F',
-    );
+    const references = body.recentTransactions.map((t: { reference: string }) => t.reference);
+    expect(references).not.toContain(`NS ${failedNo}`);
+    expect(references).not.toContain('FAKE-1');
+    expect(body.recentTransactions.find((t: { type: string; amount: string }) => t.type === 'SALE' && t.amount === '-100.50')).toMatchObject({ reference: expect.stringMatching(/^NR /) });
   });
 
   it('never shows another company’s branch and is closed to the Cashier', async () => {

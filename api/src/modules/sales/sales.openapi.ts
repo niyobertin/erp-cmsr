@@ -88,6 +88,7 @@ const line = z.object({
   taxableAmt: z.string(),
   taxAmt: z.string(),
   totalAmt: z.string(),
+  refundedQty: z.string().optional().openapi({ description: "Quantity already returned by refunds" }),
 });
 const invoice = z.object({
   id: z.string().uuid(),

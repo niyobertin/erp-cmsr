@@ -10,7 +10,6 @@ import {
   type DashboardSummaryDto,
 } from '@cmsr/shared';
 import { prisma } from '../../lib/prisma.js';
-import { fiscalSalesOnly } from '../../lib/fiscalSales.js';
 
 export type DashboardContext = { branchId: string };
 
@@ -36,22 +35,36 @@ function kpi(current: Decimal, previous: Decimal): DashboardKpi {
   return { amount: fmt(current), changePct };
 }
 
-/** Real signed normal sales (CMSR-50) in a period: NS invoices that are APPROVED (or later refunded). */
-const signedSales = (branchId: string, period: Range): Prisma.SalesInvoiceWhereInput => ({
-  ...fiscalSalesOnly,
+/**
+ * Real signed normal receipts in a period: NS sales and NR refunds that the VSDC approved. Training, copies, proformas and
+ * failed attempts never count. Net sales = NS minus NR.
+ */
+const signedReceipts = (branchId: string, period: Range): Prisma.SalesInvoiceWhereInput => ({
   branchId,
+  salesType: 'NORMAL',
+  receiptType: { in: ['SALE', 'REFUND'] },
   status: { in: ['APPROVED', 'REFUNDED'] },
   confirmedAt: { gte: period.start, lt: period.end },
 });
 
+async function netSales(branchId: string, period: Range) {
+  const [byType, costByType] = await Promise.all([
+    prisma.salesInvoice.groupBy({ by: ['receiptType'], where: signedReceipts(branchId, period), _sum: { totAmt: true } }),
+    prisma.$queryRaw<{ receiptType: string; cost: Prisma.Decimal | null }[]>`
+      SELECT i."receiptType"::text AS "receiptType", SUM(l."costAmt") AS cost
+      FROM "SalesInvoiceLine" l JOIN "SalesInvoice" i ON i.id = l."invoiceId"
+      WHERE i."branchId" = ${branchId}::uuid AND i."salesType" = 'NORMAL' AND i."receiptType" IN ('SALE', 'REFUND')
+        AND i.status IN ('APPROVED', 'REFUNDED') AND i."confirmedAt" >= ${period.start} AND i."confirmedAt" < ${period.end}
+      GROUP BY 1`,
+  ]);
+  const sum = (type: string) => new Decimal(byType.find((row) => row.receiptType === type)?._sum.totAmt ?? 0);
+  const cost = (type: string) => new Decimal(costByType.find((row) => row.receiptType === type)?.cost?.toString() ?? 0);
+  return { sales: sum('SALE').minus(sum('REFUND')), cost: cost('SALE').minus(cost('REFUND')) };
+}
+
 async function totals(branchId: string, period: Range) {
-  const [sales, signed, signedCost, purchases, expenses] = await Promise.all([
-    prisma.dashboardSale.aggregate({
-      where: { branchId, status: 'APPROVED', issuedAt: { gte: period.start, lt: period.end } },
-      _sum: { totalAmount: true, costAmount: true },
-    }),
-    prisma.salesInvoice.aggregate({ where: signedSales(branchId, period), _sum: { totAmt: true } }),
-    prisma.salesInvoiceLine.aggregate({ where: { invoice: signedSales(branchId, period) }, _sum: { costAmt: true } }),
+  const [net, purchases, expenses] = await Promise.all([
+    netSales(branchId, period),
     // Purchases net of returns to suppliers (CMSR-63); rejected RRA purchases (CANCELLED) do not count.
     prisma.$queryRaw<{ total: Prisma.Decimal | null }[]>`
       SELECT SUM(CASE WHEN "receiptTypeCd" = 'R' THEN -"totalAmount" ELSE "totalAmount" END) AS total
@@ -62,13 +75,11 @@ async function totals(branchId: string, period: Range) {
       _sum: { amount: true },
     }),
   ]);
-  const salesTotal = new Decimal(sales._sum.totalAmount ?? 0).plus(signed._sum.totAmt ?? 0);
-  const cost = new Decimal(sales._sum.costAmount ?? 0).plus(signedCost._sum.costAmt ?? 0);
   return {
-    sales: salesTotal,
+    sales: net.sales,
     purchases: new Decimal(purchases[0]?.total?.toString() ?? 0),
-    // Gross profit = sales minus the cost of the goods sold.
-    grossProfit: salesTotal.minus(cost),
+    // Gross profit = net sales minus the cost of the goods sold (cost of refunded goods comes back).
+    grossProfit: net.sales.minus(net.cost),
     expenses: new Decimal(expenses._sum.amount ?? 0),
   };
 }
@@ -78,16 +89,11 @@ type DayTotal = { day: string; total: Prisma.Decimal };
 async function dailyTotals(branchId: string, period: Range) {
   const [sales, purchases] = await Promise.all([
     prisma.$queryRaw<DayTotal[]>`
-      SELECT day, SUM(total) AS total FROM (
-        SELECT to_char("issuedAt" AT TIME ZONE 'Africa/Kigali', 'YYYY-MM-DD') AS day, "totalAmount" AS total
-        FROM "DashboardSale"
-        WHERE "branchId" = ${branchId}::uuid AND status = 'APPROVED' AND "issuedAt" >= ${period.start} AND "issuedAt" < ${period.end}
-        UNION ALL
-        SELECT to_char("confirmedAt" AT TIME ZONE 'Africa/Kigali', 'YYYY-MM-DD') AS day, "totAmt" AS total
-        FROM "SalesInvoice"
-        WHERE "branchId" = ${branchId}::uuid AND "salesType" = 'NORMAL' AND "receiptType" = 'SALE'
-          AND status IN ('APPROVED', 'REFUNDED') AND "confirmedAt" >= ${period.start} AND "confirmedAt" < ${period.end}
-      ) AS sales
+      SELECT to_char("confirmedAt" AT TIME ZONE 'Africa/Kigali', 'YYYY-MM-DD') AS day,
+             SUM(CASE WHEN "receiptType" = 'REFUND' THEN -"totAmt" ELSE "totAmt" END) AS total
+      FROM "SalesInvoice"
+      WHERE "branchId" = ${branchId}::uuid AND "salesType" = 'NORMAL' AND "receiptType" IN ('SALE', 'REFUND')
+        AND status IN ('APPROVED', 'REFUNDED') AND "confirmedAt" >= ${period.start} AND "confirmedAt" < ${period.end}
       GROUP BY 1`,
     prisma.$queryRaw<DayTotal[]>`
       SELECT to_char("purchasedAt" AT TIME ZONE 'Africa/Kigali', 'YYYY-MM-DD') AS day,
@@ -117,16 +123,26 @@ async function cash(branchId: string) {
   return { total: fmt(onHand.plus(bank)), cashOnHand: fmt(onHand), bank: fmt(bank) };
 }
 
+/** Real stock: active goods (services have no stock) and their balances in this branch's warehouses. */
 async function inventory(branchId: string) {
   const [row] = await prisma.$queryRaw<
     { total: bigint; out: bigint; low: bigint; value: Prisma.Decimal | null }[]
   >`
+    WITH branch AS (SELECT "companyId" FROM "Branch" WHERE id = ${branchId}::uuid),
+    stock AS (
+      SELECT i.id, i."safetyQty",
+             COALESCE(SUM(b.qty), 0) AS qty,
+             COALESCE(SUM(GREATEST(b.qty, 0) * b."avgCost"), 0) AS value
+      FROM "Item" i
+      LEFT JOIN "StockBalance" b ON b."itemId" = i.id
+        AND b."warehouseId" IN (SELECT id FROM "Warehouse" WHERE "branchId" = ${branchId}::uuid)
+      WHERE i."companyId" = (SELECT "companyId" FROM branch) AND i.active = true AND i."itemTyCd" <> 'SERVICE'
+      GROUP BY i.id, i."safetyQty")
     SELECT COUNT(*) AS total,
-           COUNT(*) FILTER (WHERE quantity <= 0) AS out,
-           COUNT(*) FILTER (WHERE quantity > 0 AND quantity <= "reorderLevel") AS low,
-           SUM(GREATEST(quantity, 0) * "costPrice") AS value
-    FROM "BranchStockItem"
-    WHERE "branchId" = ${branchId}::uuid AND active = true`;
+           COUNT(*) FILTER (WHERE qty <= 0) AS out,
+           COUNT(*) FILTER (WHERE qty > 0 AND "safetyQty" IS NOT NULL AND qty < "safetyQty") AS low,
+           SUM(value) AS value
+    FROM stock`;
   return {
     totalItems: Number(row?.total ?? 0),
     lowStock: Number(row?.low ?? 0),
@@ -140,21 +156,18 @@ const RECENT = 5;
 async function recentTransactions(
   branchId: string,
 ): Promise<DashboardSummaryDto['recentTransactions']> {
-  const [sales, signed, purchases, expenses] = await Promise.all([
-    prisma.dashboardSale.findMany({
-      where: { branchId, status: 'APPROVED' },
-      orderBy: { issuedAt: 'desc' },
-      take: RECENT,
-    }),
+  const [signed, purchases, expenses] = await Promise.all([
     prisma.salesInvoice.findMany({
       where: {
         branchId,
-        ...fiscalSalesOnly,
+        salesType: 'NORMAL',
+        receiptType: { in: ['SALE', 'REFUND'] },
         status: { in: ['APPROVED', 'REFUNDED'] },
+        confirmedAt: { not: null },
       },
       orderBy: { confirmedAt: 'desc' },
       take: RECENT,
-      select: { id: true, invcNo: true, custName: true, totAmt: true, confirmedAt: true },
+      select: { id: true, invcNo: true, receiptType: true, custName: true, totAmt: true, confirmedAt: true },
     }),
     prisma.purchase.findMany({
       where: { branchId, status: { not: 'CANCELLED' } },
@@ -164,20 +177,12 @@ async function recentTransactions(
     prisma.expense.findMany({ where: { branchId }, orderBy: { spentAt: 'desc' }, take: RECENT }),
   ]);
   return [
-    ...sales.map((s) => ({
-      id: s.id,
-      type: 'SALE' as const,
-      reference: s.invoiceNo,
-      description: s.customerName ?? '',
-      amount: fmt(s.totalAmount),
-      at: s.issuedAt,
-    })),
     ...signed.map((s) => ({
       id: s.id,
       type: 'SALE' as const,
-      reference: `NS ${s.invcNo}`,
+      reference: `${s.receiptType === 'REFUND' ? 'NR' : 'NS'} ${s.invcNo}`,
       description: s.custName ?? '',
-      amount: fmt(s.totAmt),
+      amount: fmt(s.receiptType === 'REFUND' ? new Decimal(s.totAmt.toString()).negated() : s.totAmt),
       at: s.confirmedAt!,
     })),
     ...purchases.map((p) => ({

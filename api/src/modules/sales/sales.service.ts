@@ -1435,6 +1435,7 @@ export function toDetailDto(
       taxableAmt: line.taxableAmt.toFixed(2),
       taxAmt: line.taxAmt.toFixed(2),
       totalAmt: line.totalAmt.toFixed(2),
+      refundedQty: line.refundedQty.toFixed(3),
     })),
     payments: invoice.payments.map((payment) => ({
       methodCd: payment.methodCd,
