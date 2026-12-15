@@ -95,7 +95,7 @@ export function Badge({
   tone = 'blue',
   children,
 }: {
-  tone?: 'blue' | 'green' | 'slate' | 'amber' | 'red';
+  tone?: 'blue' | 'green' | 'slate' | 'amber' | 'red' | 'purple' | 'teal';
   children: ReactNode;
 }) {
   const styles = {
@@ -104,6 +104,8 @@ export function Badge({
     slate: 'bg-slate-100 text-slate-600 ring-slate-200',
     amber: 'bg-amber-50 text-amber-700 ring-amber-100',
     red: 'bg-red-50 text-red-700 ring-red-100',
+    purple: 'bg-violet-50 text-violet-700 ring-violet-100',
+    teal: 'bg-teal-50 text-teal-700 ring-teal-100',
   }[tone];
   return (
     <span

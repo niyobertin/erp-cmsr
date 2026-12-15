@@ -42,6 +42,16 @@ const TONES: Record<InvoiceStatus, 'green' | 'amber' | 'red' | 'slate' | 'blue'>
   CANCELLED: 'slate',
   REFUNDED: 'blue',
 };
+/** One colour per document type, so sales, refunds, copies, training and proforma are told apart at a glance. */
+const TYPE_TONES: Record<string, 'green' | 'red' | 'blue' | 'amber' | 'purple' | 'teal'> = {
+  NS: 'green',
+  NR: 'red',
+  CS: 'blue',
+  CR: 'amber',
+  TS: 'purple',
+  TR: 'purple',
+  PS: 'teal',
+};
 const when = (iso: string | null) =>
   iso
     ? new Intl.DateTimeFormat('en-GB', {
@@ -212,7 +222,9 @@ export function InvoicesPage() {
                           <span className="text-slate-300">—</span>
                         )}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-slate-700">{t.types[row.label] ?? row.label}</td>
+                      <td className="whitespace-nowrap px-4 py-3">
+                        <Badge tone={TYPE_TONES[row.label] ?? 'slate'}>{t.types[row.label] ?? row.label}</Badge>
+                      </td>
                       <td className="px-4 py-3">
                         <span title={row.rraResultMsg ?? undefined}>
                           <Badge tone={TONES[row.status]}>{t.statuses[row.status]}</Badge>
