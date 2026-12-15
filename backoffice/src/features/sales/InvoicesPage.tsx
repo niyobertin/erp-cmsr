@@ -7,6 +7,7 @@ import {
   INVOICE_STATUSES,
   PERMISSIONS,
   type InvoiceStatus,
+  type SalesInvoiceDto,
 } from '@cmsr/shared';
 import { Can, ReceiptPreview, usePermission } from '@cmsr/shared/react';
 import { Button } from '../../components/ui/Button.js';
@@ -29,6 +30,7 @@ import { useDebouncedValue } from '../../lib/useDebouncedValue.js';
 import { createInvoiceCopy, useInvoice, useInvoiceCopies, useInvoices } from './api.js';
 import { canCopy, deliverReceipt } from './delivery.js';
 import { RefundDialog } from './RefundDialog.js';
+import { RefundDoneDialog } from './RefundDoneDialog.js';
 
 const t = en.sales;
 const PAGE_SIZE = 25;
@@ -55,6 +57,8 @@ const money = (value: string) =>
 export function InvoicesPage() {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
+  const [type, setType] = useState('');
+  const [refunded, setRefunded] = useState<SalesInvoiceDto | null>(null);
   const [page, setPage] = useState(1);
   const [creditOnly, setCreditOnly] = useState(false);
   const [owingOnly, setOwingOnly] = useState(false);
@@ -65,10 +69,11 @@ export function InvoicesPage() {
   const mayRefund = usePermission(PERMISSIONS.SALES_REFUND);
   const mayCopy = usePermission(PERMISSIONS.SALES_COPY);
   const q = useDebouncedValue(search.trim(), 300);
-  useEffect(() => setPage(1), [q, status, creditOnly, owingOnly]);
+  useEffect(() => setPage(1), [q, status, type, creditOnly, owingOnly]);
   const invoices = useInvoices({
     q: q || undefined,
     status: status || undefined,
+    label: type || undefined,
     creditOnly,
     openBalance: owingOnly,
     page,
@@ -107,6 +112,13 @@ export function InvoicesPage() {
               aria-label={t.search}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
+            />
+            <SearchSelect
+              className="w-48"
+              aria-label={t.columns.type}
+              value={type}
+              onChange={setType}
+              options={[{ value: '', label: t.typeFilter }, ...Object.entries(t.types).map(([value, label]) => ({ value, label }))]}
             />
             <SearchSelect
               className="w-48"
@@ -150,6 +162,7 @@ export function InvoicesPage() {
                     <th className="px-4 py-3">{t.columns.customer}</th>
                     <th className="px-4 py-3 text-right">{t.columns.total}</th>
                     <th className="px-4 py-3 text-right">{t.credit.balance}</th>
+                    <th className="px-4 py-3">{t.columns.type}</th>
                     <th className="px-4 py-3">{t.columns.status}</th>
                     <th className="rounded-r-lg px-4 py-3" />
                   </tr>
@@ -199,6 +212,7 @@ export function InvoicesPage() {
                           <span className="text-slate-300">—</span>
                         )}
                       </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-slate-700">{t.types[row.label] ?? row.label}</td>
                       <td className="px-4 py-3">
                         <span title={row.rraResultMsg ?? undefined}>
                           <Badge tone={TONES[row.status]}>{t.statuses[row.status]}</Badge>
@@ -271,8 +285,12 @@ export function InvoicesPage() {
         <RefundDialog
           invoiceId={refundId}
           onClose={() => setRefundId(null)}
-          onDone={(refund) => toast.success(t.refundDone(refund.label, refund.invcNo))}
+          onDone={(refund) => {
+            setRefunded(refund);
+            void queryClient.invalidateQueries({ queryKey: ['invoices'] });
+          }}
         />
+        <RefundDoneDialog refund={refunded} onClose={() => setRefunded(null)} onDeliver={deliver} />
         <InvoiceDrawer id={openId} onClose={() => setOpenId(null)} onOpenOther={setOpenId} />
       </div>
     </Can>

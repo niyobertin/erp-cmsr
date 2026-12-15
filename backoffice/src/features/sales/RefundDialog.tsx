@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { CODE_CLASSES, Decimal, type SalesInvoiceDetailDto } from '@cmsr/shared';
+import { CODE_CLASSES, Decimal, type SalesInvoiceDetailDto, type SalesInvoiceDto } from '@cmsr/shared';
 import { Button } from '../../components/ui/Button.js';
 import { ErrorState, LoadingState } from '../../components/ui/Card.js';
 import { Field } from '../../components/ui/Field.js';
@@ -29,7 +29,7 @@ export function RefundDialog({
 }: {
   invoiceId: string | null;
   onClose: () => void;
-  onDone: (refund: { label: string; invcNo: number }) => void;
+  onDone: (refund: SalesInvoiceDto) => void;
 }) {
   const queryClient = useQueryClient();
   const invoice = useInvoice(invoiceId);
@@ -88,7 +88,7 @@ export function RefundDialog({
         key,
       );
       await queryClient.invalidateQueries({ queryKey: ['invoices'] });
-      onDone({ label: made.invoice.label, invcNo: made.invoice.invcNo });
+      onDone(made.invoice);
       onClose();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : en.common.error);
