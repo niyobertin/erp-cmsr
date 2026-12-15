@@ -1,6 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AccountDto,
+  BalanceSheetDto,
+  PeriodDto,
+  ProfitLossDto,
+  TrialBalanceDto,
   AgeingDto,
   CreateExpense,
   CreateReconciliation,
@@ -96,3 +100,17 @@ export const useCreateReconciliation = () => useAccountingMutation((input: Creat
 export const useImportStatement = (id: string) => useAccountingMutation((csv: string) => api.post<{ imported: number; skipped: number }>(`/api/v1/bank/reconciliations/${id}/statement-lines`, { csv }));
 export const useSaveMatches = (id: string) => useAccountingMutation((input: SaveMatches) => api.put<ReconciliationDetailDto>(`/api/v1/bank/reconciliations/${id}/matches`, input));
 export const useCloseReconciliation = (id: string) => useAccountingMutation(() => api.post<ReconciliationDto>(`/api/v1/bank/reconciliations/${id}/close`, {}));
+
+/* ---------- CMSR-73: financial statements and the month-end close ---------- */
+export type StatementKind = 'trial-balance' | 'profit-loss' | 'balance-sheet';
+type Params = Record<string, string | undefined>;
+export const useTrialBalance = (params: Params) =>
+  useQuery({ queryKey: ['accounting', 'trial-balance', params], queryFn: () => api.get<TrialBalanceDto>(`/api/v1/accounting/trial-balance?${qs(params)}`) });
+export const useProfitLoss = (params: Params) =>
+  useQuery({ queryKey: ['accounting', 'profit-loss', params], queryFn: () => api.get<ProfitLossDto>(`/api/v1/accounting/profit-loss?${qs(params)}`) });
+export const useBalanceSheet = (params: Params) =>
+  useQuery({ queryKey: ['accounting', 'balance-sheet', params], queryFn: () => api.get<BalanceSheetDto>(`/api/v1/accounting/balance-sheet?${qs(params)}`) });
+export const downloadStatement = (kind: StatementKind, params: Params, format: 'csv' | 'xls' | 'pdf') =>
+  downloadFile(`/api/v1/accounting/${kind}?${qs({ ...params, format })}`, `${kind}.${format}`);
+export const usePeriods = () => useQuery({ queryKey: ['accounting', 'periods'], queryFn: () => api.get<PeriodDto[]>('/api/v1/accounting/periods') });
+export const useClosePeriod = () => useAccountingMutation((period: string) => api.post<PeriodDto>(`/api/v1/accounting/periods/${period}/close`, {}));

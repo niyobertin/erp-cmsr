@@ -1805,3 +1805,23 @@ model BankStatementLine {
 
   @@index([reconciliationId])
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// CMSR-73: month-end close. A closed month takes no new journal entries (database trigger) and never reopens.
+// ---------------------------------------------------------------------------------------------------------------
+enum FiscalPeriodStatus {
+  OPEN
+  CLOSED
+}
+
+model FiscalPeriod {
+  id         String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId  String             @db.Uuid
+  year       Int
+  month      Int
+  status     FiscalPeriodStatus @default(CLOSED)
+  closedAt   DateTime?          @db.Timestamptz(6)
+  closedById String?            @db.Uuid
+
+  @@unique([companyId, year, month])
+}

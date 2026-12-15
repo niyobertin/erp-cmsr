@@ -1,4 +1,6 @@
 import {
+  FileBarChart,
+  Lock,
   Banknote,
   Hourglass,
   BookOpen,
@@ -138,6 +140,10 @@ export const NAVIGATION: NavItem[] = [
       { label: en.accounting.nav.accounts, icon: BookOpen, to: '/accounting/accounts', permission: ACCOUNTING_READ_PERMISSIONS },
       { label: en.accounting.nav.journal, icon: ClipboardList, to: '/accounting/journal', permission: ACCOUNTING_READ_PERMISSIONS },
       { label: en.accounting.nav.rules, icon: SlidersHorizontal, to: '/accounting/rules', permission: ACCOUNTING_READ_PERMISSIONS },
+      { label: en.accounting.nav.trialBalance, icon: FileBarChart, to: '/accounting/trial-balance', permission: FINANCE_READ_PERMISSIONS },
+      { label: en.accounting.nav.profitLoss, icon: TrendingUp, to: '/accounting/profit-loss', permission: FINANCE_READ_PERMISSIONS },
+      { label: en.accounting.nav.balanceSheet, icon: Scale, to: '/accounting/balance-sheet', permission: FINANCE_READ_PERMISSIONS },
+      { label: en.accounting.nav.periods, icon: Lock, to: '/accounting/periods', permission: FINANCE_READ_PERMISSIONS },
       { label: en.accounting.nav.ar, icon: Hourglass, to: '/accounting/ar-ageing', permission: FINANCE_READ_PERMISSIONS },
       { label: en.accounting.nav.ap, icon: Hourglass, to: '/accounting/ap-ageing', permission: FINANCE_READ_PERMISSIONS },
       { label: en.accounting.nav.expenses, icon: Banknote, to: '/accounting/expenses', permission: FINANCE_READ_PERMISSIONS },

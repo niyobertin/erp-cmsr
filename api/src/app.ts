@@ -40,6 +40,7 @@ import { salesRouter } from './modules/sales/sales.routes.js';
 import { trainingSalesRouter } from './modules/sales/training.routes.js';
 import { proformaRouter } from './modules/sales/proforma.routes.js';
 import { importsRouter, importsSyncRouter } from './modules/imports/imports.routes.js';
+import { statementsRouter } from './modules/accounting/statements.routes.js';
 import { apRouter, arRouter, bankRouter, expensesRouter } from './modules/finance/finance.routes.js';
 import { accountsRouter, journalEntriesRouter, postingRulesRouter } from './modules/accounting/accounting.routes.js';
 import { bankAccountsRouter, paymentsRouter } from './modules/payments/payments.routes.js';
@@ -121,6 +122,7 @@ export function createApp(): Express {
   app.use('/api/v1/sales-orders', salesOrdersRouter);
   app.use('/api/v1/payments', paymentsRouter);
   app.use('/api/v1/accounts', accountsRouter);
+  app.use('/api/v1/accounting', statementsRouter);
   app.use('/api/v1/ar', arRouter);
   app.use('/api/v1/ap', apRouter);
   app.use('/api/v1/expenses', expensesRouter);

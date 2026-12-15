@@ -1,5 +1,5 @@
 import { Prisma, type JournalSource } from '@prisma/client';
-import { DEFAULT_ACCOUNTS, Decimal, POSTING_RULES } from '@cmsr/shared';
+import { DEFAULT_ACCOUNTS, Decimal, POSTING_RULES, toKigaliIsoDate } from '@cmsr/shared';
 import { AppError } from '../../lib/errors.js';
 
 /**
@@ -23,7 +23,21 @@ export type PostEntryInput = {
   memo?: string | null;
   userId?: string | null;
   reversesId?: string | null;
+  /**
+   * What to do when the date falls in a closed month (CMSR-73). 'shift' (business documents, the default) posts the
+   * entry today and says so in the memo; 'strict' (manual entries, reversals) is refused with PERIOD_CLOSED.
+   */
+  periodMode?: 'shift' | 'strict';
   lines: PostingLine[];
+};
+
+const monthOf = (date: Date) => {
+  const [year, month] = toKigaliIsoDate(date).split('-');
+  return { year: Number(year), month: Number(month) };
+};
+const isClosed = async (tx: Tx, companyId: string, date: Date) => {
+  const { year, month } = monthOf(date);
+  return Boolean(await tx.fiscalPeriod.findFirst({ where: { companyId, year, month, status: 'CLOSED' }, select: { id: true } }));
 };
 
 /** Creates the default chart and posting rules of a company the first time it is needed (idempotent). */
@@ -76,6 +90,18 @@ export async function postEntry(tx: Tx, input: PostEntryInput): Promise<{ id: st
     });
     if (existing) return null;
   }
+  let date = input.date;
+  let memo = input.memo ?? null;
+  if (await isClosed(tx, input.companyId, date)) {
+    const { year, month } = monthOf(date);
+    const label = `${year}-${String(month).padStart(2, '0')}`;
+    const now = new Date();
+    if (input.periodMode === 'strict' || (await isClosed(tx, input.companyId, now))) {
+      throw new AppError(409, 'PERIOD_CLOSED', `The period ${label} is closed: no entry can be dated in it`, { period: label });
+    }
+    date = now;
+    memo = `${memo ?? ''} [posted late: ${label} is closed]`.trim().slice(0, 300);
+  }
   const lines = input.lines
     .map((line) => {
       const accountId = line.accountId ?? (line.rule ? rules.get(line.rule) : undefined);
@@ -102,10 +128,10 @@ export async function postEntry(tx: Tx, input: PostEntryInput): Promise<{ id: st
       companyId: input.companyId,
       branchId: input.branchId,
       entryNo: seq.last,
-      date: input.date,
+      date,
       sourceType: input.sourceType,
       sourceId: input.sourceId ?? null,
-      memo: input.memo ?? null,
+      memo,
       reversesId: input.reversesId ?? null,
       createdById: input.userId ?? null,
     },

@@ -172,6 +172,7 @@ export async function createManualEntry(input: ManualEntry, ctx: Ctx): Promise<G
       sourceType: 'MANUAL',
       memo: input.memo,
       userId: ctx.userId,
+      periodMode: 'strict',
       lines: input.lines.map((line) => ({ accountId: line.accountId, debit: line.debit, credit: line.credit, memo: line.memo })),
     });
     if (!posted) throw new AppError(422, 'ENTRY_EMPTY', 'The entry has no amounts');
@@ -195,6 +196,7 @@ export async function reverseEntry(id: string, ctx: Ctx): Promise<GlEntryDto> {
       sourceType: 'MANUAL',
       memo: `Reversal of entry ${original.entryNo}${original.memo ? `: ${original.memo}` : ''}`.slice(0, 300),
       userId: ctx.userId,
+      periodMode: 'strict',
       reversesId: original.id,
       lines: original.lines.map((line) => ({ accountId: line.accountId, debit: line.credit.toString(), credit: line.debit.toString(), memo: line.memo ?? undefined })),
     });

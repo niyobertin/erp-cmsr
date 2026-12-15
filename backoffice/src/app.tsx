@@ -29,6 +29,7 @@ import { StockValuationPage } from './features/reports/StockValuationPage.js';
 import { PurchasesPage } from './features/purchases/PurchasesPage.js';
 import { IncomingPurchasesPage } from './features/purchases/IncomingPurchasesPage.js';
 import { ImportsPage } from './features/imports/ImportsPage.js';
+import { BalanceSheetPage, PeriodsPage, ProfitLossPage, TrialBalancePage } from './features/accounting/StatementsPages.js';
 import { AgeingPage } from './features/accounting/AgeingPage.js';
 import { BankReconciliationPage } from './features/accounting/BankReconciliationPage.js';
 import { ExpensesPage } from './features/accounting/ExpensesPage.js';
@@ -143,6 +144,10 @@ export function App() {
         <Route path="accounting/accounts" element={<ChartOfAccountsPage />} />
         <Route path="accounting/journal" element={<JournalEntriesPage />} />
         <Route path="accounting/rules" element={<PostingRulesPage />} />
+        <Route path="accounting/trial-balance" element={<TrialBalancePage />} />
+        <Route path="accounting/profit-loss" element={<ProfitLossPage />} />
+        <Route path="accounting/balance-sheet" element={<BalanceSheetPage />} />
+        <Route path="accounting/periods" element={<PeriodsPage />} />
         <Route path="accounting/ar-ageing" element={<AgeingPage kind="AR" />} />
         <Route path="accounting/ap-ageing" element={<AgeingPage kind="AP" />} />
         <Route path="accounting/expenses" element={<ExpensesPage />} />
