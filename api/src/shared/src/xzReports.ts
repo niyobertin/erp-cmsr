@@ -37,6 +37,14 @@ export type XZReportData = {
   /** Proforma PS. */
   proforma: { count: number; amount: string };
   paymentsByMethod: { methodCd: string; sales: string; refunds: string }[];
+  /**
+   * VAT contained in the payments of each method (each receipt's VAT shared in proportion to its payments). Reports
+   * made before this was kept do not have it.
+   */
+  taxByMethod?: { methodCd: string; sales: string; refunds: string }[];
+  /** Copies and training receipts by label; older reports only have the combined counts above. */
+  copiesBy?: { CS: number; CR: number };
+  trainingBy?: { TS: number; TR: number };
   /** Line and invoice discounts given on normal sales. */
   discounts: string;
   /** Reductions other than discounts: none exist in this system (a cancelled sale never gets a receipt). */
@@ -56,6 +64,9 @@ export type ZReportDto = {
   data: XZReportData;
   printedText: string;
 };
+
+/** ?format=pdf on GET /reports/x and /reports/z/:no downloads the report on the RRA template. */
+export const xzFormatQuerySchema = z.object({ format: z.enum(['json', 'pdf']).default('json') });
 
 export const listZReportsQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),

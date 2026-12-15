@@ -1,10 +1,12 @@
 import type { Request, Response } from 'express';
-import type { DetailedReportKind, DetailedReportQuery, ListZReportsQuery, MarginQuery, PluQuery, StockValuationQuery } from '@cmsr/shared';
+import type { XZReportData, DetailedReportKind, DetailedReportQuery, ListZReportsQuery, MarginQuery, PluQuery, StockValuationQuery } from '@cmsr/shared';
 import { requireCompany, tenantContext } from '../../lib/tenant.js';
 import * as costing from './costing.service.js';
 import * as xz from './xz.service.js';
 import * as detailed from './detailed.service.js';
 import * as exporters from './tableExport.js';
+import { hasRraTemplate, paymentMethodNames, pluPdf, rraListPdf } from './rraLists.js';
+import { renderXzPdf } from './rraPdf.js';
 import * as auditService from '../../lib/auditService.js';
 import { prisma } from '../../lib/prisma.js';
 
@@ -24,8 +26,22 @@ export async function margin(req: Request, res: Response) {
 
 /* ---------- X and Z reports (CMSR-76) ---------- */
 const xzContext = (req: Request) => ({ ...context(req), userId: req.user!.id, ip: req.ip });
+const wantsPdf = (req: Request) => req.query.format === 'pdf';
+
+/** Sends the X or Z report as a PDF on RRA's template, and records the export. */
+async function sendXzPdf(req: Request, res: Response, data: XZReportData, name: string) {
+  const file = await renderXzPdf({ data, methodNames: await paymentMethodNames(), generatedAt: new Date() });
+  await prisma.$transaction((tx) => auditService.record(tx, { userId: req.user!.id, action: 'EXPORT', entity: data.reportType === 'Z' ? 'ZReport' : 'XReport', entityId: name, after: { format: 'pdf' }, ip: req.ip }));
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="${name}.pdf"`);
+  res.send(file);
+}
+const dayOf = (iso: string) => iso.slice(0, 10);
+
 export async function xReport(req: Request, res: Response) {
-  res.json(await xz.xReport(xzContext(req)));
+  const report = await xz.xReport(xzContext(req));
+  if (wantsPdf(req)) return sendXzPdf(req, res, report.data, `X_Report_${dayOf(report.data.periodTo)}`);
+  res.json(report);
 }
 export async function printXReport(req: Request, res: Response) {
   res.json(await xz.printXReport(xzContext(req)));
@@ -37,11 +53,23 @@ export async function listZReports(req: Request, res: Response) {
   res.json(await xz.listZReports(req.query as unknown as ListZReportsQuery, xzContext(req)));
 }
 export async function getZReport(req: Request, res: Response) {
-  res.json(await xz.getZReport(Number(req.params.no), xzContext(req)));
+  const report = await xz.getZReport(Number(req.params.no), xzContext(req));
+  if (wantsPdf(req)) return sendXzPdf(req, res, { ...report.data, reportNo: report.reportNo }, `Z_Report_${dayOf(report.periodTo)}_No${report.reportNo}`);
+  res.json(report);
 }
 
 export async function plu(req: Request, res: Response) {
-  res.json(await costing.pluReport(req.query as unknown as PluQuery, context(req)));
+  const query = req.query as unknown as PluQuery;
+  const report = await costing.pluReport(query, context(req));
+  if (query.format !== 'pdf') {
+    res.json(report);
+    return;
+  }
+  const file = await pluPdf(report, context(req));
+  await prisma.$transaction((tx) => auditService.record(tx, { userId: req.user!.id, action: 'EXPORT', entity: 'Report', entityId: 'plu', after: { format: 'pdf', rows: report.rows.length, from: report.from, to: report.to }, ip: req.ip }));
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="PLU_${report.from}_${report.to}.pdf"`);
+  res.send(file);
 }
 
 /** GET /reports/detailed/:kind: JSON table, or a CSV / Excel / PDF download of the same table (CMSR-78). */
@@ -49,6 +77,15 @@ export async function detailedReport(req: Request, res: Response) {
   const kind = req.params.kind as DetailedReportKind;
   const query = req.query as unknown as DetailedReportQuery;
   const ctx = context(req);
+  // The sales, purchases and imports PDFs are RRA's own templates (items, buyer, foreign-currency amounts).
+  if (query.format === 'pdf' && hasRraTemplate(kind)) {
+    const { file, base } = await rraListPdf(kind, query, ctx);
+    await prisma.$transaction((tx) => auditService.record(tx, { userId: req.user!.id, action: 'EXPORT', entity: 'Report', entityId: kind, after: { format: 'pdf', template: 'RRA', from: query.from, to: query.to }, ip: req.ip }));
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${base}.pdf"`);
+    res.send(file);
+    return;
+  }
   const table = await detailed.detailedReport(kind, query, ctx);
   if (query.format === 'json') {
     res.json(table);

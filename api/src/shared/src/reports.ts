@@ -80,6 +80,8 @@ export const pluQuerySchema = z
     to: isoDate,
     groupBy: z.preprocess(blankToUndefined, z.enum(pluGroupings).default('item')),
     categoryId: z.preprocess(blankToUndefined, z.string().uuid().optional()),
+    /** pdf downloads the report on the RRA template. */
+    format: z.preprocess(blankToUndefined, z.enum(['json', 'pdf']).default('json')),
   })
   .refine((q) => q.from <= q.to, { message: 'from must be on or before to', path: ['from'] });
 export type PluQuery = z.output<typeof pluQuerySchema>;

@@ -1,4 +1,4 @@
-import { FileText, Printer, RefreshCw } from 'lucide-react';
+import { Download, FileText, Printer, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { ApiClientError, XZ_READ_PERMISSIONS, XZ_WRITE_PERMISSIONS, type ZReportDto } from '@cmsr/shared';
 import { Can, usePermission } from '@cmsr/shared/react';
@@ -7,6 +7,7 @@ import { Card, EmptyState, ErrorState, LoadingState, PageHeader } from '../../co
 import { Dialog } from '../../components/ui/Popover.js';
 import { useConfirm, useToast } from '../../components/ui/feedback.js';
 import { en } from '../../i18n/en.js';
+import { downloadFile } from '../../lib/download.js';
 import { useAuth } from '../auth/useAuth.js';
 import { Pager } from '../inventory/parts.js';
 import { useCreateZReport, usePrintXReport, useXReport, useZReports } from './api.js';
@@ -38,6 +39,13 @@ export function DailyReportsPage() {
   const zs = useZReports(page);
   const createZ = useCreateZReport();
   const printX = usePrintXReport();
+  const pdf = async (path: string, name: string) => {
+    try {
+      await downloadFile(path, name);
+    } catch (caught) {
+      toast.error(t.pdfError(errorText(caught)));
+    }
+  };
 
   const closeDay = async () => {
     const ok = await confirm({ title: t.z.confirmTitle, message: t.z.confirmMessage, confirmLabel: t.z.confirm });
@@ -85,6 +93,9 @@ export function DailyReportsPage() {
                 <span className="ml-auto flex gap-2">
                   <Button variant="secondary" icon={<RefreshCw className="h-4 w-4" />} onClick={() => void x.refetch()} disabled={x.isFetching}>
                     {t.x.refresh}
+                  </Button>
+                  <Button variant="secondary" icon={<Download className="h-4 w-4" />} onClick={() => void pdf('/api/v1/reports/x?format=pdf', 'X_Report.pdf')} disabled={!x.data}>
+                    {t.pdf}
                   </Button>
                   {canWrite && (
                     <Button variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={() => void onPrintX()} disabled={printX.isPending || !x.data}>
@@ -139,9 +150,14 @@ export function DailyReportsPage() {
                           <td className="px-4 py-3 text-right font-mono">{row.data.nsCount}</td>
                           <td className="px-4 py-3">{row.createdBy}</td>
                           <td className="px-4 py-3 text-right">
-                            <Button size="sm" variant="secondary" onClick={() => setViewing(row)}>
-                              {t.z.view}
-                            </Button>
+                            <span className="inline-flex gap-1.5">
+                              <Button size="sm" variant="secondary" onClick={() => setViewing(row)}>
+                                {t.z.view}
+                              </Button>
+                              <Button size="sm" variant="secondary" icon={<Download className="h-4 w-4" />} aria-label={`${t.pdf} #${row.reportNo}`} onClick={() => void pdf(`/api/v1/reports/z/${row.reportNo}?format=pdf`, `Z_Report_${row.reportNo}.pdf`)}>
+                                PDF
+                              </Button>
+                            </span>
                           </td>
                         </tr>
                       ))}
@@ -161,6 +177,9 @@ export function DailyReportsPage() {
             <div className="flex justify-end gap-2">
               <Button variant="secondary" onClick={() => setViewing(null)}>
                 {t.close}
+              </Button>
+              <Button variant="secondary" icon={<Download className="h-4 w-4" />} onClick={() => void pdf(`/api/v1/reports/z/${viewing.reportNo}?format=pdf`, `Z_Report_${viewing.reportNo}.pdf`)}>
+                {t.pdf}
               </Button>
               <Button icon={<Printer className="h-4 w-4" />} onClick={() => printText(viewing.printedText)}>
                 {t.print}

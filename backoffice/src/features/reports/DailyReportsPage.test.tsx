@@ -12,6 +12,8 @@ vi.mock('../../lib/api.js', () => ({
   api: { get: apiGet, post: apiPost, put: vi.fn(), postWithHeaders: vi.fn(), patch: vi.fn() },
   session: { getAccessToken: () => 'token', getBranchId: () => 'branch-1' },
 }));
+const download = vi.hoisted(() => vi.fn());
+vi.mock('../../lib/download.js', () => ({ downloadFile: download }));
 vi.mock('../auth/useAuth.js', () => ({ useAuth: () => ({ activeBranchId: 'branch-1' }) }));
 
 const { DailyReportsPage } = await import('./DailyReportsPage.js');
@@ -42,6 +44,7 @@ function renderPage(permissions: string[]) {
 beforeEach(() => {
   apiGet.mockReset();
   apiPost.mockReset();
+  download.mockReset();
   apiGet.mockImplementation(async (path: string) => {
     if (path === '/api/v1/reports/x') return { data: data(), printedText: 'X REPORT\nTotal 3,540.00' };
     if (path.startsWith('/api/v1/reports/z?')) return { data: [z], page: 1, pageSize: 25, total: 1 };
@@ -56,6 +59,15 @@ describe('Reports > X / Z (CMSR-76)', () => {
     expect(await screen.findByText(/X REPORT/)).toBeTruthy();
     expect(await screen.findByText('#4')).toBeTruthy();
     expect(screen.getAllByText('3,540.00').length).toBeGreaterThan(0);
+  });
+
+  it('downloads the X and the Z report as PDF on the RRA template', async () => {
+    renderPage(['reports.xz']);
+    await screen.findByText('#4');
+    fireEvent.click(screen.getAllByRole('button', { name: /^Download PDF$/ })[0]!);
+    await waitFor(() => expect(download).toHaveBeenCalledWith('/api/v1/reports/x?format=pdf', 'X_Report.pdf'));
+    fireEvent.click(screen.getByRole('button', { name: 'Download PDF #4' }));
+    await waitFor(() => expect(download).toHaveBeenCalledWith('/api/v1/reports/z/4?format=pdf', 'Z_Report_4.pdf'));
   });
 
   it('closes the day after confirmation and shows the new Z report', async () => {

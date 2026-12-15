@@ -1,4 +1,4 @@
-import { DETAILED_REPORT_KINDS, DETAILED_REPORT_PERMISSIONS, REPORT_FORMATS, pluGroupings, XZ_READ_PERMISSIONS, XZ_WRITE_PERMISSIONS, listZReportsQuerySchema } from '@cmsr/shared';
+import { DETAILED_REPORT_KINDS, DETAILED_REPORT_PERMISSIONS, REPORT_FORMATS, pluGroupings, XZ_READ_PERMISSIONS, XZ_WRITE_PERMISSIONS, listZReportsQuerySchema, xzFormatQuerySchema } from '@cmsr/shared';
 import { z } from 'zod';
 import { documentRoute, registry } from '../../lib/openapi/registry.js';
 import { REPORT_ACCESS } from './reports.routes.js';
@@ -127,10 +127,11 @@ documentRoute({
   path: '/api/v1/reports/x',
   tag: 'Reports',
   summary: 'X report: everything since the last Z',
-  description: 'Changes nothing and resets nothing. printedText is the fixed-width text for the receipt printer.',
+  description: 'Changes nothing and resets nothing. printedText is the fixed-width text for the receipt printer. format=pdf downloads the report on RRA\'s template (audited as EXPORT).',
   access: XZ_READ_PERMISSIONS,
   branchScoped: true,
-  responses: { 200: { description: 'X report', schema: xSchema }, 423: { description: 'DEVICE_NOT_INITIALIZED' } },
+  query: xzFormatQuerySchema,
+  responses: { 200: { description: 'X report (or the PDF)', schema: xSchema }, 423: { description: 'DEVICE_NOT_INITIALIZED' } },
 });
 documentRoute({
   method: 'post',
@@ -167,10 +168,12 @@ documentRoute({
   path: '/api/v1/reports/z/:no',
   tag: 'Reports',
   summary: 'One Z report by its number',
+  description: 'format=pdf downloads the report on RRA\'s template (audited as EXPORT).',
   access: XZ_READ_PERMISSIONS,
   branchScoped: true,
   params: z.object({ no: z.coerce.number().int().min(1).openapi({ description: 'Report number (rptNo)' }) }),
-  responses: { 200: { description: 'Z report', schema: zSchema }, 404: { description: 'Z_REPORT_NOT_FOUND' } },
+  query: xzFormatQuerySchema,
+  responses: { 200: { description: 'Z report (or the PDF)', schema: zSchema }, 404: { description: 'Z_REPORT_NOT_FOUND' } },
 });
 
 /* ---------- PLU report (CMSR-77) ---------- */
@@ -188,6 +191,7 @@ documentRoute({
     to: z.string().openapi({ example: '2026-12-31' }),
     groupBy: z.enum(pluGroupings).optional(),
     categoryId: z.string().uuid().optional(),
+    format: z.enum(['json', 'pdf']).optional().openapi({ description: 'pdf downloads the report on RRA\'s template (audited as EXPORT)' }),
   }),
   responses: {
     200: {
@@ -225,7 +229,7 @@ documentRoute({
   tag: 'Reports',
   summary: 'Detailed sales, purchases, stock, items, imports or VAT report',
   description:
-    'kind = sales | purchases | stock | items | imports | vat. One table shape (columns, rows, totals). Refunds and returns are negative, so totals are net. VAT = output VAT of signed normal sales less refunds, input VAT of approved purchases less returns, per day or month. format=csv|xls|pdf downloads the same table (and is audited as EXPORT). from/to are Kigali days (default: the last 30 days).',
+    'kind = sales | purchases | stock | items | imports | vat. One table shape (columns, rows, totals). Refunds and returns are negative, so totals are net. VAT = output VAT of signed normal sales less refunds, input VAT of approved purchases less returns, per day or month. format=csv|xls|pdf downloads the same table (and is audited as EXPORT); for kinds sales, purchases and imports the PDF is RRA\'s own template (buyer, items, foreign-currency amounts). from/to are Kigali days (default: the last 30 days).',
   access: DETAILED_REPORT_PERMISSIONS,
   branchScoped: true,
   params: z.object({ kind: z.enum(DETAILED_REPORT_KINDS) }),

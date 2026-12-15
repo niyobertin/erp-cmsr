@@ -4,6 +4,7 @@ import { XZ_READ_PERMISSIONS, addDaysIso, toKigaliIsoDate, type PluGrouping } fr
 import { Can } from '@cmsr/shared/react';
 import { Button } from '../../components/ui/Button.js';
 import { Card, EmptyState, ErrorState, LoadingState, PageHeader } from '../../components/ui/Card.js';
+import { downloadFile } from '../../lib/download.js';
 import { useToast } from '../../components/ui/feedback.js';
 import { en } from '../../i18n/en.js';
 import { useAuth } from '../auth/useAuth.js';
@@ -39,6 +40,14 @@ export function PluReportPage() {
     toast.success(`${rows.length}`);
   };
 
+  const exportPdf = async () => {
+    try {
+      await downloadFile(`/api/v1/reports/plu?from=${from}&to=${to}&groupBy=${groupBy}&format=pdf`, `PLU_${from}_${to}.pdf`);
+    } catch (caught) {
+      toast.error(caught instanceof Error ? caught.message : en.common.error);
+    }
+  };
+
   return (
     <Can permission={XZ_READ_PERMISSIONS} fallback={<ErrorState message={en.common.forbidden} />}>
       <div className="space-y-6">
@@ -47,9 +56,14 @@ export function PluReportPage() {
           title={t.title}
           description={t.intro}
           actions={
-            <Button size="lg" variant="secondary" icon={<Download className="h-5 w-5" />} disabled={rows.length === 0} onClick={exportCsv}>
-              {t.exportCsv}
-            </Button>
+            <>
+              <Button size="lg" variant="secondary" icon={<Download className="h-5 w-5" />} disabled={rows.length === 0} onClick={exportCsv}>
+                {t.exportCsv}
+              </Button>
+              <Button size="lg" variant="secondary" icon={<Download className="h-5 w-5" />} disabled={rows.length === 0} onClick={() => void exportPdf()}>
+                {t.exportPdf}
+              </Button>
+            </>
           }
         />
         {!activeBranchId ? (

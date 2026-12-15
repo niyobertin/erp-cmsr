@@ -10,6 +10,8 @@ vi.mock('../../lib/api.js', () => ({
   api: { get: apiGet, post: vi.fn(), put: vi.fn(), postWithHeaders: vi.fn(), patch: vi.fn() },
   session: { getAccessToken: () => 'token', getBranchId: () => 'branch-1' },
 }));
+const download = vi.hoisted(() => vi.fn());
+vi.mock('../../lib/download.js', () => ({ downloadFile: download }));
 vi.mock('../auth/useAuth.js', () => ({ useAuth: () => ({ activeBranchId: 'branch-1' }) }));
 
 const { PluReportPage } = await import('./PluReportPage.js');
@@ -22,6 +24,7 @@ const report = {
 
 beforeEach(() => {
   apiGet.mockReset();
+  download.mockReset();
   apiGet.mockResolvedValue(report);
 });
 afterEach(cleanup);
@@ -47,6 +50,13 @@ describe('Reports > PLU (CMSR-77)', () => {
     expect(row.textContent).toContain('B 18%');
     expect(row.textContent).toContain('4,720.00');
     expect(row.textContent).toContain('46');
+  });
+
+  it('downloads the PLU report as PDF on the RRA template', async () => {
+    renderPage();
+    await screen.findByText('Cola');
+    fireEvent.click(screen.getByRole('button', { name: /Download PDF/ }));
+    await waitFor(() => expect(download).toHaveBeenCalledWith(expect.stringMatching(/^\/api\/v1\/reports\/plu\?from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}&groupBy=item&format=pdf$/), expect.stringMatching(/^PLU_/)));
   });
 
   it('asks the API for the chosen grouping', async () => {

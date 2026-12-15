@@ -65,14 +65,26 @@ async function compute(
   for (const code of LABELS) nsTotalByGroup[code] = d2(byLabel(ns, 'taxbl')(code)); // taxblAmt is the VAT-inclusive total of the label (RRA)
 
   const methods = new Map<string, { sales: Decimal; refunds: Decimal }>();
+  const taxMethods = new Map<string, { sales: Decimal; refunds: Decimal }>();
   for (const inv of [...ns, ...nr]) {
+    const invoiceTotal = new Decimal(inv.totAmt.toString());
     for (const payment of inv.payments) {
       const row = methods.get(payment.methodCd) ?? { sales: new Decimal(0), refunds: new Decimal(0) };
-      if (inv.receiptType === 'SALE') row.sales = row.sales.plus(payment.amount.toString());
-      else row.refunds = row.refunds.plus(payment.amount.toString());
+      const taxRow = taxMethods.get(payment.methodCd) ?? { sales: new Decimal(0), refunds: new Decimal(0) };
+      // The VAT of a receipt belongs to its payments in proportion to what each paid.
+      const share = invoiceTotal.isZero() ? new Decimal(0) : new Decimal(inv.totTaxAmt.toString()).times(payment.amount.toString()).dividedBy(invoiceTotal);
+      if (inv.receiptType === 'SALE') {
+        row.sales = row.sales.plus(payment.amount.toString());
+        taxRow.sales = taxRow.sales.plus(share);
+      } else {
+        row.refunds = row.refunds.plus(payment.amount.toString());
+        taxRow.refunds = taxRow.refunds.plus(share);
+      }
       methods.set(payment.methodCd, row);
+      taxMethods.set(payment.methodCd, taxRow);
     }
   }
+  const countOf = (salesType: string, receiptType: string) => signed.filter((inv) => inv.salesType === salesType && inv.receiptType === receiptType).length;
   const shifts = await db.cashShift.findMany({ where: { deviceId: input.device.id, openedAt: { gte: input.from, lt: input.to } }, select: { openingFloat: true } });
   const incomplete = await db.salesInvoice.count({
     where: { deviceId: input.device.id, salesType: 'NORMAL', status: { in: ['PENDING_SIGNATURE', 'FAILED'] }, createdAt: { gte: input.from, lt: input.to } },
@@ -102,6 +114,9 @@ async function compute(
     training: group(of('TRAINING')),
     proforma: group(of('PROFORMA')),
     paymentsByMethod: [...methods.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([methodCd, row]) => ({ methodCd, sales: d2(row.sales), refunds: d2(row.refunds) })),
+    taxByMethod: [...taxMethods.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([methodCd, row]) => ({ methodCd, sales: d2(row.sales), refunds: d2(row.refunds) })),
+    copiesBy: { CS: countOf('COPY', 'SALE'), CR: countOf('COPY', 'REFUND') },
+    trainingBy: { TS: countOf('TRAINING', 'SALE'), TR: countOf('TRAINING', 'REFUND') },
     discounts: d2(sum(ns.map((inv) => inv.totDiscount.toString()))),
     otherReductions: '0.00',
     incompleteSales: incomplete,
