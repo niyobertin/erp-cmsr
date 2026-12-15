@@ -16,7 +16,7 @@ import { day, money } from './ChartOfAccountsPage.js';
 const t = en.accounting.journal;
 const F = en.accounting.entryForm;
 const PAGE_SIZE = 20;
-const TONES = { SALE: 'green', REFUND: 'red', PURCHASE: 'blue', IMPORT: 'teal', STOCK: 'amber', CASH: 'slate', PAYMENT: 'purple', PAYROLL: 'purple', MANUAL: 'slate' } as const;
+const TONES = { SALE: 'green', REFUND: 'red', PURCHASE: 'blue', IMPORT: 'teal', STOCK: 'amber', CASH: 'slate', PAYMENT: 'purple', PAYROLL: 'purple', EXPENSE: 'amber', MANUAL: 'slate' } as const;
 const errorText = (caught: unknown) => (caught instanceof ApiClientError || caught instanceof Error ? caught.message : en.common.error);
 
 /** Accounting › Journal entries (CMSR-71): every posting, newest first; manual entries and reversals. */

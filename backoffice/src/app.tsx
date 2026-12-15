@@ -29,6 +29,9 @@ import { StockValuationPage } from './features/reports/StockValuationPage.js';
 import { PurchasesPage } from './features/purchases/PurchasesPage.js';
 import { IncomingPurchasesPage } from './features/purchases/IncomingPurchasesPage.js';
 import { ImportsPage } from './features/imports/ImportsPage.js';
+import { AgeingPage } from './features/accounting/AgeingPage.js';
+import { BankReconciliationPage } from './features/accounting/BankReconciliationPage.js';
+import { ExpensesPage } from './features/accounting/ExpensesPage.js';
 import { ChartOfAccountsPage } from './features/accounting/ChartOfAccountsPage.js';
 import { JournalEntriesPage } from './features/accounting/JournalEntriesPage.js';
 import { PostingRulesPage } from './features/accounting/PostingRulesPage.js';
@@ -140,6 +143,10 @@ export function App() {
         <Route path="accounting/accounts" element={<ChartOfAccountsPage />} />
         <Route path="accounting/journal" element={<JournalEntriesPage />} />
         <Route path="accounting/rules" element={<PostingRulesPage />} />
+        <Route path="accounting/ar-ageing" element={<AgeingPage kind="AR" />} />
+        <Route path="accounting/ap-ageing" element={<AgeingPage kind="AP" />} />
+        <Route path="accounting/expenses" element={<ExpensesPage />} />
+        <Route path="accounting/bank" element={<BankReconciliationPage />} />
         <Route path="settings/bank-accounts" element={<BankAccountsPage />} />
         <Route path="settings/printers" element={<PrintersPage />} />
         <Route path="settings/rra-data" element={<RraDataPage />} />

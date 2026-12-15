@@ -1,6 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AccountDto,
+  AgeingDto,
+  CreateExpense,
+  CreateReconciliation,
+  ExpenseDto,
+  ExpenseListDto,
+  ReconciliationDetailDto,
+  ReconciliationDto,
+  SaveMatches,
   CreateAccount,
   GlEntryDto,
   GlEntryListDto,
@@ -9,7 +17,8 @@ import type {
   PostingRuleDto,
   SavePostingRules,
 } from '@cmsr/shared';
-import { api } from '../../lib/api.js';
+import { api, refreshAccessToken, session } from '../../lib/api.js';
+import { downloadFile } from '../../lib/download.js';
 
 const qs = (query: Record<string, unknown>) => {
   const params = new URLSearchParams();
@@ -42,3 +51,48 @@ export const useSetAccountActive = () =>
 export const useCreateEntry = () => useAccountingMutation((input: ManualEntry) => api.post<GlEntryDto>('/api/v1/journal-entries', input));
 export const useReverseEntry = () => useAccountingMutation((id: string) => api.post<GlEntryDto>(`/api/v1/journal-entries/${id}/reverse`, {}));
 export const useSaveRules = () => useAccountingMutation((input: SavePostingRules) => api.put<PostingRuleDto[]>('/api/v1/posting-rules', input));
+
+/* ---------- CMSR-72: ageing, expenses, bank reconciliation ---------- */
+
+export const useAgeing = (kind: 'AR' | 'AP', asOf: string) =>
+  useQuery({ queryKey: ['accounting', 'ageing', kind, asOf], queryFn: () => api.get<AgeingDto>(`/api/v1/${kind.toLowerCase()}/ageing?${qs({ asOf })}`) });
+export const downloadAgeing = (kind: 'AR' | 'AP', asOf: string, format: 'csv' | 'xls' | 'pdf') =>
+  downloadFile(`/api/v1/${kind.toLowerCase()}/ageing?${qs({ asOf, format })}`, `${kind.toLowerCase()}-ageing.${format}`);
+
+export type ExpensesFilter = { from?: string; to?: string; accountId?: string; page?: number; pageSize?: number };
+export const useExpenses = (filter: ExpensesFilter) =>
+  useQuery({ queryKey: ['accounting', 'expenses', filter], queryFn: () => api.get<ExpenseListDto>(`/api/v1/expenses?${qs(filter)}`) });
+export const useCreateExpense = () => useAccountingMutation((input: CreateExpense) => api.post<ExpenseDto>('/api/v1/expenses', input));
+
+/** PUT the raw receipt file (PDF, JPG, PNG; up to 5 MB) to an expense. */
+export async function uploadExpenseFile(id: string, file: File): Promise<ExpenseDto> {
+  const baseUrl = import.meta.env.VITE_API_BASE_URL ?? '';
+  const send = (token: string | null) =>
+    fetch(`${baseUrl}/api/v1/expenses/${id}/attachment`, {
+      method: 'PUT',
+      credentials: 'include',
+      headers: {
+        'content-type': file.type,
+        'x-file-name': encodeURIComponent(file.name),
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+        ...(session.getBranchId() ? { 'x-branch-id': session.getBranchId()! } : {}),
+      },
+      body: file,
+    });
+  let response = await send(session.getAccessToken());
+  if (response.status === 401) response = await send(await refreshAccessToken());
+  const body = (await response.json().catch(() => null)) as (ExpenseDto & { error?: { message?: string } }) | null;
+  if (!response.ok) throw new Error(body?.error?.message ?? `Upload failed (${response.status})`);
+  return body as ExpenseDto;
+}
+export const openExpenseFile = (expense: { id: string; attachment: { name: string } | null }) =>
+  downloadFile(`/api/v1/expenses/${expense.id}/attachment`, expense.attachment?.name ?? 'receipt');
+
+export const useReconciliations = () =>
+  useQuery({ queryKey: ['accounting', 'reconciliations'], queryFn: () => api.get<ReconciliationDto[]>('/api/v1/bank/reconciliations') });
+export const useReconciliation = (id: string | null) =>
+  useQuery({ queryKey: ['accounting', 'reconciliation', id], queryFn: () => api.get<ReconciliationDetailDto>(`/api/v1/bank/reconciliations/${id}`), enabled: Boolean(id) });
+export const useCreateReconciliation = () => useAccountingMutation((input: CreateReconciliation) => api.post<ReconciliationDto>('/api/v1/bank/reconciliations', input));
+export const useImportStatement = (id: string) => useAccountingMutation((csv: string) => api.post<{ imported: number; skipped: number }>(`/api/v1/bank/reconciliations/${id}/statement-lines`, { csv }));
+export const useSaveMatches = (id: string) => useAccountingMutation((input: SaveMatches) => api.put<ReconciliationDetailDto>(`/api/v1/bank/reconciliations/${id}/matches`, input));
+export const useCloseReconciliation = (id: string) => useAccountingMutation(() => api.post<ReconciliationDto>(`/api/v1/bank/reconciliations/${id}/close`, {}));

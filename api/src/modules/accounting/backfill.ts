@@ -2,7 +2,7 @@ import type { PrismaClient } from '@prisma/client';
 import { accountingHook } from './accounting.hooks.js';
 import type { Tx } from './ledger.service.js';
 
-export type BackfillResult = Record<'sales' | 'refunds' | 'purchases' | 'imports' | 'stock' | 'payments' | 'cash', number>;
+export type BackfillResult = Record<'sales' | 'refunds' | 'purchases' | 'imports' | 'stock' | 'payments' | 'expenses' | 'cash', number>;
 
 /**
  * Journal entries for everything approved before the ledger existed (CMSR-71). Safe to run twice: an event that
@@ -10,7 +10,7 @@ export type BackfillResult = Record<'sales' | 'refunds' | 'purchases' | 'imports
  * bad document is reported and does not stop the rest. `companyId` limits the run to one company.
  */
 export async function backfillLedger(db: PrismaClient, log: (message: string) => void = () => undefined, companyId?: string): Promise<BackfillResult> {
-  const done: BackfillResult = { sales: 0, refunds: 0, purchases: 0, imports: 0, stock: 0, payments: 0, cash: 0 };
+  const done: BackfillResult = { sales: 0, refunds: 0, purchases: 0, imports: 0, stock: 0, payments: 0, expenses: 0, cash: 0 };
   const run = async (kind: keyof BackfillResult, id: string, post: (tx: Tx) => Promise<void>) => {
     const before = await db.journalEntry.count();
     try {
@@ -37,6 +37,9 @@ export async function backfillLedger(db: PrismaClient, log: (message: string) =>
   }
   for (const row of await db.partyPayment.findMany({ where: companyId ? { companyId } : {}, orderBy: { paidAt: 'asc' }, select: { id: true } })) {
     await run('payments', row.id, (tx) => accountingHook.postPayment(tx, row.id));
+  }
+  for (const row of await db.expense.findMany({ where: companyId ? { companyId } : {}, orderBy: { spentAt: 'asc' }, select: { id: true } })) {
+    await run('expenses', row.id, (tx) => accountingHook.postExpense(tx, row.id));
   }
   for (const row of await db.cashMovement.findMany({ where: companyId ? { companyId } : {}, orderBy: { occurredAt: 'asc' }, select: { id: true } })) {
     await run('cash', row.id, (tx) => accountingHook.postCashMovement(tx, row.id));

@@ -25,3 +25,6 @@ api/backups/
 /evidence/
 /dist/
 /backoffice/public/manual/
+
+# CMSR-72 expense receipt scans
+/api/data/

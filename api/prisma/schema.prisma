@@ -499,9 +499,21 @@ model Expense {
   amount      Decimal  @db.Decimal(18, 2)
   spentAt     DateTime @db.Timestamptz(6)
   createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  // CMSR-72: the ledger account it is booked to (an EXPENSE account; empty on rows from before the ledger), how it
+  // was paid (code class 07, never 02 credit), and an optional receipt scan.
+  accountId        String?  @db.Uuid
+  methodCd         String   @default("01") @db.VarChar(2)
+  bankAccountId    String?  @db.Uuid
+  payee            String?  @db.VarChar(120)
+  createdById      String?  @db.Uuid
+  attachmentName   String?  @db.VarChar(200)
+  attachmentMime   String?  @db.VarChar(60)
+  attachmentSize   Int?
+  attachmentSha256 String?  @db.Char(64)
 
   @@unique([branchId, expenseNo])
   @@index([branchId, spentAt])
+  @@index([accountId])
 }
 
 enum CashShiftStatus {
@@ -1680,6 +1692,7 @@ enum JournalSource {
   CASH
   PAYMENT
   PAYROLL
+  EXPENSE
   MANUAL
 }
 
@@ -1752,4 +1765,43 @@ model PostingRule {
 model JournalEntrySequence {
   companyId String @id @db.Uuid
   last      Int    @default(0)
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// CMSR-72: expenses (Dr expense account / Cr cash or bank) and bank reconciliation.
+// ---------------------------------------------------------------------------------------------------------------
+enum ReconciliationStatus {
+  OPEN
+  CLOSED
+}
+
+
+model BankReconciliation {
+  id               String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId        String               @db.Uuid
+  bankAccountId    String               @db.Uuid
+  statementDate    DateTime             @db.Date
+  statementBalance Decimal              @db.Decimal(18, 2)
+  status           ReconciliationStatus @default(OPEN)
+  createdById      String               @db.Uuid
+  createdAt        DateTime             @default(now()) @db.Timestamptz(6)
+  closedById       String?              @db.Uuid
+  closedAt         DateTime?            @db.Timestamptz(6)
+  lines            BankStatementLine[]
+
+  @@index([companyId, bankAccountId, statementDate])
+}
+
+model BankStatementLine {
+  id               String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reconciliationId String             @db.Uuid
+  lineDate         DateTime           @db.Date
+  ref              String             @db.VarChar(100)
+  // Money in is positive, money out negative (as the bank statement shows it).
+  amount           Decimal            @db.Decimal(18, 2)
+  // The ledger line this statement line was matched to; a ledger line is reconciled once, ever.
+  journalLineId    String?            @unique @db.Uuid
+  reconciliation   BankReconciliation @relation(fields: [reconciliationId], references: [id])
+
+  @@index([reconciliationId])
 }

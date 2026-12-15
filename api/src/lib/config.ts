@@ -37,6 +37,8 @@ const environmentSchema = z.object({
   // Receipt printing (CMSR-61): time to connect and flush a network print job.
   PRINT_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
   // Service mode (CMSR-21): the TIN-change reset is only available when this is true. Off by default.
+  // CMSR-72: where expense receipt scans are kept (a local volume; mount it and back it up with the database).
+  EXPENSE_FILES_DIR: z.string().default('./data/expense-files'),
   SERVICE_MODE_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   // Where encrypted database backups are written (TIN reset now, nightly backups in CMSR-82).
   BACKUP_DIR: z.string().min(1).default('./backups'),

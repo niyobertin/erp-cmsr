@@ -128,17 +128,43 @@ async function postStockMovement(tx: Tx, movementId: string): Promise<void> {
   });
 }
 
+/** Where the money of a payment sits: the ledger account of the chosen bank account, else the payment method's account. */
+async function moneyAccount(tx: Tx, companyId: string, methodCd: string, bankAccountId: string | null): Promise<PostingLine> {
+  if (bankAccountId) {
+    const bank = await tx.bankAccount.findUnique({ where: { id: bankAccountId } });
+    const account = bank ? await tx.account.findUnique({ where: { companyId_code: { companyId, code: bank.accountId } } }) : null;
+    if (account?.active) return { accountId: account.id };
+  }
+  return { rule: methodRule(methodCd) };
+}
+
+/** An expense paid at once: Dr the expense account / Cr cash or bank. */
+async function postExpense(tx: Tx, expenseId: string): Promise<void> {
+  const expense = await tx.expense.findUnique({ where: { id: expenseId } });
+  if (!expense) return;
+  const amount = d2(expense.amount.toString());
+  const money = await moneyAccount(tx, expense.companyId, expense.methodCd, expense.bankAccountId);
+  await postEntry(tx, {
+    companyId: expense.companyId,
+    branchId: expense.branchId,
+    date: expense.spentAt,
+    sourceType: 'EXPENSE',
+    sourceId: expense.id,
+    memo: `${expense.expenseNo}: ${expense.description}`.slice(0, 300),
+    userId: expense.createdById,
+    lines: [
+      expense.accountId ? { accountId: expense.accountId, debit: amount } : { rule: 'EXPENSE_DEFAULT', debit: amount },
+      { ...money, credit: amount },
+    ],
+  });
+}
+
 /** A customer receipt (Dr cash/bank, Cr AR) or a supplier payment (Dr AP, Cr cash/bank). */
 async function postPayment(tx: Tx, paymentId: string): Promise<void> {
   const payment = await tx.partyPayment.findUnique({ where: { id: paymentId } });
   if (!payment) return;
   const amount = d2(payment.amount.toString());
-  let money: PostingLine = { rule: methodRule(payment.methodCd) };
-  if (payment.bankAccountId) {
-    const bank = await tx.bankAccount.findUnique({ where: { id: payment.bankAccountId } });
-    const account = bank ? await tx.account.findUnique({ where: { companyId_code: { companyId: payment.companyId, code: bank.accountId } } }) : null;
-    if (account?.active) money = { accountId: account.id };
-  }
+  const money = await moneyAccount(tx, payment.companyId, payment.methodCd, payment.bankAccountId);
   const customer = payment.partyType === 'CUSTOMER';
   await postEntry(tx, {
     companyId: payment.companyId,
@@ -179,5 +205,6 @@ export const accountingHook = {
   postImport,
   postStockMovement,
   postPayment,
+  postExpense,
   postCashMovement,
 };

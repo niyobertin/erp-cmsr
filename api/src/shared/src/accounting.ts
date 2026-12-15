@@ -7,7 +7,7 @@ export const ACCOUNTING_READ_PERMISSIONS = [PERMISSIONS.ACCOUNTING_MANAGE, PERMI
 
 export const ACCOUNT_TYPES = ['ASSET', 'LIABILITY', 'EQUITY', 'INCOME', 'EXPENSE'] as const;
 export type AccountTypeName = (typeof ACCOUNT_TYPES)[number];
-export const JOURNAL_SOURCES = ['SALE', 'REFUND', 'PURCHASE', 'IMPORT', 'STOCK', 'CASH', 'PAYMENT', 'PAYROLL', 'MANUAL'] as const;
+export const JOURNAL_SOURCES = ['SALE', 'REFUND', 'PURCHASE', 'IMPORT', 'STOCK', 'CASH', 'PAYMENT', 'PAYROLL', 'EXPENSE', 'MANUAL'] as const;
 export type JournalSourceName = (typeof JOURNAL_SOURCES)[number];
 
 /** The default chart. Posting rules refer to these codes; system accounts keep their code and type. */
@@ -38,6 +38,7 @@ export const POSTING_RULES: readonly { key: string; label: string; defaultCode: 
   { key: 'RECEIVABLE', label: 'Accounts receivable (credit sales)', defaultCode: '1200' },
   { key: 'PAYABLE', label: 'Accounts payable (credit purchases)', defaultCode: '2000' },
   { key: 'CUSTOMS_PAYABLE', label: 'Import duties payable', defaultCode: '2200' },
+  { key: 'EXPENSE_DEFAULT', label: 'Expenses entered without an account', defaultCode: '6000' },
   { key: 'SHRINKAGE', label: 'Stock lost, damaged or discarded', defaultCode: '6100' },
   { key: 'CASH_IN_COUNTER', label: 'Cash put in the till (other side)', defaultCode: '3000' },
   { key: 'CASH_OUT_COUNTER', label: 'Cash taken out of the till (other side)', defaultCode: '6200' },

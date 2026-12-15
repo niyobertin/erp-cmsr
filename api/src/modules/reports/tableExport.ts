@@ -2,13 +2,16 @@
 import PDFDocument from 'pdfkit';
 import type { ReportTableDto } from '@cmsr/shared';
 
+/** What the renderers need of a table: detailed reports and the ageing reports both fit. */
+export type ExportTable = Pick<ReportTableDto, 'title' | 'columns' | 'rows' | 'totals'> & { kind?: string; from?: string | null; to?: string | null; truncated?: boolean };
+
 const BOM = String.fromCharCode(0xfeff);
 const cell = (value: string | number | null | undefined) => (value === null || value === undefined ? '' : String(value));
 const csvCell = (value: string) => (/[",\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
 const isNumber = (value: string) => /^-?\d+(\.\d+)?$/.test(value);
 const escapeXml = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-function lines(table: ReportTableDto): string[][] {
+function lines(table: ExportTable): string[][] {
   const out = [table.columns.map((c) => c.label)];
   for (const row of table.rows) out.push(table.columns.map((c) => cell(row[c.key])));
   if (table.totals) out.push(table.columns.map((c, i) => (i === 0 ? 'Total' : cell(table.totals![c.key]))));
@@ -16,11 +19,11 @@ function lines(table: ReportTableDto): string[][] {
 }
 
 /** UTF-8 with a BOM so Excel reads accents; \r\n line ends. */
-export function toCsvFile(table: ReportTableDto): Buffer {
+export function toCsvFile(table: ExportTable): Buffer {
   return Buffer.from(`${BOM}${lines(table).map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`, 'utf8');
 }
 
-export function toExcelFile(table: ReportTableDto): Buffer {
+export function toExcelFile(table: ExportTable): Buffer {
   const rows = lines(table)
     .map((row, index) => {
       const cells = row
@@ -33,7 +36,7 @@ export function toExcelFile(table: ReportTableDto): Buffer {
   return Buffer.from(xml, 'utf8');
 }
 
-export function toPdfFile(table: ReportTableDto, company: { tradeName: string; tin: string }): Promise<Buffer> {
+export function toPdfFile(table: ExportTable, company: { tradeName: string; tin: string }): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 30, info: { Title: table.title } });
     const chunks: Buffer[] = [];
