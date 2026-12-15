@@ -72,7 +72,7 @@ describe('RRA incoming purchases (CMSR-62, T22)', () => {
     expect(accepted.body).toMatchObject({ status: 'ACCEPTED', purchaseInvcNo: 1, lines: [{ mappedItem: { id: juice.id } }] });
 
     const purchase = await prisma.purchase.findUniqueOrThrow({ where: { id: accepted.body.purchaseId }, include: { lines: true } });
-    expect(purchase).toMatchObject({ status: 'APPROVED', invcNo: 1, registrationType: 'A', spplrTin: '999991111', spplrInvcNo: 2, purchaseNo: '1' });
+    expect(purchase).toMatchObject({ status: 'APPROVED', invcNo: 1, registrationType: 'A', spplrTin: '999991111', spplrInvcNo: 2n, purchaseNo: '1' });
     expect(purchase.totalAmount.toFixed(2)).toBe('7000.00');
     const supplier = await prisma.supplier.findFirstOrThrow({ where: { companyId: setup.company.id, tin: '999991111' } });
     expect(supplier.name).toBe('SYNTHETIC SUPPLIER LTD');

@@ -55,7 +55,7 @@ function savePurchasesBody(purchase: PurchaseWithLines, user: { username: string
     spplrTin: purchase.spplrTin,
     spplrBhfId: purchase.spplrBhfId,
     spplrNm: purchase.supplierName,
-    spplrInvcNo: purchase.spplrInvcNo,
+    spplrInvcNo: purchase.spplrInvcNo === null ? null : Number(purchase.spplrInvcNo),
     regTyCd: purchase.registrationType,
     pchsTyCd: purchase.purchaseTypeCd,
     rcptTyCd: purchase.receiptTypeCd,
@@ -424,7 +424,7 @@ function toRow(purchase: Prisma.PurchaseGetPayload<object>): PurchaseRowDto {
     supplierId: purchase.supplierId,
     supplierName: purchase.supplierName,
     spplrTin: purchase.spplrTin,
-    spplrInvcNo: purchase.spplrInvcNo,
+    spplrInvcNo: purchase.spplrInvcNo === null ? null : Number(purchase.spplrInvcNo),
     purchaseDate: toKigaliIsoDate(purchase.purchasedAt),
     totalAmount: purchase.totalAmount.toFixed(2),
     totTaxAmt: purchase.totTaxAmt.toFixed(2),
@@ -447,7 +447,7 @@ export async function listPurchases(query: ListPurchasesQuery, ctx: Pick<Purchas
     where.OR = [
       { supplierName: { contains: query.q, mode: 'insensitive' } },
       { spplrTin: { contains: query.q } },
-      ...(Number.isInteger(number) && number > 0 ? [{ invcNo: number }, { spplrInvcNo: number }] : []),
+      ...(Number.isSafeInteger(number) && number > 0 ? [...(number <= 2_147_483_647 ? [{ invcNo: number }] : []), { spplrInvcNo: number }] : []),
     ];
   }
   const [rows, total] = await Promise.all([

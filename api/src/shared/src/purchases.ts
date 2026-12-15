@@ -93,7 +93,7 @@ export const createPurchaseSchema = z
     supplierId: z.string({ required_error: 'Choose the supplier' }).uuid('Choose the supplier'),
     purchaseDate: isoDate,
     paymentTypeCd: z.string().regex(/^\d{2}$/, 'Choose the payment method'),
-    supplierInvoiceNo: z.preprocess(blank, z.coerce.number().int().positive().optional()),
+    supplierInvoiceNo: z.preprocess(blank, z.coerce.number().int().safe().positive().optional()),
     purchaseCode: z.preprocess(blank, z.string().trim().regex(/^[A-Za-z0-9]{1,6}$/, 'At most 6 letters or digits').optional()),
     warehouseId: z.preprocess(blank, z.string().uuid().optional()),
     remark: z.preprocess(blank, z.string().trim().max(400).optional()),

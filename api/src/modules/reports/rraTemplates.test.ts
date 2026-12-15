@@ -77,7 +77,7 @@ describe('RRA report templates (X, Z, PLU, sales, purchases, imports)', () => {
       .expect(201);
     await prisma.purchase.create({
       data: {
-        companyId: setup.company.id, branchId: setup.hq.id, purchaseNo: `P-${randomUUID().slice(0, 8)}`, supplierName: 'TESTING COMPANY 14 LTD', spplrTin: '999909695', spplrInvcNo: 244093281,
+        companyId: setup.company.id, branchId: setup.hq.id, purchaseNo: `P-${randomUUID().slice(0, 8)}`, supplierName: 'TESTING COMPANY 14 LTD', spplrTin: '999909695', spplrInvcNo: 2440932811,
         totalAmount: '9000', totTaxAmt: '0', purchasedAt: new Date(), status: 'APPROVED',
         lines: { create: [{ itemSeq: 1, itemId: item.id, qtyUnitCd: 'U', qty: '1', unitPrice: '9000', supplyAmt: '9000', taxTyCd: 'A', taxableAmt: '9000', taxAmt: '0', totalAmt: '9000' }] },
       },
@@ -140,7 +140,7 @@ describe('RRA report templates (X, Z, PLU, sales, purchases, imports)', () => {
     expect(salesText).toContain('720.00');
 
     const purchases = pdfText((await get(`/reports/detailed/purchases?from=${today}&to=${today}&format=pdf`).expect(200)).body as Buffer);
-    for (const label of ['Purchases REPORT', 'Supplier TIN', 'Supplier Name', 'Invoice Number', 'Request Date', 'Total Item', '999909695', 'TESTING COMPANY 14 LTD', '244093281', '9,000', `Report item=>${item.itemCd}=>1U`]) expect(purchases, label).toContain(label);
+    for (const label of ['Purchases REPORT', 'Supplier TIN', 'Supplier Name', 'Invoice Number', 'Request Date', 'Total Item', '999909695', 'TESTING COMPANY 14 LTD', '2440932811', '9,000', `Report item=>${item.itemCd}=>1U`]) expect(purchases, label).toContain(label);
 
     const imports = pdfText((await get(`/reports/detailed/imports?from=${today}&to=${today}&format=pdf`).expect(200)).body as Buffer);
     for (const label of ['Imports REPORT', 'Declaration', 'Quantity', 'Supplier name', 'Agent name', 'Foreign', 'C1416-2020', 'RECT TUBE', '32002', 'KGM', 'DOSHI & CO', 'CARE CLEARING', '25296', 'USD']) expect(imports, label).toContain(label);

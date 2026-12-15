@@ -396,7 +396,8 @@ model Purchase {
   supplierId         String?              @db.Uuid
   spplrTin           String?              @db.Char(9)
   spplrBhfId         String?              @db.Char(2)
-  spplrInvcNo        Int?
+  // The supplier's own invoice number as RRA sends it: ten digits and more, so BIGINT (CMSR purchases fix).
+  spplrInvcNo        BigInt?
   spplrSdcId         String?              @db.VarChar(20)
   purchaseCode       String?              @db.VarChar(6)
   warehousedAt       DateTime?            @db.Timestamptz(6)
@@ -473,7 +474,7 @@ model RraIncomingPurchase {
   branchId    String                 @db.Uuid
   spplrTin    String                 @db.Char(9)
   spplrBhfId  String                 @db.Char(2)
-  spplrInvcNo Int
+  spplrInvcNo BigInt
   spplrNm     String?                @db.VarChar(200)
   salesDate   String?                @db.Char(8)
   totAmt      Decimal                @db.Decimal(18, 2)
