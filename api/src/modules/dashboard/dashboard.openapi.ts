@@ -1,3 +1,4 @@
+import { overviewQuerySchema } from '@cmsr/shared';
 import { z } from 'zod';
 import { documentRoute, registry } from '../../lib/openapi/registry.js';
 import { DASHBOARD_ACCESS } from './dashboard.routes.js';
@@ -77,4 +78,42 @@ documentRoute({
     to: z.string().optional().openapi({ example: '2026-11-30' }),
   }),
   responses: { 200: { description: 'Dashboard summary', schema: summarySchema } },
+});
+
+const money = moneyString('1250000.00');
+const overviewSchema = registry.register(
+  'DashboardOverview',
+  z.object({
+    branchId: z.string().uuid(),
+    date: z.string(),
+    generatedAt: z.string().datetime(),
+    sales: z.object({ today: money, yesterday: money, lastWeek: money, changeVsYesterdayPct: z.string().nullable(), changeVsLastWeekPct: z.string().nullable() }),
+    receipts: z.object({ NS: z.number().int(), NR: z.number().int(), CS: z.number().int(), CR: z.number().int(), PS: z.number().int(), TS: z.number().int(), TR: z.number().int() }),
+    averageBasket: money.nullable(),
+    margin: z.object({ netSales: money, cogs: money, margin: money, marginPct: z.string().nullable() }),
+    salesByHour: z.array(z.object({ hour: z.number().int(), amount: money })),
+    paymentsByMethod: z.array(z.object({ methodCd: z.string(), sales: money, refunds: money, net: money })),
+    vatByLabel: z.array(z.object({ label: z.string(), taxable: money, tax: money })),
+    topItems: z.array(z.object({ itemId: z.string().nullable(), itemCd: z.string().nullable(), name: z.string(), qty: z.string(), amount: money, margin: money })),
+    stock: z.object({ lowStock: z.number().int(), outOfStock: z.number().int(), expiringSoon: z.number().int() }),
+    vsdc: z.object({ status: z.enum(['OK', 'DEGRADED', 'BLOCKED']), lastOkAt: z.string().nullable(), hoursSinceRraContact: z.number().nullable(), offlineWarning: z.boolean(), salesBlockedReason: z.string().nullable() }).nullable(),
+    outbox: z.object({ pending: z.number().int(), failed: z.number().int(), dead: z.number().int() }),
+    lastZ: z.object({ reportNo: z.number().int(), at: z.string().datetime() }).nullable(),
+    missingZ: z.boolean(),
+    receivablesDue: z.object({ count: z.number().int(), amount: money, overdueAmount: money }),
+    payablesDue: z.object({ count: z.number().int(), amount: money }),
+    attention: z.array(z.object({ code: z.string(), severity: z.enum(['critical', 'warning']), count: z.number().int(), amount: money.optional(), link: z.string() })),
+  }),
+);
+documentRoute({
+  method: 'get',
+  path: '/api/v1/dashboard/overview',
+  tag: 'Dashboard',
+  summary: 'Management overview of a branch on one day',
+  description:
+    'Net sales (NS − NR, VAT included) of the day against yesterday and the same weekday last week, receipts by label, average basket, margin (the margin report of the day), sales by hour, payments by method, VAT by tax label, top 10 items (the PLU report of the day), low / out-of-stock and expiring-batch counts, VSDC status and hours since RRA contact, outbox pending / failed / dead, the last Z report, receivables and payables due within a week, and a "needs attention" list with a link for each item. Signed normal receipts by salesDate; training, copies and proformas never count as sales. Cached 60 s per branch and day; a new signed invoice empties the cache. branchId must be a branch the caller is assigned to.',
+  access: DASHBOARD_ACCESS,
+  branchScoped: true,
+  query: overviewQuerySchema,
+  responses: { 200: { description: 'Overview', schema: overviewSchema }, 403: { description: 'BRANCH_FORBIDDEN' } },
 });

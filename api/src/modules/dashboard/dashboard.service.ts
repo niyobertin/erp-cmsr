@@ -124,7 +124,7 @@ async function cash(branchId: string) {
 }
 
 /** Real stock: active goods (services have no stock) and their balances in this branch's warehouses. */
-async function inventory(branchId: string) {
+export async function inventory(branchId: string) {
   const [row] = await prisma.$queryRaw<
     { total: bigint; out: bigint; low: bigint; value: Prisma.Decimal | null }[]
   >`

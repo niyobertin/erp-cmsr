@@ -15,6 +15,7 @@ import * as auditService from '../../lib/auditService.js';
 import { config } from '../../lib/config.js';
 import { AppError } from '../../lib/errors.js';
 import { prisma } from '../../lib/prisma.js';
+import { invalidateOverview } from '../dashboard/overview.service.js';
 import * as journal from '../journal/journal.service.js';
 import { getSettings } from '../settings/settings.service.js';
 
@@ -181,6 +182,8 @@ export async function createZReport(ctx: XzContext): Promise<ZReportDto> {
     await auditService.record(tx, { userId: ctx.userId, action: 'CREATE', entity: 'ZReport', entityId: created.id, after: { reportNo, nsCount: data.nsCount, nsTotal: data.nsTotal }, ip: ctx.ip });
     return created;
   });
+  // The dashboard's "missing Z" warning is stale now (CMSR-79).
+  await invalidateOverview(ctx.branchId);
   return toDto(row);
 }
 

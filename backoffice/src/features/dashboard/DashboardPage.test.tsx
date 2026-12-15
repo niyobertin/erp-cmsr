@@ -13,6 +13,8 @@ vi.mock('../../lib/api.js', () => ({
   api: { get: apiGet, post: vi.fn() },
   session: { getAccessToken: () => 'token', getBranchId: () => 'b1' },
 }));
+// The "today at a glance" section has its own tests (OverviewSection.test.tsx).
+vi.mock('./OverviewSection.js', () => ({ OverviewSection: () => null }));
 const { DashboardPage } = await import('./DashboardPage.js');
 
 const kpi = { amount: '0.00', changePct: null };

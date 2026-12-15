@@ -10,3 +10,5 @@ export type { BarcodeLookupState, UseBarcodeLookupOptions } from './useBarcodeLo
 export { ReceiptPreview } from './ReceiptPreview.js';
 export { ClientSection, EMPTY_CLIENT, clientSectionToSale } from './ClientSection.js';
 export type { ClientSectionValue } from './ClientSection.js';
+export { useInvoiceApproved } from './useInvoiceApproved.js';
+export type { UseInvoiceApprovedOptions } from './useInvoiceApproved.js';

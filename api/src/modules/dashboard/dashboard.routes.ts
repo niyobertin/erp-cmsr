@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { PERMISSIONS, dashboardQuerySchema } from '@cmsr/shared';
+import { PERMISSIONS, dashboardQuerySchema, overviewQuerySchema } from '@cmsr/shared';
 import { branchScope } from '../../middleware/branchScope.js';
 import { requirePermission } from '../../middleware/requirePermission.js';
 import { validate } from '../../middleware/validate.js';
@@ -17,3 +17,6 @@ dashboardRouter.get(
   validate({ query: dashboardQuerySchema }),
   controller.getSummary,
 );
+
+/** GET /api/v1/dashboard/overview (CMSR-79): the management view of one branch on one day. */
+dashboardRouter.get('/overview', requirePermission(...DASHBOARD_ACCESS), branchScope, validate({ query: overviewQuerySchema }), controller.getOverview);

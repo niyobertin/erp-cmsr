@@ -8,6 +8,7 @@
  *   Refund flow (CMSR-51): same pattern, with rcptTyCd 'R', orgInvcNo, salesSttsCd '05', rfdDt, rfdRsnCd.
  */
 
+import { invalidateOverview } from '../dashboard/overview.service.js';
 import { accountingHook } from '../accounting/accounting.hooks.js';
 import { openZReportNo } from '../reports/zNumber.js';
 import { blockSales, isOfflineLimitCode } from '../../lib/rraContact.js';
@@ -879,6 +880,8 @@ export async function reconcileUnansweredReceipts(): Promise<{ finished: number;
 }
 
 export function publishApproved(event: InvoiceApprovedEvent) {
+  // The management dashboard of this branch is stale now (CMSR-79).
+  void invalidateOverview(event.branchId);
   try {
     void getRedis()
       .publish(INVOICES.channel, JSON.stringify(event))

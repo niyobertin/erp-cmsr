@@ -34,6 +34,7 @@ import { useToast } from '../../components/ui/feedback.js';
 import { en } from '../../i18n/en.js';
 import { useAuth } from '../auth/useAuth.js';
 import { hasNoWorkingBranch, needsSetup } from '../setup/needsSetup.js';
+import { OverviewSection } from './OverviewSection.js';
 import { PerformanceChart } from './PerformanceChart.js';
 import { PeriodFilter } from './PeriodFilter.js';
 import { QuickActionsMenu, type QuickAction } from './QuickActionsMenu.js';
@@ -136,7 +137,8 @@ export function DashboardPage() {
     content = <ErrorState message={t.loadError} onRetry={() => void summary.refetch()} />;
   else
     content = (
-      <div className={clsx('space-y-4 transition-opacity', summary.isPlaceholderData && 'opacity-60')} aria-busy={summary.isFetching}>
+      <div className={clsx('space-y-6 transition-opacity', summary.isPlaceholderData && 'opacity-60')} aria-busy={summary.isFetching}>
+        <OverviewSection />
         <DashboardFigures data={summary.data} />
       </div>
     );
