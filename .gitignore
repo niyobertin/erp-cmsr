@@ -18,7 +18,8 @@ backoffice/src/**/*.d.ts
 !backoffice/src/vite-env.d.ts
 # VSDC simulator state kept by `pnpm harness`
 api/.vsdc-sim-*.json
-backups/
+# Backup files written at the repository root (not the backups source folders).
+/backups/
 api/backups/
 
 # Certification run output (CMSR-83): regenerate with pnpm cert:run
