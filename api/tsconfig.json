@@ -1,5 +1,5 @@
 {
-  "extends": "/Users/apple/Desktop/cmsr-erp/tsconfig.base.json",
+  "extends": "../tsconfig.base.json",
   "compilerOptions": {
     "rootDir": "src",
     "outDir": "dist",
