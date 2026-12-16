@@ -82,6 +82,9 @@ The WAR file and the approved credentials come from RRA after the application is
 6. The VSDC computer needs a **permanent internet connection** to RRA. After 24 hours without contact it stops issuing receipt numbers.
 7. Keep Tomcat as a service (systemd) so it starts after a power cut, and keep its `logs/` folder: RRA may ask for it.
 
+
+**Before going live:** put the official RRA logo in `api/assets/invoice/rra-ebm-logo.png` (8-bit PNG, not interlaced). The file shipped with the source is a placeholder stamp.
+
 ## 6. Initialise the device
 
 1. Sign in as the administrator and open **Settings > Devices**.

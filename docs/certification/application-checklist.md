@@ -21,6 +21,8 @@ Status: **Done** (written, in the repository), **Owner** (to be supplied by the 
 | 13 | RRA Test VSDC (WAR) and its address | Open | issued by RRA |
 | 14 | CIS software on optical disk | Open | built from the release tag at submission |
 | 15 | VSDC Certification Monitoring Form | Template | fields below |
+| 16 | Tool to manage the database | Done | the Backups and Auditor screens, [docs/dev/backups-and-auditor.md](../dev/backups-and-auditor.md) |
+| 17 | Official RRA logo file | Open | the bundled file is a placeholder stamp |
 
 ## VSDC Certification Monitoring Form: pre-filled fields
 

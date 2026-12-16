@@ -89,11 +89,16 @@ Result codes and what the CIS does with them (`api/src/shared/src/vsdcResult.ts`
 - **Counters**: each device keeps `lastSaleInvcNo` and the receipt counters per label. They start at 1, rise by 1, and a lost answer is recovered with the same number. The receipt prints `n/total LABEL` from the VSDC's answer.
 - **Signature**: the VSDC returns `intrlData` and `rcptSign` (printed in four-character groups) and the SDC date and time. The QR payload is `date#time#SDC#receipt number#internal data#signature`.
 - **Electronic journal**: the exact printed text is written in the same transaction as the receipt. Each entry stores `sha256(prevHash + text)`, and database triggers forbid updates and deletes. `GET /api/v1/audit/journal/verify?deviceId=…` recomputes the chain.
-- **Reports**: X is computed on demand; Z is stored in `ZReport`, numbered per device, and sets the `rptNo` of the receipts that follow.
+- **Reports**: X is computed on demand; Z is stored in `ZReport`, numbered per device, and sets the `rptNo` of the receipts that follow. One Z per business day; both count receipts by the time the VSDC signed them, so a receipt signed after a close goes into the next report.
+- **Original receipt**: handed over once, by print or PDF download (`printedAt`); later ones are signed copies.
 
 ## 6. Configuration options
 
 Environment variables are validated at start by `api/src/lib/config.ts` (zod); a missing or invalid value stops the server with a clear message. See the installation guide, section 4, for the list. Feature flags: `REQUIRE_OPEN_SHIFT`, `FEATURE_SEND_ITEM_COMPOSITION`. The VSDC mode (`mock`, `test`, `production`) is read only by the VSDC client factory.
+
+Company settings (Settings > System): `requireClientMobile` (default on, RRA row 35), `receiptWidth`, `softwareVersion`, `defaultWarehouseId`, `maxLineDiscountPct`.
+
+The RRA logo printed on invoices and thermal receipts is `api/assets/invoice/rra-ebm-logo.png` (8-bit grey or RGB PNG, not interlaced).
 
 ## 7. Development and tests
 

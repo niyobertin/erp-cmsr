@@ -1,6 +1,6 @@
 # RRA certification matrix T01–T28
 
-Status on 12 Dec 2026. The evidence columns were re-checked against the code on that date; the ticket icons were last read from Jira on 10 Dec (Jira write access is unavailable in this environment), so a row marked ⏳ can still be code-complete and waiting for its Jira transition.
+Status on 12 Dec 2026. **Partly out of date:** T20, T21, T24, T26 and T27 have since been built and all 32 certification tests pass against the simulator (16 Dec); see [readiness-review-2026-12-16.md](readiness-review-2026-12-16.md). The evidence columns were re-checked against the code on that date; the ticket icons were last read from Jira on 10 Dec (Jira write access is unavailable in this environment), so a row marked ⏳ can still be code-complete and waiting for its Jira transition.
 
 **Source of the T-numbers.** The T01–T28 test definitions are **not in the repository**: `docs/rra/RRA_VSDC_Application_Extracted_Tables.pdf` holds only the 75-row compliance table. Each test's subject below comes from the Jira issue that names it ("Test: Tnn"). Get the official T01–T28 list from RRA, or from the build guide CMSR-83 refers to, and check this mapping against it.
 

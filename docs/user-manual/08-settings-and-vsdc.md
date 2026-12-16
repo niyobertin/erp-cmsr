@@ -1,7 +1,7 @@
 # 8. Settings and the VSDC
 
 ## Company and branches (Settings > Companies)
-The company's name, TIN, address and branches. Each branch has its own warehouse, device and receipt counters.
+The company's name, TIN, address and branches. The receipt header shows the trade name and at least two address lines: if the company has only one, the branch's sector and district (or its name) is printed as the second. The company's own logo is printed when one is set; otherwise none. Each branch has its own warehouse, device and receipt counters.
 
 ## The VSDC device (Settings > Devices)
 Each branch has one VSDC device, identified by **TIN, branch id and device serial number** approved by RRA.
@@ -17,7 +17,7 @@ Errors on first use: *901* invalid device (check TIN, branch id, serial), *902* 
 
 ## Printers, system, backups
 - **Printers**: see chapter 4.
-- **System settings**: CIS name and version (these are printed on receipts), and options such as requiring an open shift.
+- **System settings**: CIS name and version (these are printed on receipts), and options such as requiring an open shift. **Buyer mobile number required on sales** is on by default because RRA requires the number on the receipt; keep it on for a certified system.
 - **Backups**: encrypted database backups run every night; the page lists them, lets you take one now and test a restore. **Audit overview** and **audit tables** let an RRA auditor read the data without changing it.
 - **Service mode**: only for a technician, to reset the TIN of a device after RRA approval. Keep it off normally.
 

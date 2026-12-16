@@ -16,6 +16,8 @@ Each signed receipt has: the RRA logo block, your trade name, address and TIN, t
 ## PLU report (Reports > PLU report)
 Quantity and amount sold per **item** or **category** for a date range, net of refunds, with the **stock left now**. Export to CSV.
 
+Each item shows the price it was sold at ("(avg)" when it varied), the quantity sold, the amount, and the stock left at the end of the chosen period.
+
 ![PLU report](screenshots/plu.png)
 
 ## Detailed reports (Reports > Detailed reports)
