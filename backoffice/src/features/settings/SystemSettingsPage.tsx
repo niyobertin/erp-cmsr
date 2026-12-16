@@ -172,7 +172,7 @@ function SettingRow<K extends SettingKey>({
   const toValue = (): unknown => {
     if (settingKey === 'receiptWidth') return Number(draft);
     if (settingKey === 'defaultWarehouseId') return draft.trim() || null;
-    if (settingKey === 'requireMobileWithoutTin') return draft === 'true';
+    if (settingKey === 'requireClientMobile') return draft === 'true';
     return draft;
   };
 
@@ -200,7 +200,7 @@ function SettingRow<K extends SettingKey>({
             onChange={setDraft}
             options={[58, 80].map((mm) => ({ value: String(mm), label: en.system.width(mm) }))}
           />
-        ) : settingKey === 'requireMobileWithoutTin' ? (
+        ) : settingKey === 'requireClientMobile' ? (
           <SearchSelect
             value={draft}
             disabled={disabled}

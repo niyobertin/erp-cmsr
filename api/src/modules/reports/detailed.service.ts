@@ -53,6 +53,7 @@ async function sales(query: DetailedReportQuery, ctx: DetailedContext, from: str
       ...(query.paymentTypeCd ? { paymentTypeCd: query.paymentTypeCd } : {}),
       ...(query.q ? { OR: [{ custName: { contains: query.q, mode: 'insensitive' } }, { custTin: { contains: query.q } }] } : {}),
     },
+    include: { signature: { select: { rcptNo: true, totRcptNo: true, label: true } } },
     orderBy: [{ salesDate: 'asc' }, { invcNo: 'asc' }],
     take: LIMIT + 1,
   });
@@ -61,6 +62,7 @@ async function sales(query: DetailedReportQuery, ctx: DetailedContext, from: str
     return {
       date: day(inv.salesDate),
       invcNo: inv.invcNo,
+      receiptNo: inv.signature ? `${inv.signature.rcptNo}/${inv.signature.totRcptNo} ${inv.signature.label}` : '',
       type: `${SALES_LABEL[inv.salesType]}${inv.receiptType === 'REFUND' ? 'R' : 'S'}`,
       customer: inv.custName ?? '',
       tin: inv.custTin ?? '',
@@ -72,7 +74,7 @@ async function sales(query: DetailedReportQuery, ctx: DetailedContext, from: str
   });
   return {
     title: `Sales report (${salesType.toLowerCase()})`,
-    columns: [left('date', 'Date'), right('invcNo', 'Receipt no.'), left('type', 'Type'), left('customer', 'Customer'), left('tin', 'TIN'), left('payment', 'Payment'), right('net', 'Excl. VAT'), right('vat', 'VAT'), right('total', 'Total')],
+    columns: [left('date', 'Date'), right('invcNo', 'Invoice no.'), left('receiptNo', 'SDC receipt no.'), left('type', 'Type'), left('customer', 'Customer'), left('tin', 'TIN'), left('payment', 'Payment'), right('net', 'Excl. VAT'), right('vat', 'VAT'), right('total', 'Total')],
     rows,
     totals: sumColumns(rows, ['net', 'vat', 'total']),
     truncated: invoices.length > LIMIT,
@@ -103,6 +105,7 @@ async function purchases(query: DetailedReportQuery, ctx: DetailedContext, from:
       supplier: p.supplierName,
       tin: p.spplrTin ?? '',
       payment: p.paymentTypeCd,
+      purchaseCode: p.purchaseCode ?? '',
       net: d2(total.minus(vat).times(sign)),
       vat: d2(vat.times(sign)),
       total: d2(total.times(sign)),
@@ -110,7 +113,7 @@ async function purchases(query: DetailedReportQuery, ctx: DetailedContext, from:
   });
   return {
     title: 'Purchases report',
-    columns: [left('date', 'Date'), left('purchaseNo', 'Purchase no.'), left('type', 'Type'), left('supplier', 'Supplier'), left('tin', 'TIN'), left('payment', 'Payment'), right('net', 'Excl. VAT'), right('vat', 'VAT'), right('total', 'Total')],
+    columns: [left('date', 'Date'), left('purchaseNo', 'Purchase no.'), left('type', 'Type'), left('supplier', 'Supplier'), left('tin', 'TIN'), left('payment', 'Payment'), left('purchaseCode', 'Purchase code'), right('net', 'Excl. VAT'), right('vat', 'VAT'), right('total', 'Total')],
     rows,
     totals: sumColumns(rows, ['net', 'vat', 'total']),
     truncated: found.length > LIMIT,

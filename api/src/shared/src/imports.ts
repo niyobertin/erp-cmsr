@@ -117,6 +117,8 @@ export type ImportSyncDto = {
   message: string;
   received: number;
   updated: number;
+  /** Rows RRA sent that could not be read; while there are any, the request date does not move. */
+  unreadable: number;
   /** The request date saved after this sync (yyyyMMddHHmmss). */
   lastReqDt: string;
 };

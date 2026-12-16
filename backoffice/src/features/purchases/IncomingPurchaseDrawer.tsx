@@ -33,6 +33,7 @@ function DrawerBody({ purchase, canManage, onDone }: { purchase: IncomingPurchas
   const reject = useRejectIncoming(purchase.id);
   const editable = canManage && purchase.status === 'NEW';
   const [choices, setChoices] = useState<Record<number, string>>({});
+  const [originalId, setOriginalId] = useState('');
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
   const [missing, setMissing] = useState<number[]>([]);
@@ -46,8 +47,15 @@ function DrawerBody({ purchase, canManage, onDone }: { purchase: IncomingPurchas
       setMissing(unmapped);
       return;
     }
+    if (purchase.isRefund && !originalId) {
+      toast.error(t.originalRequired);
+      return;
+    }
     try {
-      await accept.mutateAsync({ lines: Object.entries(choices).map(([itemSeq, itemId]) => ({ itemSeq: Number(itemSeq), itemId })) });
+      await accept.mutateAsync({
+        lines: Object.entries(choices).map(([itemSeq, itemId]) => ({ itemSeq: Number(itemSeq), itemId })),
+        ...(purchase.isRefund ? { originalPurchaseId: originalId } : {}),
+      });
       toast.success(t.accepted);
       onDone();
     } catch (caught) {
@@ -77,6 +85,10 @@ function DrawerBody({ purchase, canManage, onDone }: { purchase: IncomingPurchas
           <dd className="font-mono">{purchase.spplrInvcNo}</dd>
         </div>
         <div>
+          <dt className="text-xs font-semibold text-slate-500">{t.purchaseCode}</dt>
+          <dd className="font-mono">{purchase.purchaseCode ?? '—'}</dd>
+        </div>
+        <div>
           <dt className="text-xs font-semibold text-slate-500">{t.columns.status}</dt>
           <dd>
             <Badge tone={STATUS_TONE[purchase.status]}>{t.statuses[purchase.status]}</Badge>
@@ -99,6 +111,23 @@ function DrawerBody({ purchase, canManage, onDone }: { purchase: IncomingPurchas
         )}
       </dl>
 
+      {purchase.isRefund && <p className="rounded-lg bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">{t.refundNote}</p>}
+      {editable && purchase.isRefund && (
+        <div>
+          <label htmlFor="incoming-original" className="mb-1 block text-xs font-semibold text-slate-700">
+            {t.original}
+          </label>
+          <SearchSelect
+            id="incoming-original"
+            aria-label={t.original}
+            value={originalId}
+            onChange={setOriginalId}
+            options={purchase.originalCandidates.map((row) => ({ value: row.id, label: t.originalOption(row.purchaseNo, row.purchaseDate, formatMoney(row.totalAmount), row.spplrInvcNo) }))}
+            placeholder={t.chooseOriginal}
+          />
+          {purchase.originalCandidates.length === 0 && <p className="mt-1 text-xs font-medium text-red-700">{t.noOriginal}</p>}
+        </div>
+      )}
       {editable && <p className="rounded-lg bg-brand-50 px-4 py-3 text-sm text-slate-700">{t.mappingHelp}</p>}
       <ul aria-label={t.linesCaption} className="space-y-3">
         {purchase.lines.map((line) => {

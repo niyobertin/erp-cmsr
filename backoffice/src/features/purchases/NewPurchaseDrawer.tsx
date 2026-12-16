@@ -26,6 +26,7 @@ export function NewPurchaseDrawer({ onClose, onCreated }: { onClose: () => void;
   const [purchaseDate, setPurchaseDate] = useState(toKigaliIsoDate());
   const [paymentTypeCd, setPaymentTypeCd] = useState('01');
   const [supplierInvoiceNo, setSupplierInvoiceNo] = useState('');
+  const [purchaseCode, setPurchaseCode] = useState('');
   const [lines, setLines] = useState<Line[]>([{ key: 1, itemId: '', qty: '', unitPrice: '', discountRate: '0' }]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const itemById = useMemo(() => new Map((items.data?.data ?? []).map((item) => [item.id, item])), [items.data]);
@@ -44,6 +45,7 @@ export function NewPurchaseDrawer({ onClose, onCreated }: { onClose: () => void;
       purchaseDate,
       paymentTypeCd,
       supplierInvoiceNo,
+      purchaseCode,
       lines: lines.map(({ itemId, qty, unitPrice, discountRate }) => ({ itemId, qty, unitPrice, discountRate })),
     });
     if (!parsed.success) {
@@ -81,7 +83,12 @@ export function NewPurchaseDrawer({ onClose, onCreated }: { onClose: () => void;
             <input id="purchase-invoice" inputMode="numeric" className="field-input" value={supplierInvoiceNo} onChange={(event) => setSupplierInvoiceNo(event.target.value)} />
             {err('supplierInvoiceNo')}
           </div>
-          <div className="sm:col-span-2">
+          <div>
+            <label htmlFor="purchase-code" className="mb-1 block text-sm font-medium text-slate-700">{t.purchaseCode}</label>
+            <input id="purchase-code" className="field-input font-mono" maxLength={6} autoComplete="off" value={purchaseCode} onChange={(event) => setPurchaseCode(event.target.value)} />
+            {err('purchaseCode')}
+          </div>
+          <div>
             <label htmlFor="purchase-payment" className="mb-1 block text-sm font-medium text-slate-700">{t.payment}</label>
             <SearchSelect id="purchase-payment" aria-label={t.payment} value={paymentTypeCd} onChange={setPaymentTypeCd} options={(payments.data ?? []).map((code) => ({ value: code.cd, label: code.name }))} />
           </div>

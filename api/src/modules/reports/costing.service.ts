@@ -7,6 +7,7 @@
  */
 import { Prisma } from '@prisma/client';
 import {
+  stockDirection,
   addDaysIso,
   kigaliDayStart,
   toKigaliIsoDate,
@@ -187,7 +188,9 @@ type PluLine = {
   name: string;
   categoryId: string | null;
   categoryName: string | null;
-  defaultPrice: Prisma.Decimal;
+  gross: Prisma.Decimal;
+  minPrice: Prisma.Decimal;
+  maxPrice: Prisma.Decimal;
   taxTyCd: string;
   taxRate: Prisma.Decimal | null;
   isService: boolean;
@@ -198,7 +201,8 @@ type PluLine = {
 
 /**
  * Per item (or category): quantity and VAT-inclusive amount of the signed normal sales net of normal refunds in the
- * Kigali days from..to, the item's current price and tax rate, and the stock left in the branch's warehouses now.
+ * Kigali days from..to, the price it was sold at, its tax rate, and the stock left in the branch's warehouses at
+ * the end of the interval (today's balance with the later movements taken back).
  */
 export async function pluReport(query: PluQuery, ctx: ReportContext): Promise<PluReportDto> {
   const filters: Prisma.Sql[] = [
@@ -211,7 +215,7 @@ export async function pluReport(query: PluQuery, ctx: ReportContext): Promise<Pl
   if (query.categoryId) filters.push(Prisma.sql`i."categoryId" = ${query.categoryId}::uuid`);
   const lines = await prisma.$queryRaw<PluLine[]>`
     SELECT i."id"::text AS "itemId", i."itemCd", i."name", c."id"::text AS "categoryId", c."name" AS "categoryName",
-           i."defaultPrice", i."taxTyCd", tr."rate" AS "taxRate", (i."itemTyCd" = 'SERVICE') AS "isService",
+           SUM(l."qty" * l."unitPrice") AS "gross", MIN(l."unitPrice") AS "minPrice", MAX(l."unitPrice") AS "maxPrice", i."taxTyCd", tr."rate" AS "taxRate", (i."itemTyCd" = 'SERVICE') AS "isService",
            s."receiptType"::text AS "receiptType", SUM(l."qty") AS "qty", SUM(l."totalAmt") AS "amount"
     FROM "SalesInvoiceLine" l
     JOIN "SalesInvoice" s ON s."id" = l."invoiceId"
@@ -226,9 +230,17 @@ export async function pluReport(query: PluQuery, ctx: ReportContext): Promise<Pl
     _sum: { qty: true },
   });
   const stock = new Map(stockRows.map((row) => [row.itemId, new Prisma.Decimal(row._sum.qty?.toString() ?? 0)]));
+  const later = await prisma.stockMovementLine.findMany({
+    where: { itemId: { in: [...stock.keys()] }, movement: { branchId: ctx.branchId, occurredAt: { gte: kigaliDayStart(addDaysIso(query.to, 1)) } } },
+    select: { itemId: true, qty: true, movement: { select: { sarTyCd: true } } },
+  });
+  for (const move of later) {
+    const qty = new Prisma.Decimal(move.qty.toString());
+    stock.set(move.itemId, stock.get(move.itemId)!.plus(stockDirection(move.movement.sarTyCd) === 'IN' ? qty.negated() : qty));
+  }
 
   const zero = () => new Prisma.Decimal(0);
-  type Acc = { key: string | null; itemCd: string | null; name: string; categoryName: string | null; price: Prisma.Decimal | null; taxTyCd: string | null; taxRate: Prisma.Decimal | null; sold: Prisma.Decimal; refunded: Prisma.Decimal; amount: Prisma.Decimal; stock: Prisma.Decimal | null; items: Set<string> };
+  type Acc = { key: string | null; itemCd: string | null; name: string; categoryName: string | null; price: { saleQty: Prisma.Decimal; saleGross: Prisma.Decimal; qty: Prisma.Decimal; gross: Prisma.Decimal; min: Prisma.Decimal; max: Prisma.Decimal } | null; taxTyCd: string | null; taxRate: Prisma.Decimal | null; sold: Prisma.Decimal; refunded: Prisma.Decimal; amount: Prisma.Decimal; stock: Prisma.Decimal | null; items: Set<string> };
   const grouped = new Map<string, Acc>();
   for (const line of lines) {
     const byCategory = query.groupBy === 'category';
@@ -238,7 +250,7 @@ export async function pluReport(query: PluQuery, ctx: ReportContext): Promise<Pl
       itemCd: byCategory ? null : line.itemCd,
       name: byCategory ? (line.categoryName ?? 'Uncategorised') : line.name,
       categoryName: line.categoryName,
-      price: byCategory ? null : new Prisma.Decimal(line.defaultPrice),
+      price: byCategory ? null : { saleQty: zero(), saleGross: zero(), qty: zero(), gross: zero(), min: new Prisma.Decimal(line.minPrice), max: new Prisma.Decimal(line.maxPrice) },
       taxTyCd: byCategory ? null : line.taxTyCd,
       taxRate: byCategory || line.taxRate === null ? null : new Prisma.Decimal(line.taxRate),
       sold: zero(),
@@ -247,6 +259,16 @@ export async function pluReport(query: PluQuery, ctx: ReportContext): Promise<Pl
       stock: null,
       items: new Set<string>(),
     };
+    if (row.price) {
+      row.price.qty = row.price.qty.plus(line.qty);
+      row.price.gross = row.price.gross.plus(line.gross);
+      row.price.min = Prisma.Decimal.min(row.price.min, line.minPrice);
+      row.price.max = Prisma.Decimal.max(row.price.max, line.maxPrice);
+      if (line.receiptType === 'SALE') {
+        row.price.saleQty = row.price.saleQty.plus(line.qty);
+        row.price.saleGross = row.price.saleGross.plus(line.gross);
+      }
+    }
     if (line.receiptType === 'REFUND') row.refunded = row.refunded.plus(line.qty);
     else row.sold = row.sold.plus(line.qty);
     row.amount = row.amount.plus(new Prisma.Decimal(line.amount).times(line.receiptType === 'REFUND' ? -1 : 1));
@@ -268,7 +290,9 @@ export async function pluReport(query: PluQuery, ctx: ReportContext): Promise<Pl
         itemCd: row.itemCd,
         name: row.name,
         categoryName: row.categoryName,
-        unitPrice: row.price?.toFixed(2) ?? null,
+        // The sales set the price; an interval with only refunds shows theirs.
+        unitPrice: row.price ? (row.price.saleQty.isZero() ? row.price.gross.dividedBy(row.price.qty) : row.price.saleGross.dividedBy(row.price.saleQty)).toFixed(2) : null,
+        priceVaries: row.price ? !row.price.min.equals(row.price.max) : false,
         taxTyCd: row.taxTyCd,
         taxRate: row.taxRate?.toFixed(2) ?? null,
         qtySold: row.sold.toFixed(3),

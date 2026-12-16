@@ -124,12 +124,12 @@ describe('POST /sales/invoices/:id/print (CMSR-61)', () => {
     await print(id)
       .expect(409)
       .expect((res) => expect(res.body.error.code).toBe('ALREADY_PRINTED'));
-    // The PDF stays available (a copy of the journaled text).
+    // The PDF is the original too: after a print it is refused.
     await request(app)
       .get(`/api/v1/sales/invoices/${id}/receipt.pdf`)
       .set(setup.admin.auth)
-      .expect(200)
-      .expect('Content-Type', /application\/pdf/);
+      .expect(409)
+      .expect((res) => expect(res.body.error.code).toBe('ALREADY_PRINTED'));
   });
 
   it('marks the first print when the browser prints it', async () => {
@@ -156,8 +156,8 @@ describe('POST /sales/invoices/:id/print (CMSR-61)', () => {
     expect(a4Html).toContain('INVOICE TO');
     expect(a4Html).toContain('Item Code');
     expect(a4Html).toContain('SDC INFORMATION');
-    // Company logo + RRA EBM badge + QR, all as data URLs (none of them hardcoded in the invoice).
-    expect((a4Html.match(/data:image\/png;base64/g) ?? []).length).toBeGreaterThanOrEqual(3);
+    // RRA EBM badge + QR as data URLs; this company has no logo of its own, so no other image is printed.
+    expect((a4Html.match(/data:image\/png;base64/g) ?? []).length).toBe(2);
 
     const mmId = await sell();
     const mm = await print(mmId, { transport: 'BROWSER', format: 'MM80' }).expect(200);
@@ -168,8 +168,8 @@ describe('POST /sales/invoices/:id/print (CMSR-61)', () => {
     expect(mmHtml).toContain('ITEMS NUMBER');
   });
 
-  it('downloads the invoice as an A4 or 80 mm PDF', async () => {
-    const id = await sell();
+  it('downloads the original once, as an A4 or 80 mm PDF', async () => {
+    let id = '';
     const download = (format: 'A4' | 'MM80') =>
       request(app)
         .get(`/api/v1/sales/invoices/${id}/receipt.pdf?format=${format}`)
@@ -186,6 +186,7 @@ describe('POST /sales/invoices/:id/print (CMSR-61)', () => {
       ['A4', 'A4'],
       ['MM80', '80mm'],
     ] as const) {
+      id = await sell();
       const response = await download(format);
       expect(response.headers['content-type']).toBe('application/pdf');
       expect(response.headers['content-disposition']).toBe(
@@ -193,7 +194,18 @@ describe('POST /sales/invoices/:id/print (CMSR-61)', () => {
       );
       expect((response.body as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
       expect((response.body as Buffer).length).toBeGreaterThan(1000);
+      expect((await prisma.salesInvoice.findUniqueOrThrow({ where: { id } })).printedAt).not.toBeNull();
     }
+
+    // The original is handed over once: no second download, in either format, and no print.
+    for (const format of ['A4', 'MM80'] as const) {
+      await request(app)
+        .get(`/api/v1/sales/invoices/${id}/receipt.pdf?format=${format}`)
+        .set(setup.admin.auth)
+        .expect(409)
+        .expect((res) => expect(res.body.error.code).toBe('ALREADY_PRINTED'));
+    }
+    await print(id).expect(409);
   });
 
   it('refuses to print without a default printer, and when the receipt is too wide for the paper', async () => {

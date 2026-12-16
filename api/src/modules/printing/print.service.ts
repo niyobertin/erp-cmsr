@@ -2,8 +2,8 @@
  * First print of the original receipt (CMSR-61, RRA #17, #18, #46, #49, #52).
  *
  * The receipt printed is the text stored in the electronic journal, byte for byte (ESC/POS encoder).
- * An original prints at most once: printing is tracked on the invoice and later reprints are CS/CR
- * copies signed by the VSDC (step 37). The network write happens with no transaction open; a 60-second
+ * An original is handed over at most once, by print OR by PDF download: it is tracked on the invoice and
+ * later reprints are CS/CR copies signed by the VSDC (step 37). The network write happens with no transaction open; a 60-second
  * lease (printClaimedAt) stops two tills printing the same original at once. If a lease expires, or a
  * write fails after bytes were sent, the invoice counts as printed: never risk a duplicate original.
  */
@@ -14,9 +14,11 @@ import * as auditService from '../../lib/auditService.js';
 import { config } from '../../lib/config.js';
 import { AppError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
+import { logoRaster } from '../../lib/printer/logoRaster.js';
 import { sendToPrinter, PrinterTransportError } from '../../lib/printer/networkPrinter.js';
 import { prisma } from '../../lib/prisma.js';
 import { invoiceAssets } from '../sales/invoiceAssets.js';
+import { renderInvoicePdf } from '../sales/invoicePdf.js';
 import { invoiceTemplate } from '../sales/sales.service.js';
 
 export type PrintContext = { companyId: string; branchId: string; userId: string; ip?: string };
@@ -85,7 +87,7 @@ type Claimed =
 /** Takes the print lease (or records a browser print) under a row lock. No external call here. */
 async function claimPrint(
   id: string,
-  transport: 'NETWORK' | 'BROWSER',
+  transport: 'NETWORK' | 'BROWSER' | 'PDF',
   ctx: PrintContext,
 ): Promise<Claimed> {
   return prisma.$transaction(async (tx) => {
@@ -125,7 +127,7 @@ async function claimPrint(
       });
       return { kind: 'expired', printedAt: row.printClaimedAt };
     }
-    if (transport === 'BROWSER') {
+    if (transport !== 'NETWORK') {
       await tx.salesInvoice.update({
         where: { id },
         data: { printedAt: now, printedById: ctx.userId },
@@ -135,7 +137,7 @@ async function claimPrint(
         action: 'EXPORT',
         entity: 'SalesInvoice',
         entityId: id,
-        after: { transport: 'BROWSER', printedAt: now.toISOString() },
+        after: { transport, printedAt: now.toISOString() },
         reason: 'PRINT',
         ip: ctx.ip,
       });
@@ -199,7 +201,6 @@ export async function printInvoice(
     const assets = await invoiceAssets();
     const receiptHtml = await renderInvoiceHtml(template.input, {
       format: input.format,
-      defaultCompanyLogo: assets.company.dataUrl,
       rraLogo: assets.rra.dataUrl,
     });
     const claimed = await claimPrint(id, 'BROWSER', ctx);
@@ -225,7 +226,12 @@ export async function printInvoice(
       { printerId: printer.id, columns, printerColumns: printerColumns(printer.width as 58 | 80) },
     );
   }
-  const bytes = toEscPos(invoice.receiptText, { width: columns, qr: invoice.qrPayload });
+  const assets = await invoiceAssets();
+  const bytes = toEscPos(invoice.receiptText, {
+    width: columns,
+    qr: invoice.qrPayload,
+    logo: logoRaster(assets.rra.png),
+  });
   const claimed = await claimPrint(id, 'NETWORK', ctx);
   if (claimed.kind !== 'claimed') {
     throw new AppError(
@@ -268,4 +274,31 @@ export async function printInvoice(
     printedAt: printedAt.toISOString(),
     printer: { id: printer.id, name: printer.name },
   };
+}
+
+/**
+ * GET /sales/invoices/:id/receipt.pdf. The PDF of a normal receipt (NS, NR) carries no COPY mark, so
+ * downloading it IS handing over the original: it works once, and only for someone allowed to print.
+ * Copy, training and proforma documents say what they are and can be downloaded again.
+ */
+export async function downloadPdf(
+  id: string,
+  format: 'A4' | 'MM80',
+  ctx: PrintContext & { mayPrint: boolean },
+): Promise<{ pdf: Buffer; filename: string }> {
+  const { input } = await invoiceTemplate(id, { companyId: ctx.companyId, branchIds: [ctx.branchId] });
+  const invoice = await prisma.salesInvoice.findUniqueOrThrow({ where: { id }, select: { invcNo: true } });
+  // Render first: a failed render must not use up the original.
+  const pdf = await renderInvoicePdf(input, format);
+  if (input.label === 'NS' || input.label === 'NR') {
+    if (!ctx.mayPrint) {
+      throw new AppError(403, 'FORBIDDEN', 'Handing over the original receipt needs the permission to sell or print copies');
+    }
+    const claimed = await claimPrint(id, 'PDF', ctx);
+    if (claimed.kind !== 'browser') {
+      throw new AppError(409, 'ALREADY_PRINTED', 'The original receipt was already handed over; make a copy (CS/CR)');
+    }
+  }
+  const suffix = format === 'MM80' ? '80mm' : 'A4';
+  return { pdf, filename: `invoice-${input.label}-${invoice.invcNo}-${suffix}.pdf` };
 }

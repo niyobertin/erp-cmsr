@@ -127,14 +127,14 @@ export type SaleClientIssue = {
  * Client identification rules (RRA #35, #37):
  *  - a buyer TIN (from the customer or typed) must have 9 digits, and then the purchase code RRA sent
  *    the buyer is required: exactly 6 letters or digits; the buyer name is required too (custNm);
- *  - without TIN, the mobile number is required when the setting requireMobileWithoutTin is on;
+ *  - the mobile number is required, with or without TIN, unless the company turned requireClientMobile off;
  *    a mobile number, when given, must look like 07XXXXXXXX.
  * A purchase code without TIN is ignored (RRA only checks codes against a buyer TIN).
  */
 export function validateSaleClient(
   input: SaleClient,
   customer: { tin: string | null; name: string; mobile: string | null } | null,
-  options: { requireMobileWithoutTin: boolean },
+  options: { requireClientMobile: boolean },
 ): { ok: true; client: NormalizedSaleClient } | { ok: false; issues: SaleClientIssue[] } {
   const issues: SaleClientIssue[] = [];
   const tin = (input.custTin ?? customer?.tin ?? '').trim() || null;
@@ -169,12 +169,9 @@ export function validateSaleClient(
         field: 'purchaseCode',
         message: 'The purchase code has exactly 6 letters or digits',
       });
-  } else if (!mobile && options.requireMobileWithoutTin) {
-    issues.push({
-      code: 'MOBILE_REQUIRED',
-      field: 'custMobile',
-      message: 'Enter the buyer mobile number (no TIN on this sale)',
-    });
+  }
+  if (!mobile && options.requireClientMobile) {
+    issues.push({ code: 'MOBILE_REQUIRED', field: 'custMobile', message: 'Enter the buyer mobile number' });
   }
   if (issues.length > 0) return { ok: false, issues };
   return {

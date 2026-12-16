@@ -95,6 +95,7 @@ salesRouter.get(
 salesRouter.get(
   '/invoices/:id/receipt.pdf',
   requirePermission(...INVOICE_READ_PERMISSIONS),
+  branchScope,
   validate({ params: z.object({ id: z.string().uuid() }), query: invoicePdfQuerySchema }),
   controller.pdf,
 );

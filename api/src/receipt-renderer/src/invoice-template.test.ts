@@ -82,7 +82,7 @@ describe('A4 / 80 mm invoice templates (CMSR-61)', () => {
     expect(html).toContain('CASH');
     expect(html).toContain('SDC INFORMATION');
     expect(html).toContain('348/412 NS');
-    expect(html).toContain('TQZMKL57AGBMSTPO');
+    expect(html).toContain('TQZM-KL57-AGBM-STPO');
     expect(html).toContain('WIS01006230');
     expect(html).toContain('ERP-CMSR 1.0.0 Powered by RRA VSDC EBM 2.1.');
     expect(html).toContain(`src="${LOGO}"`);

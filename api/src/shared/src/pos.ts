@@ -36,7 +36,7 @@ export type PosBootstrapDto = {
   /** RRA payment types, code class 07. */
   paymentMethods: { cd: string; name: string }[];
   taxRates: { code: string; rate: string }[];
-  settings: { receiptWidth: number; maxLineDiscountPct: number; requireMobileWithoutTin: boolean };
+  settings: { receiptWidth: number; maxLineDiscountPct: number; requireClientMobile: boolean };
   /** sales.discount.override: any discount and price changes. */
   canOverridePrice: boolean;
 };

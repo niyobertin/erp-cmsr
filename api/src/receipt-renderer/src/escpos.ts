@@ -3,24 +3,48 @@
  *
  * The thermal receipt is the journaled text, unchanged, so the electronic journal and the paper agree.
  * This module only wraps that text in printer commands:
- *   init → font → each line (LF) → QR code where the text has its "[QR]" placeholder → feed → cut.
+ *   init → font → each line (LF) → RRA logo and QR code where the text has its "[RRA LOGO]" / "[QR]"
+ *   placeholders → feed → cut.
  *
  * Font: a 40-column (58 mm) receipt prints in font B (9 × 17 dots, 42 columns on a 384-dot head); a
  * 48-column (80 mm) receipt prints in font A (12 × 24 dots, 48 columns on a 576-dot head). The service
  * checks the receipt fits the printer before sending (see @cmsr/shared printerColumns).
  *
- * "[RRA LOGO]" is a layout placeholder: when the printer has no stored logo, the line is not printed.
+ * The RRA logo is sent with every receipt as a raster image (RRA #32): nothing depends on the printer
+ * holding a stored logo. COPY / TRAINING MODE / PROFORMA / REFUND and the "not official" warning print
+ * double width and height (RRA #55, CIS §11: at least twice the size of the amounts).
  * A line wider than the roll throws instead of printing a truncated (non-compliant) receipt.
  */
+import { wrap } from './receipt.js';
 import { escPosQr } from './sdc-format.js';
 
 const ESC = 0x1b;
 const GS = 0x1d;
 const LF = 0x0a;
 
+/** 1 bit per dot, rows top to bottom, most significant bit left, 1 = black. */
+export type EscPosRaster = { widthDots: number; heightDots: number; data: Uint8Array };
+
+/** The centred lines of the receipt text that print enlarged. */
+const LARGE_LINES = new Set(['COPY', 'TRAINING MODE', 'PROFORMA', 'REFUND', 'THIS IS NOT AN OFFICIAL RECEIPT']);
+
+/** GS v 0: print a raster image, centred. */
+function escPosRaster(image: EscPosRaster): number[] {
+  const bytesPerRow = Math.ceil(image.widthDots / 8);
+  if (image.data.length !== bytesPerRow * image.heightDots) throw new RangeError('Logo data does not match its size');
+  return [
+    ESC, 0x61, 0x01,
+    GS, 0x76, 0x30, 0x00, bytesPerRow & 0xff, bytesPerRow >> 8, image.heightDots & 0xff, image.heightDots >> 8,
+    ...image.data,
+    ESC, 0x61, 0x00,
+  ];
+}
+
 export type EscPosOptions = {
   /** Receipt columns: 40 (58 mm, font B) or 48 (80 mm, font A). */
   width?: 40 | 48;
+  /** The RRA logo as a 1-bit raster; required when the text has a "[RRA LOGO]" line. */
+  logo?: EscPosRaster | null;
   /** QR payload; required when the text has a "[QR]" line. */
   qr?: string | null;
   /** Feed and cut the paper at the end (default true). */
@@ -54,8 +78,8 @@ export function encodeCp437(text: string): Uint8Array {
 }
 
 /**
- * The journaled receipt text as ESC/POS bytes. `[QR]` becomes the QR code (centered) and `[RRA LOGO]`
- * prints nothing. Lines wider than `width` throw: a clipped fiscal receipt is worse than no receipt.
+ * The journaled receipt text as ESC/POS bytes. `[QR]` becomes the QR code and `[RRA LOGO]` the RRA logo
+ * (both centered). Lines wider than `width` throw: a clipped fiscal receipt is worse than no receipt.
  */
 export function toEscPos(text: string, options: EscPosOptions = {}): Uint8Array {
   const width = options.width ?? 48;
@@ -69,13 +93,24 @@ export function toEscPos(text: string, options: EscPosOptions = {}): Uint8Array 
 
   lines.forEach((line, index) => {
     const trimmed = line.trim();
-    if (trimmed === '[RRA LOGO]') return; // printed from the printer's stored logo, if any
+    if (trimmed === '[RRA LOGO]') {
+      if (!options.logo) throw new RangeError(`Line ${index + 1} is the RRA logo but no logo image was given`);
+      out.push(...escPosRaster(options.logo));
+      return;
+    }
     if (trimmed === '[QR]') {
       if (!options.qr) throw new RangeError(`Line ${index + 1} is the QR code but no payload was given`);
       out.push(ESC, 0x61, 0x01, ...escPosQr(options.qr), ESC, 0x61, 0x00, LF);
       return;
     }
     if (line.length > width) throw new RangeError(`Line ${index + 1} is wider than ${width} columns`);
+    // Centred titles only (they are indented): an item that happens to be called "Copy" stays normal.
+    if (line.startsWith(' ') && LARGE_LINES.has(trimmed)) {
+      out.push(ESC, 0x61, 0x01, GS, 0x21, 0x11);
+      for (const part of wrap(trimmed, Math.floor(width / 2))) out.push(...encodeCp437(part), LF);
+      out.push(GS, 0x21, 0x00, ESC, 0x61, 0x00);
+      return;
+    }
     out.push(...encodeCp437(line), LF);
   });
 

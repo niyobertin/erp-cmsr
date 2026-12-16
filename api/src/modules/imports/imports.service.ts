@@ -8,6 +8,7 @@
  *  - request-date rule: a manual date must be LATER than the last successful one, otherwise 422 REQUEST_DATE_TOO_OLD.
  */
 import { Prisma, type PrismaClient } from '@prisma/client';
+import { logger } from '../../lib/logger.js';
 import {
   Decimal,
   IMPORT_STATUS_LABELS,
@@ -96,15 +97,17 @@ export async function syncImports(
   const info = describeVsdcResult(response.resultCd, response.resultMsg);
   const success = isVsdcSuccess(response.resultCd);
   const rows = response.resultCd === '000' ? (response.data?.itemList ?? []) : [];
-  // The saved request date only moves when RRA actually sent something; an empty answer leaves it where it was.
-  const gotRows = rows.length > 0;
-  const newReqDt = success && gotRows ? startedAt : saved;
+  // The saved request date only moves when RRA actually sent something and all of it could be read: an empty
+  // answer, or a row we cannot store, leaves it where it was so RRA sends those declarations again.
+  const parsedRows = rows.map((raw) => importRowSchema.safeParse(raw));
+  const unreadable = parsedRows.filter((parsed) => !parsed.success).length;
+  if (unreadable) logger.warn({ branchId: options.branchId, unreadable }, 'RRA import rows could not be read');
+  const newReqDt = success && rows.length > 0 && unreadable === 0 ? startedAt : saved;
 
   return db.$transaction(async (tx) => {
     let received = 0;
     let updated = 0;
-    for (const raw of rows) {
-      const parsed = importRowSchema.safeParse(raw);
+    for (const parsed of parsedRows) {
       if (!parsed.success) continue;
       const row = parsed.data;
       const status = (['1', '2', '3', '4'] as const).includes(row.imptItemsttsCd as ImportStatusCd) ? row.imptItemsttsCd : '2';
@@ -139,10 +142,10 @@ export async function syncImports(
       entity: 'SyncState',
       entityId: key,
       before: { lastReqDt: saved },
-      after: { lastReqDt: newReqDt, resultCd: info.code, received, updated, requested: lastReqDt },
+      after: { lastReqDt: newReqDt, resultCd: info.code, received, updated, unreadable, requested: lastReqDt },
       ip: options.ip,
     });
-    return { resultCd: info.code, message: info.message, received, updated, lastReqDt: newReqDt };
+    return { resultCd: info.code, message: info.message, received, updated, unreadable, lastReqDt: newReqDt };
   });
 }
 

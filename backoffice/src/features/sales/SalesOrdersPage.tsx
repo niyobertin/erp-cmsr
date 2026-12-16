@@ -21,7 +21,7 @@ import { Drawer } from '../../components/ui/Drawer.js';
 import { Detail } from '../../components/ui/Field.js';
 import { useConfirm, useToast } from '../../components/ui/feedback.js';
 import { en } from '../../i18n/en.js';
-import { downloadInvoicePdf } from '../../lib/download.js';
+import { deliverReceipt } from './delivery.js';
 import { useDebouncedValue } from '../../lib/useDebouncedValue.js';
 import { useCustomers } from '../customers/api.js';
 import { useItems } from '../items/api.js';
@@ -300,6 +300,8 @@ function OrderDetailDrawer({
   const detail = useSalesOrder(id);
   const methods = usePaymentMethods();
   const [choice, setChoice] = useState<PaymentChoice>(defaultPaymentChoice);
+  const [custMobile, setCustMobile] = useState('');
+  const [purchaseCode, setPurchaseCode] = useState('');
   const [invoicing, setInvoicing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -313,9 +315,12 @@ function OrderDetailDrawer({
     setInvoicing(false);
     setExactTotal(null);
     setError(null);
+    setCustMobile('');
+    setPurchaseCode('');
   }, [id]);
   const customers = useCustomers({ active: true, pageSize: 100 });
-  const termDays = customers.data?.data.find((customer) => customer.id === order?.customerId)?.paymentTermDays ?? 0;
+  const buyer = customers.data?.data.find((customer) => customer.id === order?.customerId);
+  const termDays = buyer?.paymentTermDays ?? 0;
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['sales-orders'] });
   const run = async (action: () => Promise<void>) => {
@@ -348,13 +353,13 @@ function OrderDetailDrawer({
       if (!order || !exactTotal) return;
       const payments = buildWholesalePayments({ total: exactTotal, ...choice });
       try {
-        const result = await invoiceSalesOrder(order.id, { payments, overrideToken }, crypto.randomUUID());
+        const result = await invoiceSalesOrder(order.id, { payments, overrideToken, custMobile: custMobile || undefined, purchaseCode: purchaseCode || undefined }, crypto.randomUUID());
         await refresh();
         await queryClient.invalidateQueries({ queryKey: ['invoices'] });
         await queryClient.invalidateQueries({ queryKey: ['customers', 'credit'] });
         toast.success(t.invoiced(result.invoice.invcNo));
         setInvoicing(false);
-        void downloadInvoicePdf(result.invoice, 'A4');
+        void deliverReceipt(result.invoice, 'download', 'A4').catch((caught: Error) => toast.error(caught.message));
       } catch (caught) {
         // CMSR-40: over the credit limit: a manager can approve, then the same invoice is sent again.
         const limit = creditLimitDetails(caught);
@@ -403,6 +408,22 @@ function OrderDetailDrawer({
             </table>
             <p className="text-xs text-slate-500">{t.estimatedHint}</p>
             {error && <ErrorState message={error} />}
+            {invoicing && exactTotal && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block space-y-1 text-sm font-medium text-slate-700">
+                  <span>{en.sales.wholesale.mobile}</span>
+                  <input type="tel" inputMode="tel" className="field-input w-full font-mono" maxLength={10} placeholder={buyer?.mobile ?? '0788123456'} value={custMobile} onChange={(event) => setCustMobile(event.target.value.replace(/\D/g, ''))} />
+                  <span className="block text-xs text-slate-500">{en.sales.wholesale.mobileHint}</span>
+                </label>
+                {buyer?.tin && (
+                  <label className="block space-y-1 text-sm font-medium text-slate-700">
+                    <span>{en.sales.wholesale.purchaseCode}</span>
+                    <input className="field-input w-full font-mono" maxLength={6} value={purchaseCode} onChange={(event) => setPurchaseCode(event.target.value.replace(/[^A-Za-z0-9]/g, ''))} />
+                    <span className="block text-xs text-slate-500">{en.sales.wholesale.purchaseCodeHint}</span>
+                  </label>
+                )}
+              </div>
+            )}
             {invoicing && exactTotal && (
               <PaymentPanel
                 total={exactTotal}

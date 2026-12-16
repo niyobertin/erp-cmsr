@@ -71,14 +71,22 @@ describe('Purchases > Imports (CMSR-66)', () => {
     await waitFor(() => expect(apiGet.mock.calls.some(([path]) => String(path).includes('status=3'))).toBe(true));
   });
 
-  it('syncs now (no request date to type) and shows what came in', async () => {
+  it('syncs from the last request when the date is left empty, and shows what came in', async () => {
     apiPost.mockResolvedValue({ resultCd: '000', message: 'ok', received: 2, updated: 1, lastReqDt: '20261214120000' });
     renderPage(['imports.manage']);
     await screen.findByText('C3460-2019-TZDL');
     fireEvent.click(screen.getByRole('button', { name: 'Sync now' }));
     await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/v1/rra/sync/imports', {}));
     expect(await screen.findByText('2 new, 1 updated.')).toBeTruthy();
-    expect(screen.queryByLabelText('Request date (optional)')).toBeNull();
+  });
+
+  it('asks RRA from a typed request date (RRA #67)', async () => {
+    apiPost.mockResolvedValue({ resultCd: '000', message: 'ok', received: 0, updated: 0, lastReqDt: '20261214120000' });
+    renderPage(['imports.manage']);
+    await screen.findByText('C3460-2019-TZDL');
+    fireEvent.change(screen.getByLabelText('Request date (optional)'), { target: { value: '2026-12-15T18:30:05' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sync now' }));
+    await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/v1/rra/sync/imports', { lastReqDt: '20261215183005' }));
   });
 
   it('shows the message when the request date is older than the last successful one', async () => {

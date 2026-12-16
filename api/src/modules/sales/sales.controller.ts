@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import type { Prisma } from '@prisma/client';
 import {
   PERMISSIONS,
+  PRINT_PERMISSIONS,
   type CreateSale,
   type ListInvoicesQuery,
   type PrintInvoiceInput,
@@ -11,11 +12,10 @@ import {
 import { getRolePermissions } from '../../lib/permissionCache.js';
 import { prisma } from '../../lib/prisma.js';
 import { requireCompany, tenantContext } from '../../lib/tenant.js';
-import { printInvoice } from '../printing/print.service.js';
+import { downloadPdf, printInvoice } from '../printing/print.service.js';
 import { checkStock } from './stockCheck.service.js';
 import * as sales from './sales.service.js';
 import { saleWarehouseId } from './warehouse.js';
-import { renderInvoicePdf } from './invoicePdf.js';
 import * as copies from './copy.service.js';
 
 /** GET /sales/stock-check: POS pre-validation of the cart against the branch stock (no locks). */
@@ -169,24 +169,18 @@ export async function get(req: Request, res: Response) {
 export async function pdf(req: Request, res: Response) {
   const ctx = tenantContext(req);
   const format = (req.query.format as 'A4' | 'MM80' | undefined) ?? 'A4';
-  const template = await sales.invoiceTemplate(req.params.id as string, {
+  const held = await getRolePermissions(req.user!.roleId);
+  const file = await downloadPdf(req.params.id as string, format, {
     companyId: requireCompany(ctx),
-    branchIds: req.branchId ? [req.branchId] : [],
+    branchId: req.branchId!,
+    userId: ctx.userId,
+    ip: ctx.ip,
+    mayPrint: PRINT_PERMISSIONS.some((code) => held.has(code)),
   });
-  const invoice = await prisma.salesInvoice.findUniqueOrThrow({
-    where: { id: req.params.id as string },
-    select: { invcNo: true, salesType: true, receiptType: true },
-  });
-  const label = `${invoice.salesType === 'NORMAL' ? 'N' : invoice.salesType === 'COPY' ? 'C' : invoice.salesType === 'TRAINING' ? 'T' : 'P'}${invoice.receiptType === 'SALE' ? 'S' : 'R'}`;
-  const pdf = await renderInvoicePdf(template.input, format);
   res.setHeader('Content-Type', 'application/pdf');
-  const suffix = format === 'MM80' ? '80mm' : 'A4';
-  res.setHeader(
-    'Content-Disposition',
-    `attachment; filename="invoice-${label}-${invoice.invcNo}-${suffix}.pdf"`,
-  );
+  res.setHeader('Content-Disposition', `attachment; filename="${file.filename}"`);
   res.setHeader('Cache-Control', 'private, no-store');
-  res.send(pdf);
+  res.send(file.pdf);
 }
 
 /** POST /sales/invoices/:id/print: the first print of the original receipt (ESC/POS or browser). */

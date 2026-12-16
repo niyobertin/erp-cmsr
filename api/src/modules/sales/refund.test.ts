@@ -42,7 +42,7 @@ async function sell(itemId: string, qty: string, amount: string) {
   return response.body.invoice as { id: string; invcNo: number };
 }
 
-function refund(invoiceId: string, itemId: string, qty: number, amount: number, auth = setup.admin.auth, key = randomUUID()) {
+function refund(invoiceId: string, itemId: string, qty: number, amount: number, auth = setup.admin.auth, key = randomUUID(), methodCd = '01') {
   return request(app)
     .post(`/api/v1/sales/invoices/${invoiceId}/refund`)
     .set(auth)
@@ -52,7 +52,7 @@ function refund(invoiceId: string, itemId: string, qty: number, amount: number, 
       refundReasonCd: '01',
       justification: 'Customer returned the goods',
       recipientName: 'Jean Customer',
-      payments: [{ methodCd: '01', amount }],
+      payments: [{ methodCd, amount }],
     });
 }
 
@@ -73,6 +73,17 @@ afterAll(async () => {
 });
 
 describe('normal refund NR (CMSR-51, T12/T13)', () => {
+  it('tells RRA how the refund was paid, not always cash', async () => {
+    const item = await createSaleItem(setup.company.id, { name: 'Refunded by mobile money', defaultPrice: '1180' });
+    await stockIn(setup, [{ itemId: item.id, qty: 2 }]);
+    const sale = await sell(item.id, '2', '2360');
+    const response = await refund(sale.id, item.id, 1, 1180, setup.admin.auth, randomUUID(), '06').expect(201);
+    expect(vsdc.bodies(SAVE_SALES_PATH).at(-1)).toMatchObject({ rcptTyCd: 'R', pmtTyCd: '06' });
+    expect(response.body.invoice.paymentTypeCd).toBe('06');
+    const unknown = await refund(sale.id, item.id, 1, 1180, setup.admin.auth, randomUUID(), '99').expect(422);
+    expect(unknown.body.error.code).toBe('RRA_CODE_INVALID');
+  });
+
   it('signs a partial NR with the refunded quantity\'s taxes and prints REFUND, the reference and minus signs', async () => {
     const item = await createSaleItem(setup.company.id, { name: 'Refund item', defaultPrice: '1180' });
     await stockIn(setup, [{ itemId: item.id, qty: 5 }]);

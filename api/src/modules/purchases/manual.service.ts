@@ -35,6 +35,7 @@ import { taxRates } from '../stock/stock.tax.js';
 import { resolveWarehouse } from '../stock/warehouses.service.js';
 import { nextPurchaseInvcNo, type PurchaseContext } from './incoming.service.js';
 import { PURCHASE_SOURCE_TYPE, SAVE_PURCHASES_PATH } from './purchases.onSent.js';
+import { returnedQtyBySeq } from './returns.js';
 
 type Tx = Prisma.TransactionClient;
 const D = Prisma.Decimal;
@@ -405,14 +406,6 @@ export async function createPurchaseReturn(originalId: string, input: PurchaseRe
     return purchase.id;
   });
   return getPurchase(id, ctx);
-}
-
-/** Quantity already returned per original itemSeq (returns keep the original's itemSeq). */
-async function returnedQtyBySeq(db: Tx | typeof prisma, originalId: string): Promise<Map<number, Prisma.Decimal>> {
-  const lines = await db.purchaseLine.findMany({ where: { purchase: { originalPurchaseId: originalId, receiptTypeCd: 'R' } }, select: { itemSeq: true, qty: true } });
-  const totals = new Map<number, Prisma.Decimal>();
-  for (const line of lines) totals.set(line.itemSeq, (totals.get(line.itemSeq) ?? new D(0)).plus(line.qty));
-  return totals;
 }
 
 function toRow(purchase: Prisma.PurchaseGetPayload<object>): PurchaseRowDto {

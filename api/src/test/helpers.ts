@@ -46,9 +46,12 @@ export const uniqueTin = () => String(Math.floor(100_000_000 + Math.random() * 8
  */
 export async function createTestCompany(name = 'TEST CO LTD') {
   const company = await prisma.company.create({
-    data: { tin: uniqueTin(), legalName: name, tradeName: name, addressLine1: 'KN 1 St.' },
+    data: { tin: uniqueTin(), legalName: name, tradeName: name, addressLine1: 'KN 1 St.', addressLine2: 'Kigali' },
   });
   const hq = await prisma.branch.create({ data: { companyId: company.id, bhfId: '00', name: `${name} HQ`, isHq: true } });
+  // Most tests are not about the buyer: they sell without a mobile number. clientRules.test.ts and the
+  // certification run remove this and use the default (required, RRA #35).
+  await prisma.appSetting.create({ data: { companyId: company.id, key: 'requireClientMobile', value: false } });
   const roles = await ensureCompanyRoles(prisma, company.id);
   const admin = await createTestUser({ roleId: roles.Admin, companyId: company.id, branchIds: [hq.id] });
   return { company, hq, roles, admin };

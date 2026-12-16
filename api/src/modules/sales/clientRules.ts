@@ -24,8 +24,8 @@ export async function resolveSaleClient(
     : null;
   if (input.customerId && !customer) throw new AppError(404, 'CUSTOMER_NOT_FOUND', 'Customer not found', { field: 'customerId' });
   if (customer && !customer.active) throw new AppError(422, 'CUSTOMER_INACTIVE', 'This customer is deactivated', { field: 'customerId' });
-  const { requireMobileWithoutTin } = await getSettings({ companyId: ctx.companyId });
-  const result = validateSaleClient(input, customer, { requireMobileWithoutTin });
+  const { requireClientMobile } = await getSettings({ companyId: ctx.companyId });
+  const result = validateSaleClient(input, customer, { requireClientMobile });
   if (!result.ok) {
     const first = result.issues[0]!;
     throw new AppError(400, first.code, first.message, { field: first.field, issues: result.issues });

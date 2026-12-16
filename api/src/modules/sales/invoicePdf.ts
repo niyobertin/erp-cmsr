@@ -3,11 +3,11 @@
  *
  * The invoice data is the same ReceiptInput that produces the journaled receipt; only the layout
  * changes. Company details, items, tax rates, payments, SDC data and the QR come from the invoice and
- * the RRA data — nothing is hardcoded. Logos are the bundled assets (or the company's own logo).
+ * the RRA data — nothing is hardcoded. The logos are the company's own (none when it has not set one) and the RRA badge.
  */
 import PDFDocument from 'pdfkit';
 import type { ReceiptInput } from '@cmsr/receipt-renderer';
-import { money2, type InvoiceFormat } from '@cmsr/receipt-renderer';
+import { dash4, money2, type InvoiceFormat } from '@cmsr/receipt-renderer';
 import { quantity } from '@cmsr/shared';
 import { invoiceAssets } from './invoiceAssets.js';
 
@@ -52,7 +52,11 @@ type Op =
   | { t: 'line'; x1: number; y1: number; x2: number; y2: number; dash?: [number, number] }
   | { t: 'rect'; x: number; y: number; w: number; h: number }
   | { t: 'image'; data: Buffer; x: number; y: number; w: number; h: number }
+  | { t: 'watermark'; text: string }
   | { t: 'page' };
+
+/** Size of COPY / TRAINING MODE / PROFORMA / REFUND and the warning: twice the amounts (CIS §11). */
+const LARGE = 12.4;
 
 const line = (ops: Op[], x1: number, y1: number, x2: number, y2: number, dash?: [number, number]) =>
   ops.push({ t: 'line', x1, y1, x2, y2, ...(dash ? { dash } : {}) });
@@ -127,10 +131,10 @@ function titleOps(input: ReceiptInput, ops: Op[], cx: number, y: number, width: 
       y: top,
       width,
       align: 'center',
-      size: 9.5,
+      size: LARGE,
       bold: true,
     });
-    top += 13;
+    top += 14;
   }
   if (refund) {
     ops.push({
@@ -140,7 +144,7 @@ function titleOps(input: ReceiptInput, ops: Op[], cx: number, y: number, width: 
       y: top,
       width,
       align: 'center',
-      size: 9.5,
+      size: LARGE,
       bold: true,
     });
     top += 14.5;
@@ -175,7 +179,7 @@ function titleOps(input: ReceiptInput, ops: Op[], cx: number, y: number, width: 
 function a4Ops(
   input: ReceiptInput,
   qr: Buffer | null,
-  companyLogo: Buffer,
+  companyLogo: Buffer | null,
   rraLogo: Buffer,
 ): { ops: Op[]; height: number } {
   const W = 595.28;
@@ -189,14 +193,18 @@ function a4Ops(
   const sdcAt = sdc ? kigali(sdc.date) : null;
   const cisAt = kigali(input.cis.date);
 
-  ops.push({ t: 'image', data: companyLogo, x: 25, y: 20, w: 64, h: 64 });
+  if (companyLogo) ops.push({ t: 'image', data: companyLogo, x: 25, y: 20, w: 64, h: 64 });
   ops.push({ t: 'image', data: rraLogo, x: 507, y: 19, w: 62, h: 62 });
-  companyBlock(input, cx, ops, 20, 300);
-  titleOps(input, ops, cx, 72.4, 400);
-  line(ops, 25, 104, right, 104, [2, 1.5]);
+  const title = TITLES[input.label];
+  const companyEnd = companyBlock(input, cx, ops, 20, 300);
+  const titleEnd = titleOps(input, ops, cx, Math.max(72.4, companyEnd), 400);
+  // Titles and a long address take more room than the template left: everything above the table moves down.
+  const down = Math.max(0, titleEnd + 2 - 104);
+  if (title) ops.push({ t: 'watermark', text: title });
+  line(ops, 25, 104 + down, right, 104 + down, [2, 1.5]);
 
-  ops.push({ t: 'text', text: 'INVOICE TO', x: 25, y: 106.5, size: 5.7, bold: true });
-  ops.push({ t: 'rect', x: 25, y: 118, w: 151, h: 29 });
+  ops.push({ t: 'text', text: 'INVOICE TO', x: 25, y: 106.5 + down, size: 5.7, bold: true });
+  ops.push({ t: 'rect', x: 25, y: 118 + down, w: 151, h: 29 });
   const client = input.client ?? {};
   const wholesale = input.wholesale ?? {};
   const clientRows = [
@@ -213,12 +221,12 @@ function a4Ops(
       t: 'text',
       text: `${label} ${value}`.trimEnd(),
       x: 30,
-      y: 119.3 + index * clientPitch,
+      y: 119.3 + down + index * clientPitch,
       size: 5.5,
       width: 141,
     });
   });
-  ops.push({ t: 'rect', x: 447, y: 118, w: 123, h: 29 });
+  ops.push({ t: 'rect', x: 447, y: 118 + down, w: 123, h: 29 });
   const invoiceRows: { text: string; bold?: boolean }[] = [
     { text: `INVOICE NO : ${input.cis.receiptNo}`, bold: true },
     { text: `Date : ${cisAt.date}` },
@@ -229,15 +237,15 @@ function a4Ops(
   ];
   if (invoiceRows.length === 2) {
     // Unchanged layout of a normal invoice.
-    ops.push({ t: 'text', text: invoiceRows[0]!.text, x: 452, y: 121, size: 5.4, bold: true, width: 113 });
-    ops.push({ t: 'text', text: invoiceRows[1]!.text, x: 452, y: 133.3, size: 5.6, width: 113 });
+    ops.push({ t: 'text', text: invoiceRows[0]!.text, x: 452, y: 121 + down, size: 5.4, bold: true, width: 113 });
+    ops.push({ t: 'text', text: invoiceRows[1]!.text, x: 452, y: 133.3 + down, size: 5.6, width: 113 });
   } else {
     invoiceRows.forEach((row, index) => {
       ops.push({
         t: 'text',
         text: row.text,
         x: 452,
-        y: 119.3 + index * 6.5,
+        y: 119.3 + down + index * 6.5,
         size: row.bold ? 5.4 : 5.5,
         bold: row.bold,
         width: 113,
@@ -257,12 +265,29 @@ function a4Ops(
     'right',
     'right',
   ];
-  const capacity = 23;
+  const rowsTotal = [
+    { label: 'Total', amount: money2(input.totals.totAmt, refund), bold: true },
+    ...taxRows(input),
+    ...input.payments.map((payment) => ({
+      label: payment.label,
+      amount: money2(payment.amount, refund),
+      bold: false,
+    })),
+    { label: 'Items Number', amount: String(input.lines.length), bold: false },
+  ];
+  const totalsHeight = rowsTotal.length * 14;
+  const warningHeight = title ? 34 : 0;
+  // The totals (and the warning under them) must end above the footer: a taller block shortens the table.
+  const up = Math.max(0, totalsHeight + warningHeight - 98);
+  const totalsTop = 649 - up;
+  const tableTop = 152 + down;
+  const tableBottom = 622 - up;
+  const capacity = Math.floor((tableBottom - tableTop - 25) / 19);
   const drawTable = (rows: ReceiptInput['lines'], first: boolean) => {
-    ops.push({ t: 'rect', x: 25, y: 152, w: right - 25, h: 470 });
-    line(ops, 25, 174, right, 174);
+    ops.push({ t: 'rect', x: 25, y: tableTop, w: right - 25, h: tableBottom - tableTop });
+    line(ops, 25, tableTop + 22, right, tableTop + 22);
     for (let index = 1; index < columns.length - 1; index += 1)
-      line(ops, columns[index]!, 152, columns[index]!, 622);
+      line(ops, columns[index]!, tableTop, columns[index]!, tableBottom);
     header.forEach((text, index) => {
       const left = columns[index]!;
       const width = columns[index + 1]! - left;
@@ -270,7 +295,7 @@ function a4Ops(
         t: 'text',
         text,
         x: left + 2,
-        y: 156.6,
+        y: tableTop + 4.6,
         width: width - 4,
         align: aligns[index],
         size: 6.3,
@@ -278,7 +303,7 @@ function a4Ops(
       });
     });
     rows.forEach((entry, index) => {
-      const y = 177.2 + index * 19;
+      const y = tableTop + 25.2 + index * 19;
       const discount = entry.discountRate !== undefined && entry.discountRate.toString() !== '0';
       const values = [
         String((first ? 0 : capacity) + index + 1),
@@ -312,6 +337,7 @@ function a4Ops(
   drawTable(rows.slice(0, capacity), true);
   for (let index = capacity; index < rows.length; index += capacity) {
     ops.push({ t: 'page' });
+    if (title) ops.push({ t: 'watermark', text: title });
     drawTable(rows.slice(index, index + capacity), false);
   }
 
@@ -335,9 +361,9 @@ function a4Ops(
       size: 5.2,
     });
     if (signed && sdc?.internalData)
-      ops.push({ t: 'text', text: `Internal Data:${sdc.internalData}`, x: 25, y: 693, size: 5.2 });
+      ops.push({ t: 'text', text: `Internal Data:${dash4(sdc.internalData)}`, x: 25, y: 693, size: 5.2 });
     if (signed && sdc?.signature)
-      ops.push({ t: 'text', text: `Receipt Signature:${sdc.signature}`, x: 25, y: 703, size: 5.2 });
+      ops.push({ t: 'text', text: `Receipt Signature:${dash4(sdc.signature)}`, x: 25, y: 703, size: 5.2 });
   }
   line(ops, 25, 716, 176, 716, [2, 1.5]);
   ops.push({ t: 'text', text: `RECEIPT NUMBER: ${input.cis.receiptNo}`, x: 25, y: 719, size: 5.2 });
@@ -352,21 +378,10 @@ function a4Ops(
 
   if (qr) ops.push({ t: 'image', data: qr, x: 267, y: 655, w: 62, h: 62 });
 
-  const rowsTotal = [
-    { label: 'Total', amount: money2(input.totals.totAmt, refund), bold: true },
-    ...taxRows(input),
-    ...input.payments.map((payment) => ({
-      label: payment.label,
-      amount: money2(payment.amount, refund),
-      bold: false,
-    })),
-    { label: 'Items Number', amount: String(input.lines.length), bold: false },
-  ];
-  const totalsHeight = rowsTotal.length * 14;
-  ops.push({ t: 'rect', x: 341, y: 649, w: 229, h: totalsHeight });
-  line(ops, 477, 649, 477, 649 + totalsHeight);
+  ops.push({ t: 'rect', x: 341, y: totalsTop, w: 229, h: totalsHeight });
+  line(ops, 477, totalsTop, 477, totalsTop + totalsHeight);
   rowsTotal.forEach((row, index) => {
-    const top = 649 + index * 14;
+    const top = totalsTop + index * 14;
     if (index > 0) line(ops, 341, top, 570, top);
     ops.push({
       t: 'text',
@@ -387,6 +402,21 @@ function a4Ops(
       align: 'right',
     });
   });
+
+  if (title) {
+    ['THIS IS NOT AN', 'OFFICIAL RECEIPT'].forEach((text, index) =>
+      ops.push({
+        t: 'text',
+        text,
+        x: 341,
+        y: totalsTop + totalsHeight + 5 + index * 14,
+        width: 229,
+        align: 'center',
+        size: LARGE,
+        bold: true,
+      }),
+    );
+  }
 
   line(ops, 25, 753, right, 753, [2, 1.5]);
   ops.push({
@@ -422,7 +452,7 @@ function a4Ops(
 function mm80Ops(
   input: ReceiptInput,
   qr: Buffer | null,
-  companyLogo: Buffer,
+  companyLogo: Buffer | null,
   rraLogo: Buffer,
 ): { ops: Op[]; height: number } {
   const W = 226.77;
@@ -437,7 +467,7 @@ function mm80Ops(
   const title = TITLES[input.label];
   let y = 10;
 
-  ops.push({ t: 'image', data: companyLogo, x: 10, y: 10, w: 28, h: 28 });
+  if (companyLogo) ops.push({ t: 'image', data: companyLogo, x: 10, y: 10, w: 28, h: 28 });
   ops.push({ t: 'image', data: rraLogo, x: 188.77, y: 10, w: 28, h: 28 });
   ops.push({
     t: 'text',
@@ -462,6 +492,7 @@ function mm80Ops(
   }
 
   if (title) {
+    ops.push({ t: 'watermark', text: title });
     ops.push({
       t: 'text',
       text: title,
@@ -469,7 +500,7 @@ function mm80Ops(
       y,
       width: right - 10,
       align: 'center',
-      size: 12,
+      size: LARGE,
       bold: true,
     });
     y += 15;
@@ -482,10 +513,10 @@ function mm80Ops(
       y,
       width: right - 10,
       align: 'center',
-      size: 8,
+      size: LARGE,
       bold: true,
     });
-    y += 10.5;
+    y += 15;
     if (input.refOriginalSdcReceiptNo) {
       ops.push({
         t: 'text',
@@ -575,31 +606,6 @@ function mm80Ops(
   line(ops, 10, y + 3, right, y + 3, [1.5, 1.2]);
   y += 6;
 
-  if (input.label === 'TS' || input.label === 'TR' || input.label === 'PS') {
-    ops.push({
-      t: 'text',
-      text: 'THIS IS NOT AN OFFICIAL',
-      x: 10,
-      y,
-      width: right - 10,
-      align: 'center',
-      size: 12.4,
-      bold: true,
-    });
-    y += 13;
-    ops.push({
-      t: 'text',
-      text: 'RECEIPT',
-      x: 10,
-      y,
-      width: right - 10,
-      align: 'center',
-      size: 12.4,
-      bold: true,
-    });
-    y += 15;
-  }
-
   ops.push({ t: 'text', text: 'TOTAL', x: 10, y, size: 6.2, bold: true });
   ops.push({
     t: 'text',
@@ -624,6 +630,12 @@ function mm80Ops(
       size: 6.2,
     });
     y += 9;
+  }
+  if (title) {
+    for (const text of ['THIS IS NOT AN OFFICIAL', 'RECEIPT']) {
+      ops.push({ t: 'text', text, x: 10, y, width: right - 10, align: 'center', size: LARGE, bold: true });
+      y += 14;
+    }
   }
   if (input.payments.length) {
     line(ops, 10, y + 2, right, y + 2, [1.5, 1.2]);
@@ -683,7 +695,7 @@ function mm80Ops(
     if (signed && sdc?.internalData) {
       ops.push({
         t: 'text',
-        text: `Internal Data:${sdc.internalData}`,
+        text: `Internal Data:${dash4(sdc.internalData)}`,
         x: 10,
         y,
         size: 6.2,
@@ -692,7 +704,7 @@ function mm80Ops(
       y += 7.6;
     }
     if (signed && sdc?.signature) {
-      ops.push({ t: 'text', text: `Receipt Signature:${sdc.signature}`, x: 10, y, size: 6.2 });
+      ops.push({ t: 'text', text: `Receipt Signature:${dash4(sdc.signature)}`, x: 10, y, size: 6.2 });
       y += 7.6;
     }
   }
@@ -755,6 +767,15 @@ function renderPdf(width: number, height: number, ops: Op[]): Promise<Buffer> {
     for (const op of ops) {
       if (op.t === 'page') {
         doc.addPage({ size: [width, height], margin: 0 });
+      } else if (op.t === 'watermark') {
+        // Light and diagonal, drawn first so the receipt stays readable over it.
+        const size = Math.min(width / (op.text.length * 0.6 + 1), 96);
+        doc.save();
+        doc.rotate(-32, { origin: [width / 2, height / 2] });
+        doc.font('Courier-Bold').fontSize(size).fillOpacity(0.12);
+        doc.text(op.text, 0, height / 2 - size / 2, { width, align: 'center', lineBreak: false });
+        doc.restore();
+        doc.fillOpacity(1);
       } else if (op.t === 'text') {
         doc.font(op.bold ? 'Courier-Bold' : 'Courier').fontSize(op.size);
         if (op.width && op.align)
@@ -784,7 +805,7 @@ export async function renderInvoicePdf(
   const assets = await invoiceAssets();
   const companyLogo = input.company.logoUrl
     ? await logoBuffer(input.company.logoUrl)
-    : assets.company.png;
+    : null;
   const qr = isSigned(input.label) && input.sdc?.qr ? await qrPng(input.sdc.qr) : null;
   if (format === 'A4') {
     const { ops, height } = a4Ops(input, qr, companyLogo, assets.rra.png);

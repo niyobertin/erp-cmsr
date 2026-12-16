@@ -12,13 +12,13 @@ Plain Bread
 Wriggly gum
 60.00x               5.00                300.00B
 ------------------------------------------------
-        THIS IS NOT AN OFFICIAL RECEIPT
-------------------------------------------------
 TOTAL                                    1300.00
 TOTAL A-EX                               1000.00
 TOTAL B-18.00%                            300.00
 TOTAL TAX B                                45.76
 TOTAL TAX                                  45.76
+------------------------------------------------
+        THIS IS NOT AN OFFICIAL RECEIPT
 ------------------------------------------------
 CASH                                     1300.00
 ITEMS NUMBER                                   2

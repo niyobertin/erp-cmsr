@@ -36,7 +36,8 @@ export type XZReportData = {
   training: { count: number; amount: string };
   /** Proforma PS. */
   proforma: { count: number; amount: string };
-  paymentsByMethod: { methodCd: string; sales: string; refunds: string }[];
+  /** methodName is missing on reports stored before it was kept. */
+  paymentsByMethod: { methodCd: string; methodName?: string; sales: string; refunds: string }[];
   /**
    * VAT contained in the payments of each method (each receipt's VAT shared in proportion to its payments). Reports
    * made before this was kept do not have it.

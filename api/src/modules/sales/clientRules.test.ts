@@ -43,12 +43,14 @@ describe('resolveSaleClient (CMSR-39, T08)', () => {
     await expect(resolve({ customerId: inactive.id })).rejects.toMatchObject({ status: 422, code: 'CUSTOMER_INACTIVE' });
   });
 
-  it('applies the company setting requireMobileWithoutTin to walk-in sales', async () => {
-    expect(await resolve({})).toEqual({ customerId: null, custTin: null, custNm: null, custMobile: null, prcOrdCd: null });
-    await prisma.appSetting.create({ data: { companyId: company.company.id, key: 'requireMobileWithoutTin', value: true } });
+  it('requires the buyer mobile by default (RRA #35), and lets the company setting turn it off', async () => {
+    const where = { companyId: company.company.id, key: 'requireClientMobile' };
+    // createTestCompany stores "off" for the other tests; without a stored value the shipped default applies.
+    expect(await resolve({})).toMatchObject({ custMobile: null });
+    await prisma.appSetting.deleteMany({ where });
     await expect(resolve({})).rejects.toMatchObject({ code: 'MOBILE_REQUIRED', details: { field: 'custMobile' } });
     expect(await resolve({ custMobile: '0788123456' })).toMatchObject({ custMobile: '0788123456' });
-    await prisma.appSetting.deleteMany({ where: { companyId: company.company.id, key: 'requireMobileWithoutTin' } });
+    await prisma.appSetting.create({ data: { ...where, value: false } });
   });
 });
 

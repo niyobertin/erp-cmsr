@@ -7,7 +7,8 @@ import type { ReceiptLabel } from './sdc-format.js';
 
 /**
  * Golden files reproduce the CIS spec receipt examples (CISforVSDC technical specs, pages 6–10):
- * NS (13.1), NR (14.1), CR (15.1), TS (16.1), PS (17.1). Run with UPDATE_GOLDEN=1 to rewrite them after
+ * NS (13.1), NR (14.1), CR (15.1), TS (16.1), PS (17.1), except that the "not official" warning follows
+ * the tax calculation as compliance row #55 and §11 say (the examples draw it above TOTAL). Run with UPDATE_GOLDEN=1 to rewrite them after
  * a reviewed layout change.
  */
 const GOLDEN_DIR = fileURLToPath(new URL('../tests/golden/', import.meta.url));
@@ -267,6 +268,18 @@ describe('content rules', () => {
 });
 
 const NOT_OFFICIAL_TEXT = 'THIS IS NOT AN OFFICIAL RECEIPT';
+
+describe('position of the warning (RRA #55, CIS §11)', () => {
+  it('comes after the tax calculation on every label that carries it, on both roll widths', () => {
+    for (const receipt of Object.values(CASES)) {
+      for (const width of [40, 48] as const) {
+        const out = renderText({ ...receipt, width });
+        if (!out.includes(NOT_OFFICIAL_TEXT)) continue;
+        expect(out.indexOf(NOT_OFFICIAL_TEXT), `${receipt.label} ${width}`).toBeGreaterThan(out.indexOf('TOTAL TAX '));
+      }
+    }
+  });
+});
 
 describe('missing mandatory fields', () => {
   it('lists every missing field and never renders', () => {

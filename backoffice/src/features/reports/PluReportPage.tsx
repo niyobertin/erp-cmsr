@@ -113,7 +113,7 @@ export function PluReportPage() {
                         <tr key={row.key ?? 'none'} className="border-b border-slate-100 last:border-0">
                           {groupBy === 'item' && <td className="px-4 py-3 font-mono text-xs text-slate-600">{row.itemCd}</td>}
                           <td className="px-4 py-3 font-medium text-slate-800">{name(row.name)}</td>
-                          {groupBy === 'item' && <td className="px-4 py-3 text-right font-mono">{row.unitPrice ? formatMoney(row.unitPrice) : ''}</td>}
+                          {groupBy === 'item' && <td className="px-4 py-3 text-right font-mono">{row.unitPrice ? `${formatMoney(row.unitPrice)}${row.priceVaries ? ' (avg)' : ''}` : ''}</td>}
                           {groupBy === 'item' && (
                             <td className="px-4 py-3 text-right font-mono">
                               {row.taxTyCd} {row.taxRate ? `${Number(row.taxRate)}%` : ''}

@@ -17,7 +17,7 @@ import { Card, ErrorState, PageHeader } from '../../components/ui/Card.js';
 import { Button } from '../../components/ui/Button.js';
 import { useToast } from '../../components/ui/feedback.js';
 import { en } from '../../i18n/en.js';
-import { downloadInvoicePdf } from '../../lib/download.js';
+import { deliverReceipt } from './delivery.js';
 import { useCustomers } from '../customers/api.js';
 import { useItems } from '../items/api.js';
 import { createWholesaleInvoice, quoteCart, useCustomerCredit, usePaymentMethods } from './api.js';
@@ -33,11 +33,12 @@ const money = (value: string) =>
 
 const wholesaleFormSchema = z.object({
   customerId: z.string().uuid(),
+  custMobile: z.string().trim().max(20).optional(),
   purchaseCode: z.string().trim().max(6).optional(),
   remark: z.string().trim().max(400).optional(),
   lines: z.array(z.object({ itemId: z.string().uuid(), qty: z.string(), discountRate: z.number() })).min(1),
 });
-type FormValues = { customerId: string; purchaseCode?: string; remark?: string; lines: EditableLine[] };
+type FormValues = { customerId: string; custMobile?: string; purchaseCode?: string; remark?: string; lines: EditableLine[] };
 
 /** Sales › New invoice (CMSR-55): wholesale mode. A registered customer is required; the unpaid part may go on credit. */
 export function WholesaleInvoicePage() {
@@ -57,7 +58,7 @@ export function WholesaleInvoicePage() {
   const [approvedBy, setApprovedBy] = useState<string | null>(null);
   const form = useForm<FormValues>({
     resolver: zodResolver(wholesaleFormSchema),
-    defaultValues: { customerId: '', purchaseCode: '', remark: '', lines: [] },
+    defaultValues: { customerId: '', custMobile: '', purchaseCode: '', remark: '', lines: [] },
   });
   const customerId = form.watch('customerId');
   const lines = form.watch('lines');
@@ -104,6 +105,7 @@ export function WholesaleInvoicePage() {
     try {
       const body = createSaleSchema.parse({
         customerId: values.customerId,
+        custMobile: values.custMobile,
         purchaseCode: values.purchaseCode,
         remark: values.remark,
         lines: values.lines.map((line) => ({ itemId: line.itemId, qty: line.qty, discountRate: line.discountRate })),
@@ -139,7 +141,7 @@ export function WholesaleInvoicePage() {
               {t.done(done.invcNo)}
             </p>
             <div className="flex gap-2">
-              <Button icon={<Download className="h-4 w-4" />} onClick={() => void downloadInvoicePdf(done, 'A4')}>
+              <Button icon={<Download className="h-4 w-4" />} onClick={() => void deliverReceipt(done, 'download', 'A4').catch((caught: Error) => toast.error(caught.message))}>
                 {t.downloadA4}
               </Button>
               <Button
@@ -147,7 +149,7 @@ export function WholesaleInvoicePage() {
                 onClick={() => {
                   setDone(null);
                   setChoice(defaultPaymentChoice);
-                  form.reset({ customerId: '', purchaseCode: '', remark: '', lines: [] });
+                  form.reset({ customerId: '', custMobile: '', purchaseCode: '', remark: '', lines: [] });
                 }}
               >
                 {t.another}
@@ -178,7 +180,12 @@ export function WholesaleInvoicePage() {
                   <span className="block text-xs text-slate-500">{t.customerRequired}</span>
                 )}
               </label>
-              {customer?.isBusiness && (
+              <label className="block space-y-1 text-sm font-medium text-slate-700">
+                <span>{t.mobile}</span>
+                <input type="tel" inputMode="tel" className="field-input w-full font-mono" maxLength={10} placeholder={customer?.mobile ?? '0788123456'} {...form.register('custMobile')} />
+                <span className="block text-xs text-slate-500">{t.mobileHint}</span>
+              </label>
+              {(customer?.isBusiness || customer?.tin) && (
                 <label className="block space-y-1 text-sm font-medium text-slate-700">
                   <span>{t.purchaseCode}</span>
                   <input className="field-input w-full font-mono" maxLength={6} {...form.register('purchaseCode')} />

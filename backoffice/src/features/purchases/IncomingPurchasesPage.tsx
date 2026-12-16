@@ -36,6 +36,7 @@ export function IncomingPurchasesPage() {
     try {
       const result = await sync.mutateAsync();
       toast.success(t.synced(result.received, result.duplicates));
+      if (result.unreadable) toast.error(en.purchases.pull.unreadable(result.unreadable));
     } catch (caught) {
       toast.error(caught instanceof Error ? caught.message : en.common.error);
     }
@@ -119,7 +120,10 @@ export function IncomingPurchasesPage() {
                             <span className="block font-medium text-slate-900">{row.spplrNm ?? row.spplrTin}</span>
                             <span className="font-mono text-xs text-slate-500">TIN {row.spplrTin} · {row.spplrBhfId}</span>
                           </td>
-                          <td className="px-4 py-3 font-mono">{row.spplrInvcNo}</td>
+                          <td className="px-4 py-3 font-mono">
+                            {row.spplrInvcNo}
+                            {row.isRefund && <span className="ml-2 text-xs font-semibold text-amber-800">{t.refund}</span>}
+                          </td>
                           <td className="whitespace-nowrap px-4 py-3">{ymd(row.salesDate)}</td>
                           <td className="px-4 py-3 text-right font-mono">{row.itemCount}</td>
                           <td className="whitespace-nowrap px-4 py-3 text-right font-mono font-semibold">{formatMoney(row.totAmt)}</td>

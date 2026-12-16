@@ -976,14 +976,14 @@ export const en = {
       softwareVersion: 'Software version printed on receipts',
       receiptWidth: 'Receipt printer width',
       defaultWarehouseId: 'Default warehouse',
-      requireMobileWithoutTin: 'Mobile number required on sales without TIN',
+      requireClientMobile: 'Buyer mobile number required on sales',
     } as Record<string, string>,
     hints: {
       softwareVersion: 'Format 1.0.0. Must match the version RRA certified.',
       receiptWidth: '58 mm or 80 mm thermal paper.',
       defaultWarehouseId: 'Used by stock operations. Leave empty for none.',
-      requireMobileWithoutTin:
-        'Yes: every sale without a buyer TIN asks for the buyer mobile number (07XXXXXXXX).',
+      requireClientMobile:
+        'Yes (required by RRA): every sale asks for the buyer mobile number (07XXXXXXXX). Keep this on for a certified system.',
     } as Record<string, string>,
     reason: 'Reason for the change',
     reasonHint: 'Stored in the audit trail.',
@@ -1951,6 +1951,8 @@ export const en = {
       priceGroup: (group: number | null) => (group ? `Price group ${group}` : 'Standard prices'),
       purchaseCode: 'Purchase code',
       purchaseCodeHint: 'Required by the VSDC when the customer is a business with a TIN.',
+      mobile: 'Buyer mobile',
+      mobileHint: 'Printed on the receipt. Leave empty to use the number saved on the customer.',
       items: 'Items',
       addItem: 'Add item',
       noItems: 'Add at least one item.',
@@ -2449,6 +2451,7 @@ export const en = {
     sync: 'Sync now',
     syncing: 'Syncing…',
     synced: (received: number, updated: number) => `${received} new, ${updated} updated.`,
+    requestDate: 'Request date (optional)',
     empty: 'No import declarations yet. Use Sync now to ask RRA.',
     columns: { date: 'Declared', declaration: 'Declaration no.', hsCode: 'HS code', item: 'Item', qty: 'Quantity', supplier: 'Supplier', agent: 'Agent', foreign: 'Foreign amount', rwf: 'Value (RWF)', status: 'Status', actions: 'Actions' },
     mapped: 'Mapped',
@@ -2708,6 +2711,7 @@ export const en = {
   },
   purchases: {
     pull: {
+      unreadable: (count: number) => `${count} ${count === 1 ? 'record' : 'records'} from RRA could not be read. The request date was not moved, so ${count === 1 ? 'it' : 'they'} will be asked for again: tell your administrator.`,
       lastRequest: 'Last request date',
       never: 'not pulled from RRA yet',
       pulledAt: (time: string) => `pulled ${time}`,
@@ -2737,6 +2741,7 @@ export const en = {
       columns: { no: 'No.', type: 'Type', supplier: 'Supplier', date: 'Date', total: 'Total', rra: 'RRA' },
     },
     form: {
+      purchaseCode: 'Purchase code (if the supplier\u2019s invoice shows one)',
       title: 'New purchase',
       intro: 'For suppliers without EBM. Enter prices as on the supplier invoice (VAT included). Stock and average cost update at once, and RRA is informed.',
       supplier: 'Supplier',
@@ -2759,6 +2764,7 @@ export const en = {
       saved: (no: number) => `Purchase #${no} saved. Stock updated; RRA will be informed.`,
     },
     detail: {
+      purchaseCode: 'Purchase code',
       title: 'Purchase',
       number: 'Number',
       type: 'Type',
@@ -2797,6 +2803,14 @@ export const en = {
       review: 'Review',
       open: 'Open',
       drawerTitle: 'RRA purchase',
+      purchaseCode: 'Purchase code',
+      refund: 'Refund',
+      refundNote: 'The supplier refunded this: accepting it takes the goods out of stock.',
+      original: 'Purchase the goods are returned from',
+      chooseOriginal: 'Choose the original purchase',
+      originalRequired: 'Choose the purchase this refund returns goods from',
+      noOriginal: 'There is no approved purchase from this supplier. Accept the original sale first.',
+      originalOption: (no: string, date: string, total: string, supplierNo: number | null) => `Purchase #${no} · ${date} · ${total}${supplierNo ? ` · supplier invoice ${supplierNo}` : ''}`,
       vat: 'VAT',
       reason: 'Reason',
       purchaseNo: (no: number) => `Purchase #${no}`,

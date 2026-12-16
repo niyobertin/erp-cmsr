@@ -39,6 +39,7 @@ export function PurchasesPage() {
     try {
       const result = await sync.mutateAsync();
       toast.success(en.purchases.pull.done(result.received, result.duplicates));
+      if (result.unreadable) toast.error(en.purchases.pull.unreadable(result.unreadable));
     } catch (caught) {
       toast.error(caught instanceof Error ? caught.message : en.common.error);
     }

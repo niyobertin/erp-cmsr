@@ -598,10 +598,11 @@ export function PosPage({ trainingMode = false, proformaMode = false }: { traini
               <button type="button" onClick={() => setShowClient((open) => !open)} aria-expanded={showClient} className="flex h-9 w-full items-center gap-2 px-3 text-left text-sm font-medium text-slate-700">
                 <ChevronDown className={clsx('h-4 w-4 transition', !showClient && '-rotate-90')} aria-hidden /> Client details
                 {(cart.client.custTin || customer?.tin) && <span className="ml-auto text-[11px] font-semibold text-brand-700">Purchase code needed</span>}
+                {data?.settings.requireClientMobile && !(cart.client.custMobile || customer?.mobile) && <span className="ml-auto text-[11px] font-semibold text-red-700">Mobile number needed</span>}
               </button>
               {showClient && (
                 <div className="px-2 pb-2">
-                  <ClientSection value={cart.client} onChange={cart.setClient} api={api} errors={clientErrors} requireMobile={data?.settings.requireMobileWithoutTin} />
+                  <ClientSection value={cart.client} onChange={cart.setClient} api={api} errors={clientErrors} requireMobile={data?.settings.requireClientMobile} />
                 </div>
               )}
             </div>
