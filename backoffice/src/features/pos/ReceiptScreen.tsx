@@ -3,7 +3,7 @@ import clsx from 'clsx';
 import { useEffect, useState } from 'react';
 import { ApiClientError, Decimal, PERMISSIONS, type CreatedSaleDto } from '@cmsr/shared';
 import { Can, ReceiptPreview } from '@cmsr/shared/react';
-import { downloadInvoicePdf } from '../../lib/download.js';
+import { deliverReceipt } from '../sales/delivery.js';
 import { isAlreadyPrinted, printInvoiceInFormat } from '../../lib/printing.js';
 import { en } from '../../i18n/en.js';
 import { createInvoiceCopy } from '../sales/api.js';
@@ -54,7 +54,8 @@ export function ReceiptScreen({
     setDownloading(true);
     setDownloadError(null);
     try {
-      await downloadInvoicePdf(sale.invoice, format);
+      const done = await deliverReceipt(sale.invoice, 'download', format);
+      if (done.copy) setPrintMessage(en.sales.handedOver(done.label, done.invcNo, true));
     } catch (caught) {
       setDownloadError(
         caught instanceof Error ? caught.message : 'The invoice PDF could not be downloaded',

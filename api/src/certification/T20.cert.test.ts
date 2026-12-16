@@ -1,3 +1,5 @@
+import { vi } from 'vitest';
+import { businessDay } from '../modules/reports/xz.service.js';
 import { expect } from 'vitest';
 import { prisma } from '../lib/prisma.js';
 import { cert } from './support.js';
@@ -36,7 +38,11 @@ cert('T20', 'X and Z daily reports', '#20', async ({ stack, attach, note }) => {
   expect((await stack.call('get', '/api/v1/reports/x')).body.data).toMatchObject({ nsCount: 1, nsTotal: '1180.00' });
   // A skipped day: the next Z covers everything since the previous one, with no gap.
   await stack.sale(item.id, 1, 1180);
+  // The Z is daily: a second one the same day is refused. The next close happens on the next business day.
+  expect((await stack.send('/api/v1/reports/z', {})).status).toBe(409);
+  const tomorrow = vi.spyOn(businessDay, 'today').mockReturnValue('2099-01-01');
   const z2 = await stack.send('/api/v1/reports/z', {});
+  tomorrow.mockRestore();
   expect(z2.body.periodFrom).toBe(z1.body.periodTo);
   expect(z2.body.data).toMatchObject({ nsCount: 2, nsTotal: '2360.00', reportNo: 2 });
   attach('z-report-2.txt', z2.body.printedText);

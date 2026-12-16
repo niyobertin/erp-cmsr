@@ -92,8 +92,9 @@ export type PluRowDto = {
   itemCd: string | null;
   name: string;
   categoryName: string | null;
-  /** Current VAT-inclusive selling price; null when grouped by category. */
+  /** VAT-inclusive unit price the item was sold at in the interval; the average when it varied. Null by category. */
   unitPrice: string | null;
+  priceVaries?: boolean;
   /** Tax type A–D and its rate in percent; null when grouped by category. */
   taxTyCd: string | null;
   taxRate: string | null;
@@ -103,7 +104,7 @@ export type PluRowDto = {
   netQty: string;
   /** VAT-inclusive amount of the sales net of normal refunds. */
   amount: string;
-  /** Live stock in the branch's warehouses; null for services. */
+  /** Stock in the branch's warehouses at the end of the interval; null for services. */
   remainingStock: string | null;
 };
 export type PluReportDto = {

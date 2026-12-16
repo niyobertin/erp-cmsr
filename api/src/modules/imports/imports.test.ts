@@ -144,7 +144,13 @@ describe('import declarations inbox (CMSR-66, T24)', () => {
   it('skips a malformed row instead of storing half of it, and answers 503 when the VSDC is down', async () => {
     answer.items = [sample(), { taskCd: '1', dclDe: 'bad-date', itemSeq: 1 }];
     const res = await sync().expect(200);
-    expect(res.body.received).toBe(1);
+    expect(res.body).toMatchObject({ received: 1, unreadable: 1, lastReqDt: '20180101000000' });
+    // The request date did not move, so RRA is asked for the same period again; once readable, the row arrives.
+    answer.items = [sample(), { ...sample(), itemSeq: 2 }];
+    const again = await sync().expect(200);
+    expect(again.body).toMatchObject({ received: 1, updated: 1, unreadable: 0 });
+    expect(again.body.lastReqDt).not.toBe('20180101000000');
+    expect(vsdc.bodies(SELECT_IMPORT_ITEMS_PATH).map((body) => body.lastReqDt)).toEqual(['20180101000001', '20180101000001']);
     vsdc.down(SELECT_IMPORT_ITEMS_PATH);
     expect((await sync().expect(503)).body.error.code).toBe('VSDC_UNAVAILABLE');
   });

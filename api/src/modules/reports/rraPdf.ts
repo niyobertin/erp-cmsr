@@ -47,15 +47,18 @@ export type XzPdfInput = {
 
 type Row = { label: string; value?: string; nested?: { head: string[]; rows: string[][] } };
 
-function xzRows(data: XZReportData, names: Map<string, string>): Row[] {
+export function xzRows(data: XZReportData, names: Map<string, string>): Row[] {
   const name = (cd: string) => names.get(cd) ?? cd;
   const methods = data.paymentsByMethod;
   const money = (value: string) => `${amountText(value)} RWF`;
   const byGroup = Object.values(data.nsTotalByGroup).reduce((sum, value) => sum.plus(value), new Decimal(0));
   const split = { head: ['Payment', 'Amount(NS)', 'Amount(NR)'], rows: methods.map((m) => [name(m.methodCd), money(m.sales), money(m.refunds)]) };
-  const taxSplit = data.taxByMethod
-    ? { head: split.head, rows: data.taxByMethod.map((m) => [name(m.methodCd), `${fixedText(m.sales)} RWF`, `${fixedText(m.refunds)} RWF`]) }
-    : { head: split.head, rows: methods.map((m) => [name(m.methodCd), '—', '—']) };
+  // Taxable and tax amounts are per tax rate (CIS §18.1.10–11); payments have their own row.
+  const byRate = (rows: XZReportData['taxByRate'], text: (value: string) => string) => ({
+    head: ['Tax rate', 'Amount(NS)', 'Amount(NR)'],
+    rows: rows.map((row) => [row.label, `${text(row.sales)} RWF`, `${text(row.refunds)} RWF`]),
+  });
+  const counted = (count: string, amount: string) => `${count} — ${money(amount)}`;
   const items = Number(data.itemsSold);
   return [
     { label: 'Total Sales Amount (NS)', value: money(data.nsTotal) },
@@ -63,17 +66,29 @@ function xzRows(data: XZReportData, names: Map<string, string>): Row[] {
     { label: 'Number of Sales Receipts (NS)', value: String(data.nsCount) },
     { label: 'Total Refund Amount (NR)', value: money(data.nrTotal) },
     { label: 'Number of Refund Receipts (NR)', value: String(data.nrCount) },
-    { label: 'Taxable Amounts', nested: split },
+    { label: 'Taxable Amounts', nested: byRate(data.taxableByRate, amountText) },
     { label: 'Opening deposit', value: money(data.openingDeposit) },
     { label: 'Number of items sold', value: amountText(Number.isFinite(items) ? items : 0) },
-    { label: 'Tax Amounts', nested: taxSplit },
-    { label: 'Number of Receipt Copies (CS/CR)', value: data.copiesBy ? `CS : ${data.copiesBy.CS} | CR : ${data.copiesBy.CR}` : String(data.copies.count) },
-    { label: 'Number of Receipts in Training Mode (TS/TR)', value: data.trainingBy ? `TS : ${data.trainingBy.TS} | TR : ${data.trainingBy.TR}` : String(data.training.count) },
-    { label: 'Number of Advance Receipts in Proforma Mode (PS)', value: String(data.proforma.count) },
+    { label: 'Tax Amounts', nested: byRate(data.taxByRate, fixedText) },
+    { label: 'Number of Receipt Copies (CS/CR) and amount', value: counted(data.copiesBy ? `CS : ${data.copiesBy.CS} | CR : ${data.copiesBy.CR}` : String(data.copies.count), data.copies.amount) },
+    { label: 'Number of Receipts in Training Mode (TS/TR) and amount', value: counted(data.trainingBy ? `TS : ${data.trainingBy.TS} | TR : ${data.trainingBy.TR}` : String(data.training.count), data.training.amount) },
+    { label: 'Number of Advance Receipts in Proforma Mode (PS) and amount', value: counted(String(data.proforma.count), data.proforma.amount) },
     { label: 'Total Sales divided according to means of payment for sales (NS) and refund (NR) receipts', nested: split },
     { label: 'All discounts', value: money(data.discounts) },
     { label: 'Number of incomplete sales', value: String(data.incompleteSales) },
     { label: 'Other registrations that have reduced the day sales and their amount', value: Number(data.otherReductions) ? money(data.otherReductions) : 'None' },
+  ];
+}
+
+/** The header lines: who, which system and machine, which report and when (CIS §18.1.1–4, §19.1.1–4). */
+export function xzHeader(data: XZReportData, dateText: string): [string, string][] {
+  return [
+    ['Trade Name:', data.tradeName],
+    ['TIN:', data.tin],
+    ['CIS:', data.cisDesignation],
+    ['MRC:', data.mrc],
+    ['Report:', data.reportType === 'Z' ? `Z daily report${data.reportNo ? ` #${data.reportNo}` : ''}` : 'X daily report'],
+    ['Date:', `${dateText} (made ${kigaliStamp(new Date(data.generatedAt))})`],
   ];
 }
 
@@ -108,7 +123,7 @@ export function renderXzPdf(input: XzPdfInput): Promise<Buffer> {
   };
   page();
 
-  const info: [string, string][] = [['Trade Name:', data.tradeName], ['TIN:', data.tin], ['MRC:', data.mrc], ['Date:', dateText]];
+  const info = xzHeader(data, dateText);
   let y = left + 61 + 25;
   for (const [label, value] of info) {
     doc.font('Helvetica-Bold').fontSize(9);

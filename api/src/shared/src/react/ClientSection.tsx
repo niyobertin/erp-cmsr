@@ -188,7 +188,7 @@ export function ClientSection({
         </label>
       )}
       <label style={styles.label}>
-        Buyer mobile {requireMobile && !tin && <span style={styles.required}>*</span>}
+        Buyer mobile {requireMobile && <span style={styles.required}>*</span>}
         <input
           aria-label="Buyer mobile"
           inputMode="tel"

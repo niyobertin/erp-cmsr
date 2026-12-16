@@ -2,14 +2,15 @@
  * X and Z reports (CMSR-76, RRA #20, CIS 18–20, Test T20).
  *
  *  - X: everything since the last Z (or the first receipt), nothing is reset.
- *  - Z: the same figures, numbered (reportNo = the rptNo of those receipts), stored immutably and written to the
+ *  - Z: once per business day (CIS 19: the daily report at the end of the day); the same figures, numbered (reportNo = the rptNo of those receipts), stored immutably and written to the
  *    electronic journal in the same transaction. periodFrom is the previous Z's periodTo, so a skipped day is
  *    covered by the next report (CIS 20).
- *  - Figures come from the signed (APPROVED / REFUNDED) receipts of the device whose confirmation time is in the
- *    period; "incomplete sales" counts normal sales of the period that never got a VSDC signature.
+ *  - Figures come from the signed (APPROVED / REFUNDED) receipts of the device that were SIGNED in the period,
+ *    so a sale queued while the VSDC was away and signed after a Z is counted by the next one, never by none.
+ *    "incomplete sales" counts normal sales of the period that have no VSDC signature when the report is made.
  */
 import { Prisma } from '@prisma/client';
-import { Decimal, type ListZReportsQuery, type XReportDto, type XZReportData, type ZReportDto, type ZReportListDto } from '@cmsr/shared';
+import { Decimal, toKigaliIsoDate, type ListZReportsQuery, type XReportDto, type XZReportData, type ZReportDto, type ZReportListDto } from '@cmsr/shared';
 import { renderXzReport } from '@cmsr/receipt-renderer';
 import * as auditService from '../../lib/auditService.js';
 import { config } from '../../lib/config.js';
@@ -18,6 +19,7 @@ import { prisma } from '../../lib/prisma.js';
 import { invalidateOverview } from '../dashboard/overview.service.js';
 import * as journal from '../journal/journal.service.js';
 import { getSettings } from '../settings/settings.service.js';
+import { paymentMethodNames } from './rraLists.js';
 
 export type XzContext = { companyId: string; branchId: string; userId: string; ip?: string };
 
@@ -45,13 +47,14 @@ async function compute(
   db: Prisma.TransactionClient | typeof prisma,
   input: { companyId: string; device: { id: string; mrcNo: string | null }; reportType: 'X' | 'Z'; reportNo?: number; from: Date; to: Date },
 ): Promise<XZReportData> {
+  const names = await paymentMethodNames();
   const [company, settings, rates] = await Promise.all([
     db.company.findUniqueOrThrow({ where: { id: input.companyId }, select: { tradeName: true, tin: true } }),
     getSettings({ companyId: input.companyId }),
     db.taxRate.findMany({ orderBy: { sortOrder: 'asc' } }),
   ]);
   const signed = await db.salesInvoice.findMany({
-    where: { deviceId: input.device.id, status: { in: [...SIGNED] }, confirmedAt: { gte: input.from, lt: input.to } },
+    where: { deviceId: input.device.id, status: { in: [...SIGNED] }, signature: { is: { createdAt: { gte: input.from, lt: input.to } } } },
     include: { payments: true, lines: { select: { qty: true } } },
   });
   const of = (salesType: string, receiptType?: string) => signed.filter((inv) => inv.salesType === salesType && (!receiptType || inv.receiptType === receiptType));
@@ -114,7 +117,7 @@ async function compute(
     copies: group(of('COPY')),
     training: group(of('TRAINING')),
     proforma: group(of('PROFORMA')),
-    paymentsByMethod: [...methods.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([methodCd, row]) => ({ methodCd, sales: d2(row.sales), refunds: d2(row.refunds) })),
+    paymentsByMethod: [...methods.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([methodCd, row]) => ({ methodCd, methodName: names.get(methodCd), sales: d2(row.sales), refunds: d2(row.refunds) })),
     taxByMethod: [...taxMethods.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([methodCd, row]) => ({ methodCd, sales: d2(row.sales), refunds: d2(row.refunds) })),
     copiesBy: { CS: countOf('COPY', 'SALE'), CR: countOf('COPY', 'REFUND') },
     trainingBy: { TS: countOf('TRAINING', 'SALE'), TR: countOf('TRAINING', 'REFUND') },
@@ -162,6 +165,26 @@ async function toDto(row: { id: string; reportNo: number; periodFrom: Date; peri
   };
 }
 
+/** The business day now, in Kigali. Tests move it forward to close several days in one run. */
+export const businessDay = { today: (now: Date) => toKigaliIsoDate(now) };
+
+/**
+ * 409 when today is already closed. A Z belongs to the day of its last receipt, so closing yesterday in the
+ * morning still leaves today's Z to be taken tonight.
+ */
+async function assertDayOpen(tx: Prisma.TransactionClient, deviceId: string, last: { reportNo: number; periodFrom: Date; periodTo: Date }, now: Date): Promise<void> {
+  const today = businessDay.today(now);
+  const lastReceipt = await tx.invoiceSignature.findFirst({
+    where: { deviceId, createdAt: { gte: last.periodFrom, lt: last.periodTo } },
+    orderBy: { createdAt: 'desc' },
+    select: { createdAt: true },
+  });
+  const since = await tx.invoiceSignature.count({ where: { deviceId, createdAt: { gte: last.periodTo } } });
+  if (toKigaliIsoDate(lastReceipt?.createdAt ?? last.periodTo) === today || (toKigaliIsoDate(last.periodTo) === today && since === 0)) {
+    throw new AppError(409, 'Z_ALREADY_TAKEN', `The day is already closed (Z report ${last.reportNo}). Receipts issued now go into the next Z report; use the X report to see them.`);
+  }
+}
+
 /** POST /reports/z: closes the period, numbers it, stores it and writes it to the journal (one transaction). */
 export async function createZReport(ctx: XzContext): Promise<ZReportDto> {
   const device = await reportDevice(ctx.branchId);
@@ -169,14 +192,15 @@ export async function createZReport(ctx: XzContext): Promise<ZReportDto> {
   const row = await prisma.$transaction(async (tx) => {
     // The device row lock serializes Z reports (and journal entries) of the device.
     await tx.$queryRaw`SELECT "id" FROM "Device" WHERE "id" = ${device.id}::uuid FOR UPDATE`;
-    const last = await tx.zReport.findFirst({ where: { deviceId: device.id }, orderBy: { reportNo: 'desc' }, select: { reportNo: true, periodTo: true } });
+    const last = await tx.zReport.findFirst({ where: { deviceId: device.id }, orderBy: { reportNo: 'desc' }, select: { reportNo: true, periodFrom: true, periodTo: true } });
     const reportNo = (last?.reportNo ?? 0) + 1;
     const from = last?.periodTo ?? new Date(0);
     const to = new Date();
+    if (last) await assertDayOpen(tx, device.id, last, to);
     const data = await compute(tx, { companyId: ctx.companyId, device, reportType: 'Z', reportNo, from, to });
     const printedText = renderXzReport(data, width);
     const created = await tx.zReport.create({
-      data: { companyId: ctx.companyId, branchId: ctx.branchId, deviceId: device.id, reportNo, periodFrom: from, periodTo: to, data: data as unknown as Prisma.InputJsonValue, printedText, createdById: ctx.userId },
+      data: { companyId: ctx.companyId, branchId: ctx.branchId, deviceId: device.id, reportNo, periodFrom: from, periodTo: to, data: data as unknown as Prisma.InputJsonValue, printedText, createdById: ctx.userId, createdAt: to },
     });
     await journal.append(tx, { deviceId: device.id, label: 'Z', text: printedText });
     await auditService.record(tx, { userId: ctx.userId, action: 'CREATE', entity: 'ZReport', entityId: created.id, after: { reportNo, nsCount: data.nsCount, nsTotal: data.nsTotal }, ip: ctx.ip });

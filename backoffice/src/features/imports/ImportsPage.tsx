@@ -32,6 +32,7 @@ export function ImportsPage() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [requestDate, setRequestDate] = useState('');
   const q = useDebouncedValue(search.trim(), 300);
   useEffect(() => setPage(1), [status, from, to, q]);
   const rows = useImports({ status: status || undefined, from: from || undefined, to: to || undefined, q: q || undefined, page, pageSize: PAGE_SIZE });
@@ -60,8 +61,12 @@ export function ImportsPage() {
   const runSync = async () => {
     setSyncError(null);
     try {
-      const result = await sync.mutateAsync(undefined);
+      // Empty: continue from the last request. "2026-12-15T18:30" goes to the API as yyyyMMddHHmmss.
+      const digits = requestDate.replace(/\D/g, '');
+      const result = await sync.mutateAsync(digits ? digits.slice(0, 14).padEnd(14, '0') : undefined);
+      setRequestDate('');
       toast.success(t.synced(result.received, result.updated));
+      if (result.unreadable) toast.error(en.purchases.pull.unreadable(result.unreadable));
     } catch (caught) {
       // The request-date rule (RRA #66/#67): an older date is refused with the date to beat.
       setSyncError(caught instanceof ApiClientError || caught instanceof Error ? caught.message : en.common.error);
@@ -90,6 +95,10 @@ export function ImportsPage() {
               </label>
               {canSync && (
                 <span className="ml-auto flex flex-wrap items-end gap-2">
+                  <label className="space-y-1 text-xs font-medium text-slate-600">
+                    <span>{t.requestDate}</span>
+                    <input type="datetime-local" step={1} className="field-input" value={requestDate} onChange={(event) => setRequestDate(event.target.value)} />
+                  </label>
                   <Button variant="secondary" icon={<RefreshCw className={clsx('h-4 w-4', sync.isPending && 'animate-spin')} />} disabled={sync.isPending} onClick={() => void runSync()}>
                     {sync.isPending ? t.syncing : t.sync}
                   </Button>

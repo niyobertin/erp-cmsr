@@ -9,6 +9,7 @@ import { createPrismaOutboxDeps, processDeviceOutbox, registerOnSent } from '../
 import { createVsdcMockApp } from '../../vsdc-mock/app.js';
 import { createTestCompany, createTestUser } from '../../test/helpers.js';
 import { createSaleItem, seedSaleCodeLists } from '../../test/salesFixtures.js';
+import { createCompanyWithDevice, startFakeVsdc, vsdcOk } from '../../test/fakeVsdc.js';
 import { PURCHASE_SOURCE_TYPE, SAVE_PURCHASES_PATH, markPurchaseSent } from './purchases.onSent.js';
 
 const app = createApp();
@@ -120,6 +121,47 @@ describe('RRA incoming purchases (CMSR-62, T22)', () => {
     expect(accepted.body).toMatchObject({ status: 'ACCEPTED', purchaseInvcNo: 2 });
     const balance = await prisma.stockBalance.findFirstOrThrow({ where: { item: { name: 'Our juice', companyId: setup.company.id } } });
     expect(balance.qty.toFixed(3)).toBe('4.000');
+  });
+
+  it('books a supplier refund as a return of the original purchase: stock out, rcptTyCd R', async () => {
+    const source = await prisma.rraIncomingPurchase.findFirstOrThrow({ where: { branchId: setup.hq.id, spplrInvcNo: 2 } });
+    const original = await prisma.purchase.findUniqueOrThrow({ where: { id: source.purchaseId! } });
+    const juice = await prisma.item.findFirstOrThrow({ where: { name: 'Our juice', companyId: setup.company.id } });
+    const refund = await prisma.rraIncomingPurchase.create({
+      data: { companyId: setup.company.id, branchId: setup.hq.id, spplrTin: '999991111', spplrBhfId: '00', spplrInvcNo: 9, spplrNm: 'SYNTHETIC SUPPLIER LTD', totAmt: '7000', payload: { ...(source.payload as object), spplrInvcNo: 9, rcptTyCd: 'R' } },
+    });
+    const url = `/api/v1/purchases/incoming/${refund.id}`;
+    const detail = await request(app).get(url).set(setup.admin.auth).expect(200);
+    expect(detail.body).toMatchObject({ isRefund: true, originalCandidates: expect.arrayContaining([expect.objectContaining({ id: original.id })]) });
+
+    const refused = await request(app).post(`${url}/accept`).set(setup.admin.auth).send({}).expect(422);
+    expect(refused.body.error.code).toBe('ORIGINAL_PURCHASE_REQUIRED');
+
+    const before = await prisma.stockBalance.findFirstOrThrow({ where: { itemId: juice.id } });
+    const accepted = await request(app).post(`${url}/accept`).set(setup.admin.auth).send({ originalPurchaseId: original.id }).expect(200);
+    const booked = await prisma.purchase.findUniqueOrThrow({ where: { id: accepted.body.purchaseId } });
+    expect(booked).toMatchObject({ receiptTypeCd: 'R', status: 'REFUNDED', originalPurchaseId: original.id, orgInvcNo: original.invcNo, warehousedAt: null });
+    const after = await prisma.stockBalance.findFirstOrThrow({ where: { itemId: juice.id } });
+    expect(after.qty.toFixed(3)).toBe(before.qty.minus(2).toFixed(3));
+    const sent = await prisma.outbox.findFirstOrThrow({ where: { sourceId: booked.id, endpoint: SAVE_PURCHASES_PATH } });
+    expect(sent.payload).toMatchObject({ rcptTyCd: 'R', pchsSttsCd: '05', orgInvcNo: original.invcNo, wrhsDt: '', totAmt: 7000 });
+    expect(sent.payload).toHaveProperty('rfdDt', expect.stringMatching(/^\d{14}$/));
+
+    // The goods of that purchase are gone: a second refund of them is refused.
+    const again = await prisma.rraIncomingPurchase.create({
+      data: { companyId: setup.company.id, branchId: setup.hq.id, spplrTin: '999991111', spplrBhfId: '00', spplrInvcNo: 10, spplrNm: 'SYNTHETIC SUPPLIER LTD', totAmt: '7000', payload: { ...(source.payload as object), spplrInvcNo: 10, rcptTyCd: 'R' } },
+    });
+    const over = await request(app).post(`/api/v1/purchases/incoming/${again.id}/accept`).set(setup.admin.auth).send({ originalPurchaseId: original.id }).expect(422);
+    expect(over.body.error.code).toBe('RETURN_EXCEEDS_PURCHASED');
+  });
+
+  it('keeps the request date when a row from RRA cannot be read, so it is asked for again', async () => {
+    const vsdc = await startFakeVsdc();
+    const other = await createCompanyWithDevice(vsdc.url, 'PURCHASE UNREADABLE LTD');
+    vsdc.reply('/trnsPurchase/selectTrnsPurchaseSales', () => vsdcOk({ saleList: [{ spplrTin: 'bad' }] }));
+    const result = await request(app).post('/api/v1/purchases/incoming/sync').set(other.admin.auth).send({}).expect(200);
+    expect(result.body).toMatchObject({ received: 0, unreadable: 1, lastReqDt: '20180101000000' });
+    await vsdc.close();
   });
 
   it('rejects a purchase: CANCELLED, no stock, savePurchases with status 04 and the reason', async () => {

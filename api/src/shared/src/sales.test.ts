@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { describeShortages, saleClientErrorField, saleClientSchema, stockCheckQuerySchema, validateSaleClient } from './sales.js';
 
 const ID = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
-const rules = (input: Record<string, unknown>, customer: { tin: string | null; name: string; mobile: string | null } | null = null, requireMobileWithoutTin = false) =>
-  validateSaleClient(saleClientSchema.parse(input), customer, { requireMobileWithoutTin });
+const rules = (input: Record<string, unknown>, customer: { tin: string | null; name: string; mobile: string | null } | null = null, requireClientMobile = false) =>
+  validateSaleClient(saleClientSchema.parse(input), customer, { requireClientMobile });
 
 describe('validateSaleClient (CMSR-39)', () => {
   it('requires a 6-character purchase code and a name with a typed TIN', () => {
@@ -73,5 +73,18 @@ describe('stock check helpers (CMSR-45)', () => {
     expect(stockCheckQuerySchema.safeParse({ lines: `${ID}:abc` }).success).toBe(false);
     expect(describeShortages({ lines: [{ itemId: ID, itemCd: 'X', name: 'Soda', requested: '5.000', available: '2.500' }] })).toEqual(['Soda: 2.5 in stock, 5 asked']);
     expect(describeShortages(null)).toEqual([]);
+  });
+});
+
+describe('buyer mobile (RRA #35)', () => {
+  const check = (input: Record<string, unknown>) => validateSaleClient(saleClientSchema.parse(input), null, { requireClientMobile: true });
+  const codes = (input: Record<string, unknown>) => {
+    const result = check(input);
+    return result.ok ? [] : result.issues.map((issue) => issue.code);
+  };
+  it('is required with a TIN as well as without', () => {
+    expect(codes({})).toContain('MOBILE_REQUIRED');
+    expect(codes({ custTin: '999991130', custName: 'Buyer', purchaseCode: 'ABC123' })).toEqual(['MOBILE_REQUIRED']);
+    expect(codes({ custMobile: '0788123456' })).toEqual([]);
   });
 });

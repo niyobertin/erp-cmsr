@@ -310,6 +310,8 @@ export async function invoiceOrder(
   }
   const saleInput: CreateSale = {
     customerId: order.customerId,
+    custMobile: input.custMobile,
+    purchaseCode: input.purchaseCode,
     warehouseId: input.warehouseId,
     remark: input.remark ?? (order.notes ?? undefined),
     lines: order.lines.map((line) => ({

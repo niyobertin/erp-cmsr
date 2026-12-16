@@ -27,10 +27,11 @@ export const SETTING_DEFINITIONS = {
     schema: z.number({ invalid_type_error: 'Enter a percentage' }).min(0, '0 to 100').max(100, '0 to 100'),
     defaultValue: 0,
   },
-  requireMobileWithoutTin: {
-    label: 'Require the buyer mobile number on sales without TIN',
+  requireClientMobile: {
+    label: 'Require the buyer mobile number on every sale (RRA)',
     schema: z.boolean({ invalid_type_error: 'Choose yes or no' }),
-    defaultValue: false,
+    // RRA #35: the client's mobile goes on the receipt, and stands in for the TIN when there is none.
+    defaultValue: true,
   },
 } as const;
 

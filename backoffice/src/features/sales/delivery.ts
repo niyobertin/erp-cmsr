@@ -1,6 +1,6 @@
 import type { SalesInvoiceDto } from '@cmsr/shared';
 import { downloadInvoicePdf } from '../../lib/download.js';
-import { isAlreadyPrinted, printInvoiceInFormat, printInvoiceReceipt } from '../../lib/printing.js';
+import { isAlreadyPrinted, printInvoiceInFormat } from '../../lib/printing.js';
 import { createInvoiceCopy } from './api.js';
 
 type Paper = 'A4' | 'MM80';
@@ -15,6 +15,7 @@ export type Delivered = { copy: boolean; label: string; invcNo: number };
 /**
  * Hands the receipt over. The ORIGINAL is handed over once, by print or by download; every later print or download
  * is a COPY (CS/CR): a new signed copy document is issued and that is what is printed or downloaded.
+ * The API enforces this (it refuses a second hand-over with ALREADY_PRINTED).
  */
 export async function deliverReceipt(row: Receipt, how: 'download' | 'print', paper: Paper): Promise<Delivered> {
   if (!canCopy(row)) {
@@ -24,17 +25,13 @@ export async function deliverReceipt(row: Receipt, how: 'download' | 'print', pa
   }
   if (!row.printedAt) {
     try {
-      if (how === 'print') {
-        await printInvoiceInFormat(row.id, paper);
-      } else {
-        // The download is the hand-over of the original: record it as printed, then save the PDF.
-        await printInvoiceReceipt(row.id, { transport: 'BROWSER', format: paper });
-        await downloadInvoicePdf(row, paper);
-      }
+      // Either one hands the original over; the API records it.
+      if (how === 'print') await printInvoiceInFormat(row.id, paper);
+      else await downloadInvoicePdf(row, paper);
       return { copy: false, label: row.label, invcNo: row.invcNo };
     } catch (caught) {
       if (!isAlreadyPrinted(caught)) throw caught;
-      // Someone else handed the original over a moment ago: this one is a copy.
+      // The original was already handed over: this one is a copy.
     }
   }
   const made = await createInvoiceCopy(row.id, crypto.randomUUID());

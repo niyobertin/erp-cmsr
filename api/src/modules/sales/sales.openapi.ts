@@ -328,6 +328,7 @@ documentRoute({
     'The signed invoice as a PDF download, laid out like the supplied invoice templates: A4 (`invoice-NS-<n>-A4.pdf`) or 80 mm (`invoice-NS-<n>-80mm.pdf`).',
     'Company name, TIN and address, phone and email, items, tax totals, payments, SDC data, internal data, signature, MRC and the QR code come from the invoice and its VSDC signature; nothing is hardcoded.',
     "The company logo is the company's own `logoUrl` when set, otherwise the bundled template logo. The RRA EBM badge is the bundled template logo. Only signed invoices have a PDF.",
+    'The PDF of a normal receipt (NS, NR) is the original: downloading it needs a permission to sell or print copies, counts as handing it over and works **once** (409 ALREADY_PRINTED afterwards, or after a print). Copy, training and proforma documents are marked as such and can be downloaded again.',
   ].join('\n\n'),
   access: INVOICE_READ_PERMISSIONS,
   params: z.object({ id: z.string().uuid() }),

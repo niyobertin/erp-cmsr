@@ -58,7 +58,7 @@ const BOOTSTRAP: PosBootstrapDto = {
     { code: 'A', rate: '0.00' },
     { code: 'B', rate: '18.00' },
   ],
-  settings: { receiptWidth: 80, maxLineDiscountPct: 0, requireMobileWithoutTin: false },
+  settings: { receiptWidth: 80, maxLineDiscountPct: 0, requireClientMobile: false },
   canOverridePrice: false,
 };
 

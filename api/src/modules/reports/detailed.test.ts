@@ -91,8 +91,8 @@ describe('detailed reports (CMSR-78, T26)', () => {
     expect(csv.headers['content-type']).toContain('text/csv');
     expect(csv.headers['content-disposition']).toContain(`sales-${today}-${today}.csv`);
     const text = csv.text.replace(new RegExp(`^${String.fromCharCode(0xfeff)}`), '');
-    expect(text.split('\r\n')[0]).toBe('Date,Receipt no.,Type,Customer,TIN,Payment,Excl. VAT,VAT,Total');
-    expect(text).toContain('Total,,,,,,2000.00,360.00,2360.00');
+    expect(text.split('\r\n')[0]).toBe('Date,Invoice no.,SDC receipt no.,Type,Customer,TIN,Payment,Excl. VAT,VAT,Total');
+    expect(text).toContain('Total,,,,,,,2000.00,360.00,2360.00');
     const binary = (path: string) =>
       get(path)
         .buffer(true)

@@ -578,6 +578,20 @@ function rateShortName(rate: { code: string; name: string; rate: Prisma.Decimal 
   return rate.code === 'A' ? 'EX' : '';
 }
 
+/**
+ * Address lines of the receipt header. RRA #33 wants at least three lines of name and address; a company with a
+ * single address line gets the place of sale (the branch's sector and district, else its location or name).
+ */
+export function receiptAddress(
+  company: { addressLine1: string; addressLine2: string | null; addressLine3: string | null },
+  branch: { name: string; sector: string | null; district: string | null; location: string | null },
+): string[] {
+  const second = company.addressLine2?.trim();
+  const third = company.addressLine3?.trim();
+  const place = [branch.sector, branch.district].filter(Boolean).join(', ') || branch.location?.trim() || branch.name;
+  return [company.addressLine1, second || (third ? '' : place), third ?? ''];
+}
+
 /** The receipt exactly as printed and journaled, from the stored invoice and its stored signature. */
 export function buildReceiptInput(
   invoice: InvoiceWithLines,
@@ -600,11 +614,7 @@ export function buildReceiptInput(
     company: {
       tradeName: context.company.tradeName,
       legalName: context.company.legalName,
-      address: [
-        context.company.addressLine1,
-        context.company.addressLine2 ?? '',
-        context.company.addressLine3 ?? '',
-      ],
+      address: receiptAddress(context.company, context.branch),
       tin: context.company.tin,
       phone: context.company.phone,
       email: context.company.email,
@@ -1875,6 +1885,10 @@ async function refundSaleWithType(
       }
     }
 
+    for (const [index, payment] of payments.entries())
+      await codes.assertValid(CODE_CLASSES.PAYMENT_METHOD, payment.methodCd, `payments.${index}.methodCd`, tx);
+    const largestPayment = [...payments].sort((a, b) => b.amount - a.amount)[0];
+
     // Generate a new invoice number for the refund (never past a receipt the VSDC did not answer).
     await assertNoUnansweredReceipt(tx, ctx.deviceId);
     const invcNo = await nextSaleInvcNo(tx, ctx.deviceId);
@@ -1898,7 +1912,7 @@ async function refundSaleWithType(
         custName: original.custName,
         custMobile: original.custMobile,
         purchaseCode: original.purchaseCode,
-        paymentTypeCd: '01',
+        paymentTypeCd: invoicePaymentType(payments, largestPayment?.methodCd ?? null),
         salesDate: new Date(`${toKigaliIsoDate(now)}T00:00:00Z`),
         confirmedAt: now,
         stockReleasedAt: salesType === 'NORMAL' ? now : null,
@@ -2251,11 +2265,7 @@ function buildReceiptInputNR(
     company: {
       tradeName: context.company.tradeName,
       legalName: context.company.legalName,
-      address: [
-        context.company.addressLine1,
-        context.company.addressLine2 ?? '',
-        context.company.addressLine3 ?? '',
-      ],
+      address: receiptAddress(context.company, context.branch),
       tin: context.company.tin,
       phone: context.company.phone,
       email: context.company.email,

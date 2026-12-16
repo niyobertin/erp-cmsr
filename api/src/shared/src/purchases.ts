@@ -27,6 +27,8 @@ export type ListIncomingPurchasesQuery = z.output<typeof listIncomingPurchasesQu
 export const acceptIncomingPurchaseSchema = z
   .object({
     warehouseId: z.preprocess(blank, z.string().uuid().optional()),
+    /** A supplier refund (rcptTyCd R) only: the purchase the goods are returned from. */
+    originalPurchaseId: z.preprocess(blank, z.string().uuid('Choose the original purchase').optional()),
     lines: z
       .array(z.object({ itemSeq: z.number().int().positive(), itemId: z.string().uuid('Choose one of your items') }).strict())
       .max(500)
@@ -48,6 +50,8 @@ export type IncomingPurchaseRowDto = {
   spplrNm: string | null;
   spplrBhfId: string;
   spplrInvcNo: number;
+  /** The supplier refunded us (rcptTyCd R): accepting takes the goods out of stock. */
+  isRefund: boolean;
   salesDate: string | null;
   itemCount: number;
   totAmt: string;
@@ -77,12 +81,17 @@ export type IncomingPurchaseLineDto = {
 
 export type IncomingPurchaseDetailDto = IncomingPurchaseRowDto & {
   supplierId: string | null;
+  /** The purchase code the supplier's sale carried (prcOrdCd), when RRA sent one. */
+  purchaseCode: string | null;
   lines: IncomingPurchaseLineDto[];
+  /** Refunds only: this supplier's approved purchases the refund can be booked against. */
+  originalCandidates: { id: string; purchaseNo: string; spplrInvcNo: number | null; purchaseDate: string; totalAmount: string }[];
 };
 
 export type IncomingPurchaseListDto = { data: IncomingPurchaseRowDto[]; page: number; pageSize: number; total: number };
 
-export type IncomingPurchaseSyncDto = { resultCd: string; message: string; received: number; duplicates: number; lastReqDt: string };
+/** unreadable: rows RRA sent that could not be read; while there are any, the request date does not move. */
+export type IncomingPurchaseSyncDto = { resultCd: string; message: string; received: number; duplicates: number; unreadable: number; lastReqDt: string };
 
 /* ---------- Manual purchases and returns (CMSR-63) ---------- */
 

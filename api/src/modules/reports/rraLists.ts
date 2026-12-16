@@ -52,7 +52,7 @@ async function salesInput(query: DetailedReportQuery, ctx: ListContext, from: st
       ...(query.paymentTypeCd ? { paymentTypeCd: query.paymentTypeCd } : {}),
       ...(query.q ? { OR: [{ custName: { contains: query.q, mode: 'insensitive' } }, { custTin: { contains: query.q } }] } : {}),
     },
-    include: { lines: { orderBy: { itemSeq: 'asc' }, select: { itemName: true, qty: true } }, payments: { select: { methodCd: true } } },
+    include: { lines: { orderBy: { itemSeq: 'asc' }, select: { itemName: true, qty: true } }, payments: { select: { methodCd: true } }, signature: { select: { rcptNo: true, totRcptNo: true, label: true } } },
     orderBy: [{ salesDate: 'asc' }, { invcNo: 'asc' }],
     take: LIMIT,
   });
@@ -69,7 +69,7 @@ async function salesInput(query: DetailedReportQuery, ctx: ListContext, from: st
       String(index + 1),
       inv.custTin ?? '',
       inv.custName ?? '',
-      String(inv.invcNo),
+      inv.signature ? `${inv.signature.rcptNo}/${inv.signature.totRcptNo} ${inv.signature.label}` : '',
       dateOnly(inv.salesDate),
       fixedText(amount.toString()),
       inv.lines.map((line) => `${line.itemName} x ${amountText(line.qty.toString())}`).join('\n'),
@@ -114,6 +114,9 @@ async function purchasesInput(query: DetailedReportQuery, ctx: ListContext, from
   });
   const items = await prisma.item.findMany({ where: { id: { in: [...new Set(found.flatMap((p) => p.lines.map((l) => l.itemId).filter((id): id is string => Boolean(id))))] } }, select: { id: true, name: true, itemCd: true } });
   const byId = new Map(items.map((item) => [item.id, item]));
+  // "Request Date": when the request to RRA brought the purchase. A manual purchase was never requested.
+  const pulled = await prisma.rraIncomingPurchase.findMany({ where: { purchaseId: { in: found.map((p) => p.id) } }, select: { purchaseId: true, receivedAt: true } });
+  const requestedAt = new Map(pulled.map((row) => [row.purchaseId, row.receivedAt]));
   const rows = found.map((p, index) => {
     const sign = p.receiptTypeCd === 'R' ? -1 : 1;
     return [
@@ -121,7 +124,7 @@ async function purchasesInput(query: DetailedReportQuery, ctx: ListContext, from
       p.spplrTin ?? '',
       p.supplierName,
       String(p.spplrInvcNo ?? p.purchaseNo),
-      toKigaliIsoDate(p.purchasedAt),
+      requestedAt.has(p.id) ? toKigaliIsoDate(requestedAt.get(p.id)!) : '-',
       amountText(new Decimal(p.totalAmount.toString()).times(sign).toString()),
       p.lines
         .map((line) => {
@@ -163,7 +166,7 @@ async function importsInput(query: DetailedReportQuery, ctx: ListContext, from: 
   });
   const rows = found.map((row, index) => [
     String(index + 1),
-    `${row.dclDe.slice(0, 4)}-${row.dclDe.slice(4, 6)}-${row.dclDe.slice(6, 8)}`,
+    toKigaliIsoDate(row.createdAt), // when the request to RRA brought this declaration
     row.dclNo,
     row.itemName,
     plain(row.qty.toString()),
@@ -218,22 +221,25 @@ export async function pluPdf(report: PluReportDto, ctx: { companyId: string }): 
     dateRange: `${report.from} - ${report.to}`,
     columns: [
       { label: 'No', weight: 30 },
-      { label: 'Item Name', weight: 230 },
-      { label: 'Item Code', weight: 120 },
+      { label: 'Item Name', weight: 200 },
+      { label: 'Item Code', weight: 110 },
       { label: 'Unit Price', weight: 70 },
       { label: 'Tax Rate', weight: 55 },
       { label: 'Sold Quantity', weight: 70 },
-      { label: 'Remain Quantity', weight: 80 },
+      { label: 'Remain Quantity', weight: 70 },
+      { label: 'Amount', weight: 75 },
     ],
     rows: report.rows.map((row, index) => [
       String(index + 1),
       row.name,
       row.itemCd ?? '',
-      row.unitPrice ? fixedText(row.unitPrice) : '',
+      row.unitPrice ? `${fixedText(row.unitPrice)}${row.priceVaries ? ' (avg)' : ''}` : '',
       row.taxRate ? `${Number(row.taxRate)}%` : '',
       plain(row.qtySold),
       row.remainingStock === null ? '-' : plain(row.remainingStock),
+      fixedText(row.amount),
     ]),
+    totals: { label: 'Total', labelSpan: 7, cells: [fixedText(report.totals.amount)] },
     generatedAt: new Date(),
     footerLines: [config.CIS_NAME],
   });

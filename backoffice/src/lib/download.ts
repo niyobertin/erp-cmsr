@@ -1,10 +1,11 @@
+import { ApiClientError } from '@cmsr/shared';
 import { refreshAccessToken, session } from './api.js';
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL ?? '';
 
 /**
  * Downloads a file the API serves (PDF, zip) with the session token and saves it under the name of its
- * Content-Disposition header, or `fallbackName`. Throws with the API error message on failure.
+ * Content-Disposition header, or `fallbackName`. Throws ApiClientError (message and code) on failure.
  */
 export async function downloadFile(path: string, fallbackName: string): Promise<void> {
   const send = (token: string | null) =>
@@ -19,9 +20,12 @@ export async function downloadFile(path: string, fallbackName: string): Promise<
   if (response.status === 401) response = await send(await refreshAccessToken());
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as {
-      error?: { message?: string };
+      error?: { code?: string; message?: string };
     } | null;
-    throw new Error(body?.error?.message ?? `Download failed (${response.status})`);
+    throw new ApiClientError(response.status, {
+      code: body?.error?.code ?? 'DOWNLOAD_FAILED',
+      message: body?.error?.message ?? `Download failed (${response.status})`,
+    });
   }
   const blob = await response.blob();
   const name =

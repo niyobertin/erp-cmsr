@@ -89,14 +89,14 @@ describe('RRA report templates (X, Z, PLU, sales, purchases, imports)', () => {
 
   it('X and Z carry the figures the template shows: VAT per payment method and the copy / training split', async () => {
     const x = (await request(app).get('/api/v1/reports/x').set(setup.admin.auth).expect(200)).body.data;
-    expect(x.paymentsByMethod).toEqual([{ methodCd: '01', sales: '3540.00', refunds: '1180.00' }, { methodCd: '06', sales: '2360.00', refunds: '0.00' }]);
+    expect(x.paymentsByMethod).toEqual([{ methodCd: '01', methodName: 'CASH', sales: '3540.00', refunds: '1180.00' }, { methodCd: '06', methodName: 'MOBILE MONEY', sales: '2360.00', refunds: '0.00' }]);
     // 18% VAT inside the payments: 3540 × 18/118 = 540, 1180 × 18/118 = 180, 2360 × 18/118 = 360.
     expect(x.taxByMethod).toEqual([{ methodCd: '01', sales: '540.00', refunds: '180.00' }, { methodCd: '06', sales: '360.00', refunds: '0.00' }]);
     expect(x.copiesBy).toEqual({ CS: 0, CR: 0 });
     expect(x.trainingBy).toEqual({ TS: 0, TR: 0 });
   });
 
-  it('downloads the X and Z reports as PDF on the template (portrait A4, labels, payment names, VAT)', async () => {
+  it('downloads the X and Z reports as PDF on the template (portrait A4, labels, payment names, VAT per tax rate)', async () => {
     const xPdf = await get('/reports/x?format=pdf').expect(200);
     expect(xPdf.headers['content-type']).toBe('application/pdf');
     expect(xPdf.headers['content-disposition']).toContain('X_Report_');
@@ -104,7 +104,7 @@ describe('RRA report templates (X, Z, PLU, sales, purchases, imports)', () => {
     expect(body.subarray(0, 5).toString()).toBe('%PDF-');
     expect(body.toString('latin1')).toContain('/MediaBox [0 0 595.28 841.89]');
     const text = pdfText(body);
-    for (const label of ['X Report', 'Trade Name:', 'TEMPLATE LTD', 'MRC:', 'WIS01006230', 'All Transactions', 'Total Sales Amount (NS)', '5,900 RWF', 'Number of Refund Receipts (NR)', 'Taxable Amounts', 'CASH', 'MOBILE MONEY', '540.00 RWF', 'Number of Receipt Copies (CS/CR)', 'CS : 0 | CR : 0', 'TS : 0 | TR : 0', 'All discounts', 'Other registrations that have reduced the day sales and their amount', 'None']) {
+    for (const label of ['X Report', 'Trade Name:', 'TEMPLATE LTD', 'MRC:', 'WIS01006230', 'All Transactions', 'Total Sales Amount (NS)', '5,900 RWF', 'Number of Refund Receipts (NR)', 'CIS:', 'ERP-CMSR', 'X daily report', 'Taxable Amounts', 'Tax rate', 'CASH', 'MOBILE MONEY', '900.00 RWF', '180.00 RWF', 'Number of Receipt Copies (CS/CR)', 'CS : 0 | CR : 0', 'TS : 0 | TR : 0', 'All discounts', 'Other registrations that have reduced the day sales and their amount', 'None']) {
       expect(text, label).toContain(label);
     }
     await request(app).post('/api/v1/reports/z').set(setup.admin.auth).expect(201);
@@ -114,7 +114,7 @@ describe('RRA report templates (X, Z, PLU, sales, purchases, imports)', () => {
     expect(await prisma.auditLog.count({ where: { entity: 'ZReport', action: 'EXPORT' } })).toBeGreaterThan(0);
   });
 
-  it('a Z report stored before the new figures existed still prints, without inventing a VAT split', async () => {
+  it('a stored Z report without the per-method VAT split or per-kind counts still prints', async () => {
     const data = {
       tradeName: 'OLD LTD', tin: '900000001', reportType: 'Z' as const, reportNo: 3, generatedAt: '2026-01-02T10:00:00Z', periodFrom: '2026-01-01T00:00:00Z', periodTo: '2026-01-02T10:00:00Z', cisDesignation: 'x', mrc: 'M1',
       nsTotal: '1180.00', nsTotalByGroup: { A: '0.00', B: '1180.00' }, nsCount: 1, nrTotal: '0.00', nrCount: 0, taxableByRate: [], taxByRate: [], openingDeposit: '0.00', itemsSold: '1',
@@ -122,7 +122,7 @@ describe('RRA report templates (X, Z, PLU, sales, purchases, imports)', () => {
     };
     const text = pdfText(await renderXzPdf({ data, methodNames: new Map([['01', 'CASH']]), generatedAt: new Date() }));
     expect(text).toContain('Number of Receipt Copies (CS/CR)');
-    expect(text).toContain('\x97'); // an em dash where the VAT split was not kept
+    expect(text).toContain('Z daily report #3');
   });
 
   it('PLU, sales, purchases and imports PDFs are landscape on the template with the template columns', async () => {

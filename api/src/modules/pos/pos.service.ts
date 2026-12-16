@@ -46,7 +46,7 @@ export async function bootstrap(ctx: { userId: string; roleId: string | null; co
     categories,
     paymentMethods: methods.map((method) => ({ cd: method.cd, name: method.name })),
     taxRates: rates.map((rate) => ({ code: rate.code, rate: rate.rate.toFixed(2) })),
-    settings: { receiptWidth: settings.receiptWidth, maxLineDiscountPct: settings.maxLineDiscountPct, requireMobileWithoutTin: settings.requireMobileWithoutTin },
+    settings: { receiptWidth: settings.receiptWidth, maxLineDiscountPct: settings.maxLineDiscountPct, requireClientMobile: settings.requireClientMobile },
     canOverridePrice: held.has(PERMISSIONS.SALES_DISCOUNT_OVERRIDE),
   };
 }

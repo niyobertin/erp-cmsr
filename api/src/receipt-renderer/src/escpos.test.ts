@@ -35,12 +35,45 @@ describe('toEscPos', () => {
     expect([...bytes.slice(-7)]).toEqual([27, 100, 3, GS, 0x56, 0x42, 0x00]);
   });
 
-  it('draws the QR code where the text has its placeholder, centred, and skips the logo placeholder', () => {
+  const logo = { widthDots: 16, heightDots: 2, data: Uint8Array.from([0xff, 0x00, 0x00, 0xff]) };
+  const contains = (bytes: Uint8Array, needle: number[]) =>
+    bytes.some((_, index) => needle.every((byte, offset) => bytes[index + offset] === byte));
+
+  it('prints the RRA logo as a centred raster image where the text has its placeholder', () => {
+    const bytes = toEscPos('[RRA LOGO]\nSHOP', { width: 48, logo, cut: false, feedLines: 0 });
+    expect(contains(bytes, [ESC, 0x61, 0x01, GS, 0x76, 0x30, 0x00, 2, 0, 2, 0, 0xff, 0x00, 0x00, 0xff, ESC, 0x61, 0x00])).toBe(true);
+    expect(contains(bytes, [...encodeCp437('[RRA LOGO]')])).toBe(false);
+  });
+
+  it('refuses to print a receipt without the RRA logo', () => {
+    expect(() => toEscPos('[RRA LOGO]', { width: 48 })).toThrow(/no logo/);
+  });
+
+  it('prints the titles and the not-official warning double size, wrapped to half the columns', () => {
+    for (const width of [40, 48] as const) {
+      const bytes = toEscPos('       COPY\n    THIS IS NOT AN OFFICIAL RECEIPT\n   TRAINING MODE\n  PROFORMA', {
+        width,
+        cut: false,
+        feedLines: 0,
+      });
+      const large = (...lines: string[]) => [GS, 0x21, 0x11, ...lines.flatMap((line) => [...encodeCp437(line), 0x0a]), GS, 0x21, 0x00];
+      expect(contains(bytes, large('COPY'))).toBe(true);
+      expect(contains(bytes, large('TRAINING MODE'))).toBe(true);
+      expect(contains(bytes, large('PROFORMA'))).toBe(true);
+      expect(contains(bytes, large(...(width === 40 ? ['THIS IS NOT AN', 'OFFICIAL RECEIPT'] : ['THIS IS NOT AN OFFICIAL', 'RECEIPT'])))).toBe(true);
+    }
+  });
+
+  it('keeps an item named like a title at normal size', () => {
+    const bytes = toEscPos('COPY', { width: 48, cut: false, feedLines: 0 });
+    expect(contains(bytes, [GS, 0x21, 0x11])).toBe(false);
+  });
+
+  it('draws the QR code where the text has its placeholder, centred', () => {
     const payload = '01012026#120000#SDC001000001#12/259 NS#INT#SIG';
-    const bytes = toEscPos('[RRA LOGO]\nSHOP\n[QR]\nBYE', { width: 48, qr: payload, cut: false, feedLines: 0 });
+    const bytes = toEscPos('SHOP\n[QR]\nBYE', { width: 48, qr: payload, cut: false, feedLines: 0 });
     const asLine = (line: string) => [...encodeCp437(line), 0x0a];
     const hasLine = (needle: number[]) => bytes.some((_, index) => needle.every((byte, offset) => bytes[index + offset] === byte));
-    expect(hasLine(asLine('[RRA LOGO]'))).toBe(false);
     expect(hasLine(asLine('[QR]'))).toBe(false);
     expect(hasLine(asLine(payload))).toBe(false);
     expect(hasLine(asLine('SHOP'))).toBe(true);

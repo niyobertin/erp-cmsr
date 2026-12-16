@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { businessDay } from './xz.service.js';
 import { createApp } from '../../app.js';
 import { prisma } from '../../lib/prisma.js';
 import { createCompanyWithDevice, startFakeVsdc, vsdcOk } from '../../test/fakeVsdc.js';
@@ -14,18 +15,20 @@ let vsdc: Awaited<ReturnType<typeof startFakeVsdc>>;
 let setup: Awaited<ReturnType<typeof createCompanyWithDevice>>;
 let item: Awaited<ReturnType<typeof createSaleItem>>;
 const counters = new Map<string, number>();
+function signing(body: Record<string, unknown>) {
+  const next = (key: string) => {
+    const value = (counters.get(key) ?? 0) + 1;
+    counters.set(key, value);
+    return value;
+  };
+  return vsdcOk({ rcptNo: next(`${body.salesTyCd}${body.rcptTyCd}`), intrlData: 'GZGGIZLYTJSSD7YLYLGIIG6FCY', rcptSign: 'TQZMKL57AGBMSTPO', totRcptNo: next('total'), vsdcRcptPbctDate: '20261210100000', sdcId: 'SDC010000005', mrcNo: 'WIS01006230' });
+}
 
 beforeAll(async () => {
   await seedSaleCodeLists();
   vsdc = await startFakeVsdc();
-  vsdc.reply(SAVE_SALES_PATH, (body: Record<string, unknown>) => {
-    const next = (key: string) => {
-      const value = (counters.get(key) ?? 0) + 1;
-      counters.set(key, value);
-      return value;
-    };
-    return vsdcOk({ rcptNo: next(`${body.salesTyCd}${body.rcptTyCd}`), intrlData: 'GZGGIZLYTJSSD7YLYLGIIG6FCY', rcptSign: 'TQZMKL57AGBMSTPO', totRcptNo: next('total'), vsdcRcptPbctDate: '20261210100000', sdcId: 'SDC010000005', mrcNo: 'WIS01006230' });
-  });
+  vsdc.reply(SAVE_SALES_PATH, signing);
+  setup = await createCompanyWithDevice(vsdc.url, 'XZ TEST LTD');
   setup = await createCompanyWithDevice(vsdc.url, 'XZ TEST LTD');
   await prisma.device.update({ where: { id: setup.device.id }, data: { lastHealthOkAt: new Date(), mrcNo: 'WIS01006230', sdcId: 'SDC010000005' } });
   item = await createSaleItem(setup.company.id, { name: 'Report item', defaultPrice: '1180', taxTyCd: 'B' });
@@ -40,6 +43,9 @@ const sell = async (qty: number, amount: string, path = '/api/v1/sales/invoices'
   (await request(app).post(path).set(setup.admin.auth).set('Idempotency-Key', randomUUID()).send({ lines: [{ itemId: item.id, qty }], payments: [{ methodCd: '01', amount }] }).expect(201)).body.invoice as { id: string };
 const x = () => request(app).get('/api/v1/reports/x').set(setup.admin.auth);
 const z = () => request(app).post('/api/v1/reports/z').set(setup.admin.auth);
+let day = 0;
+/** As if it were the next business day: the last Z no longer closes "today". */
+const nextDay = () => vi.spyOn(businessDay, 'today').mockReturnValue(`2099-01-${String(++day).padStart(2, '0')}`);
 
 describe('X and Z reports (CMSR-76, T20)', () => {
   it('X reconciles with the signed receipts and changes nothing; the first Z numbers the period', async () => {
@@ -59,7 +65,9 @@ describe('X and Z reports (CMSR-76, T20)', () => {
     expect(d.nsTotalByGroup.B).toBe('3540.00');
     const taxB = d.taxByRate.find((row: { label: string }) => row.label.startsWith('B '));
     expect(taxB).toEqual({ label: 'B 18%', sales: '540.00', refunds: '180.00' });
-    expect(d.paymentsByMethod).toEqual([{ methodCd: '01', sales: '3540.00', refunds: '1180.00' }]);
+    expect(d.paymentsByMethod).toEqual([{ methodCd: '01', methodName: 'CASH', sales: '3540.00', refunds: '1180.00' }]);
+    expect(before.printedText).toContain('CASH');
+    expect(before.printedText).not.toContain('Method 01');
     expect(d.copies).toEqual({ count: 0, amount: '0.00' });
     expect(before.printedText).toContain('X REPORT');
     expect(before.printedText).toContain('3,540.00');
@@ -86,6 +94,9 @@ describe('X and Z reports (CMSR-76, T20)', () => {
   it('a skipped day is covered by the next Z; reports are stored, journaled and immutable', async () => {
     const [first] = await prisma.zReport.findMany({ where: { deviceId: setup.device.id }, orderBy: { reportNo: 'asc' } });
     await sell(1, '1180'); // two receipts since the Z #1: the "next day" sales are never closed separately
+    // Once per business day: today already has its Z.
+    expect((await z().expect(409)).body.error.code).toBe('Z_ALREADY_TAKEN');
+    nextDay();
     const second = (await z().expect(201)).body;
     expect(second.reportNo).toBe(2);
     expect(second.periodFrom).toBe(first!.periodTo.toISOString());
@@ -101,6 +112,26 @@ describe('X and Z reports (CMSR-76, T20)', () => {
     expect((await verify(setup.device.id)).ok).toBe(true);
     await expect(prisma.zReport.update({ where: { id: second.id }, data: { printedText: 'x' } })).rejects.toThrow(/cannot be changed/);
     await expect(prisma.zReport.delete({ where: { id: second.id } })).rejects.toThrow(/cannot be changed/);
+  });
+
+  it('a sale the VSDC signs after a Z was closed is counted by the next report, not by none', async () => {
+    nextDay();
+    await z().expect(201); // start from a closed period
+    vsdc.down(SAVE_SALES_PATH);
+    const key = randomUUID();
+    const post = () => request(app).post('/api/v1/sales/invoices').set(setup.admin.auth).set('Idempotency-Key', key).send({ lines: [{ itemId: item.id, qty: 1 }], payments: [{ methodCd: '01', amount: '1180' }] });
+    await post().expect(503);
+    nextDay();
+    const closed = (await z().expect(201)).body; // closed while that sale still waits for its signature
+    expect(closed.data).toMatchObject({ nsCount: 0, incompleteSales: 1 });
+
+    vsdc.reply(SAVE_SALES_PATH, signing);
+    await post().expect(201);
+    expect((await x().expect(200)).body.data).toMatchObject({ nsCount: 1, nsTotal: '1180.00' });
+    nextDay();
+    expect((await z().expect(201)).body.data).toMatchObject({ nsCount: 1, nsTotal: '1180.00' });
+    nextDay();
+    expect((await z().expect(201)).body.data).toMatchObject({ nsCount: 0 }); // and only once
   });
 
   it('printing an X report writes it to the electronic journal; creating needs reports.xz, reading also reports.all', async () => {

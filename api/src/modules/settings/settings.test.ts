@@ -18,9 +18,9 @@ afterAll(() => prisma.$disconnect());
 describe('settings', () => {
   it('returns every known key with defaults', async () => {
     const response = await request(app).get('/api/v1/settings').set(admin).expect(200);
-    expect(Object.keys(response.body.data).sort()).toEqual(['defaultWarehouseId', 'maxLineDiscountPct', 'receiptWidth', 'requireMobileWithoutTin', 'softwareVersion']);
+    expect(Object.keys(response.body.data).sort()).toEqual(['defaultWarehouseId', 'maxLineDiscountPct', 'receiptWidth', 'requireClientMobile', 'softwareVersion']);
     // CMSR-39 / CMSR-50 defaults: walk-ins need no mobile, no discount without manager permission.
-    expect(response.body.data).toMatchObject({ requireMobileWithoutTin: false, maxLineDiscountPct: 0 });
+    expect(response.body.data).toMatchObject({ requireClientMobile: false, maxLineDiscountPct: 0 });
   });
 
   it('changes a setting with a reason and records SETTING_CHANGE', async () => {

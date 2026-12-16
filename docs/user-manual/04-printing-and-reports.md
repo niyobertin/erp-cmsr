@@ -5,11 +5,11 @@ Receipts print on an 80 mm or 58 mm thermal printer (ESC/POS) or, when no printe
 
 Each signed receipt has: the RRA logo block, your trade name, address and TIN, the lines with tax labels (A, B, C, D), totals per label, the payments, the number of items, the **SDC information** (date and time of signing, SDC id, receipt number such as 1/7 NR, internal data, signature) with a QR code, and a last block with the CIS receipt number, MRC and CIS version.
 
-**Print recovery.** If printing fails (paper out, printer off), nothing is lost: open the invoice and print again. The original is marked as printed only when the print succeeds; after that it can only be printed as a copy.
+**Print recovery.** If printing fails (paper out, printer off), nothing is lost: open the invoice and print again. The original is marked as printed only when the print succeeds; after that it can only be printed as a copy. Downloading the PDF of a sale or refund also counts as handing over the original.
 
 ## X and Z reports (Reports > X / Z reports)
 - **X report**: the day so far. It prints and changes nothing. It shows normal sales and refunds with counts and totals per tax label, taxes, payments by method, discounts, items sold and the copy, training and proforma counts.
-- **Close the day (Z report)**: the same figures, numbered (Z 1, Z 2, …), stored and written to the electronic journal. The next receipts carry the new report number. If a day is skipped, the next Z covers everything since the previous one.
+- **Close the day (Z report)**: the same figures, numbered (Z 1, Z 2, …), stored and written to the electronic journal. A day can be closed once; receipts issued afterwards go into the next Z. The next receipts carry the new report number. If a day is skipped, the next Z covers everything since the previous one. A sale that was waiting for the VSDC when the day was closed is counted by the report of the period in which it was signed.
 
 ![X and Z reports](screenshots/daily.png)
 

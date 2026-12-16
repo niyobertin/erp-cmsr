@@ -57,6 +57,8 @@ export async function startStack(name: string) {
   const server: Server = createVsdcMockApp().listen(0);
   const simUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const setup = await createTestCompany(name);
+  // The certification run uses the shipped default: every sale needs the buyer's mobile (RRA #35).
+  await prisma.appSetting.deleteMany({ where: { companyId: setup.company.id, key: 'requireClientMobile' } });
   const device = await prisma.device.create({ data: { branchId: setup.hq.id, deviceSerial: `cert-${randomUUID().slice(0, 8)}`, vsdcBaseUrl: simUrl } });
   const deviceId = device.id;
   const sim = () => request(simUrl);
@@ -67,7 +69,10 @@ export async function startStack(name: string) {
     const r = request(app)[method](url).set(auth);
     return method === 'post' ? r.set('Idempotency-Key', randomUUID()) : r;
   };
-  const send = (url: string, body: Record<string, unknown> = {}, auth = setup.admin.auth) => call('post', url, auth).send(body);
+  // Every new sale document names a buyer mobile, as a cashier would; a test that needs another passes its own.
+  const newSale = ['/api/v1/sales/invoices', '/api/v1/training/sales/invoices', '/api/v1/proformas'];
+  const send = (url: string, body: Record<string, unknown> = {}, auth = setup.admin.auth) =>
+    call('post', url, auth).send(newSale.includes(url) ? { custMobile: '0788000000', ...body } : body);
   const runOutbox = async () => {
     const deps = createPrismaOutboxDeps(prisma, { timeoutMs: 5_000, notifyDead: async () => undefined });
     for (const id of await devicesWithDueRows(prisma)) if (id === deviceId) await processDeviceOutbox(id, deps);

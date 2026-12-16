@@ -12,12 +12,14 @@
  *    ASSUMPTION to confirm with RRA (the issue says so): the status code for a refused purchase, and that
  *    unmapped lines are reported with the supplier's item codes.
  */
+import { logger } from '../../lib/logger.js';
 import { accountingHook } from '../accounting/accounting.hooks.js';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import {
   INITIAL_LAST_REQ_DT,
   describeVsdcResult,
   isVsdcSuccess,
+  toKigaliIsoDate,
   toVsdcDate,
   toVsdcDateTime,
   type AcceptIncomingPurchase,
@@ -39,6 +41,7 @@ import * as ledger from '../stock/stockLedger.service.js';
 import { resolveWarehouse } from '../stock/warehouses.service.js';
 import * as itemMap from '../suppliers/itemMap.service.js';
 import { findOrCreateByTin } from '../suppliers/suppliers.service.js';
+import { returnedQtyBySeq } from './returns.js';
 import { PURCHASE_SOURCE_TYPE, SAVE_PURCHASES_PATH } from './purchases.onSent.js';
 
 type Tx = Prisma.TransactionClient;
@@ -79,6 +82,7 @@ const saleSchema = z.object({
   spplrInvcNo: z.coerce.number().int().safe().positive(),
   prcOrdCd: text,
   spplrSdcId: text,
+  rcptTyCd: text,
   pmtTyCd: text,
   cfmDt: text,
   salesDt: text,
@@ -102,6 +106,17 @@ const saleSchema = z.object({
 });
 type IncomingSale = z.infer<typeof saleSchema>;
 
+const isRefundSale = (sale: IncomingSale) => sale.rcptTyCd === 'R';
+
+/** A refund is booked with positive figures and rcptTyCd R, whatever sign the supplier's system used. */
+function readSale(raw: unknown) {
+  const parsed = saleSchema.safeParse(raw);
+  if (!parsed.success || !isRefundSale(parsed.data)) return parsed;
+  const positive = <T extends Record<string, unknown>>(row: T) =>
+    Object.fromEntries(Object.entries(row).map(([key, value]) => [key, typeof value === 'number' && key !== 'itemSeq' && key !== 'spplrInvcNo' ? Math.abs(value) : value])) as T;
+  return { success: true as const, data: { ...positive(parsed.data), itemList: parsed.data.itemList.map(positive) } };
+}
+
 const d2 = (value: Prisma.Decimal.Value) => new Prisma.Decimal(value).toFixed(2);
 const vsdc2 = (value: Prisma.Decimal.Value) => Number(new Prisma.Decimal(value).toFixed(2));
 
@@ -124,13 +139,16 @@ export async function syncIncomingPurchases(
   const info = describeVsdcResult(response.resultCd, response.resultMsg);
   const success = isVsdcSuccess(response.resultCd);
   const rows = response.resultCd === '000' ? (response.data?.saleList ?? []) : [];
-  const newReqDt = success ? startedAt : lastReqDt;
+  // A row we cannot read keeps the request date where it was, so RRA sends it again; the readable ones are stored.
+  const parsedRows = rows.map((raw) => ({ raw, parsed: readSale(raw) }));
+  const unreadable = parsedRows.filter(({ parsed }) => !parsed.success).length;
+  if (unreadable) logger.warn({ branchId: options.branchId, unreadable }, 'RRA purchases could not be read');
+  const newReqDt = success && unreadable === 0 ? startedAt : lastReqDt;
 
   return db.$transaction(async (tx) => {
     let received = 0;
     let duplicates = 0;
-    for (const raw of rows) {
-      const parsed = saleSchema.safeParse(raw);
+    for (const { raw, parsed } of parsedRows) {
       if (!parsed.success) continue;
       const sale = parsed.data;
       const inserted = await tx.$executeRaw`
@@ -152,10 +170,10 @@ export async function syncIncomingPurchases(
       entity: 'SyncState',
       entityId: key,
       before: { lastReqDt },
-      after: { lastReqDt: newReqDt, resultCd: info.code, received, duplicates },
+      after: { lastReqDt: newReqDt, resultCd: info.code, received, duplicates, unreadable },
       ip: options.ip,
     });
-    return { resultCd: info.code, message: info.message, received, duplicates, lastReqDt: newReqDt };
+    return { resultCd: info.code, message: info.message, received, duplicates, unreadable, lastReqDt: newReqDt };
   });
 }
 
@@ -164,19 +182,20 @@ export async function syncIncomingPurchases(
 type IncomingRow = Prisma.RraIncomingPurchaseGetPayload<{ include: { purchase: { select: { invcNo: true } } } }>;
 
 function parseSale(payload: Prisma.JsonValue): IncomingSale {
-  const parsed = saleSchema.safeParse(payload);
+  const parsed = readSale(payload);
   if (!parsed.success) throw new AppError(422, 'INCOMING_PURCHASE_UNREADABLE', 'This RRA purchase cannot be read');
   return parsed.data;
 }
 
 function toRow(row: IncomingRow): IncomingPurchaseRowDto {
-  const sale = saleSchema.safeParse(row.payload);
+  const sale = readSale(row.payload);
   return {
     id: row.id,
     spplrTin: row.spplrTin,
     spplrNm: row.spplrNm,
     spplrBhfId: row.spplrBhfId,
     spplrInvcNo: Number(row.spplrInvcNo),
+    isRefund: sale.success && isRefundSale(sale.data),
     salesDate: row.salesDate,
     itemCount: sale.success ? sale.data.itemList.length : 0,
     totAmt: row.totAmt.toFixed(2),
@@ -239,9 +258,26 @@ export async function getIncoming(id: string, ctx: Pick<PurchaseContext, 'compan
   const items = new Map(
     (await prisma.item.findMany({ where: { id: { in: itemIds }, companyId: ctx.companyId }, select: { id: true, itemCd: true, name: true } })).map((item) => [item.id, item]),
   );
+  const candidates =
+    supplier && isRefundSale(sale) && row.status === 'NEW'
+      ? await prisma.purchase.findMany({
+          where: { companyId: ctx.companyId, branchId: ctx.branchId, supplierId: supplier.id, receiptTypeCd: 'P', status: 'APPROVED', invcNo: { not: null } },
+          orderBy: { purchasedAt: 'desc' },
+          take: 100,
+          select: { id: true, purchaseNo: true, spplrInvcNo: true, purchasedAt: true, totalAmount: true },
+        })
+      : [];
   return {
     ...toRow(row),
+    originalCandidates: candidates.map((purchase) => ({
+      id: purchase.id,
+      purchaseNo: purchase.purchaseNo,
+      spplrInvcNo: purchase.spplrInvcNo === null ? null : Number(purchase.spplrInvcNo),
+      purchaseDate: toKigaliIsoDate(purchase.purchasedAt),
+      totalAmount: purchase.totalAmount.toFixed(2),
+    })),
     supplierId: supplier?.id ?? null,
+    purchaseCode: sale.prcOrdCd ?? null,
     lines: sale.itemList.map((item) => {
       const itemId = booked ? booked.get(item.itemSeq) : mapped.get(item.itemCd);
       return {
@@ -286,9 +322,12 @@ async function lockNew(tx: Tx, id: string, ctx: PurchaseContext): Promise<Incomi
   return row;
 }
 
-type BookedLine = { item: IncomingSale['itemList'][number]; ours: { id: string; itemCd: string; itemClsCd: string; name: string; barcode: string | null } | null };
+type BookedLine = { item: IncomingSale['itemList'][number]; /** Refunds: the original purchase's line number. */ bookedSeq?: number; ours: { id: string; itemCd: string; itemClsCd: string; name: string; barcode: string | null } | null };
 
-/** savePurchases body (without tin / bhfId, which the client adds), as the CMSR-62 issue sample. */
+/**
+ * savePurchases body (without tin / bhfId, which the client adds), as the CMSR-62 issue sample. A supplier refund
+ * is rcptTyCd R; accepted, it is status 05 (Refunded) with orgInvcNo = our original purchase number.
+ */
 function savePurchasesBody(input: {
   invcNo: number;
   sale: IncomingSale;
@@ -297,27 +336,29 @@ function savePurchasesBody(input: {
   paymentTypeCd: string;
   now: Date;
   user: { username: string; fullName: string | null };
+  orgInvcNo?: number;
 }) {
   const { sale, now } = input;
+  const refund = isRefundSale(sale);
   const user = input.user.fullName || input.user.username;
   return {
     invcNo: input.invcNo,
-    orgInvcNo: 0,
+    orgInvcNo: input.orgInvcNo ?? 0,
     spplrTin: sale.spplrTin,
     spplrBhfId: sale.spplrBhfId,
     spplrNm: sale.spplrNm,
     spplrInvcNo: sale.spplrInvcNo,
     regTyCd: 'A',
     pchsTyCd: 'N',
-    rcptTyCd: 'P',
+    rcptTyCd: refund ? 'R' : 'P',
     pmtTyCd: input.paymentTypeCd,
-    pchsSttsCd: input.status,
+    pchsSttsCd: refund && input.status === '02' ? '05' : input.status,
     cfmDt: vsdcDateTime(sale.cfmDt) ?? toVsdcDateTime(now),
     pchsDt: sale.salesDt && /^\d{8}$/.test(sale.salesDt) ? sale.salesDt : toVsdcDate(now),
-    wrhsDt: input.status === '02' ? toVsdcDateTime(now) : '',
+    wrhsDt: input.status === '02' && !refund ? toVsdcDateTime(now) : '',
     cnclReqDt: '',
     cnclDt: input.status === '04' ? toVsdcDateTime(now) : '',
-    rfdDt: '',
+    rfdDt: refund && input.status === '02' ? toVsdcDateTime(now) : '',
     totItemCnt: sale.itemList.length,
     taxblAmtA: vsdc2(sale.taxblAmtA),
     taxblAmtB: vsdc2(sale.taxblAmtB),
@@ -377,8 +418,10 @@ function purchaseData(input: {
   status: 'APPROVED' | 'CANCELLED';
   paymentTypeCd: string;
   now: Date;
+  original?: { id: string; invcNo: number | null };
 }): Prisma.PurchaseUncheckedCreateInput {
   const { sale, now } = input;
+  const refund = isRefundSale(sale);
   return {
     companyId: input.ctx.companyId,
     branchId: input.ctx.branchId,
@@ -386,22 +429,24 @@ function purchaseData(input: {
     supplierName: sale.spplrNm ?? sale.spplrTin,
     totalAmount: d2(sale.totAmt),
     // CMSR-70: a credit purchase (payment type 02) is owed to the supplier until payments reduce it.
-    openBalance: input.paymentTypeCd === '02' ? d2(sale.totAmt) : '0',
+    openBalance: input.paymentTypeCd === '02' && !refund ? d2(sale.totAmt) : '0',
     purchasedAt: now,
     deviceId: input.deviceId,
     warehouseId: input.warehouseId,
     invcNo: input.invcNo,
     registrationType: 'A',
-    receiptTypeCd: 'P',
+    receiptTypeCd: refund ? 'R' : 'P',
     paymentTypeCd: input.paymentTypeCd,
-    status: input.status,
+    status: refund && input.status === 'APPROVED' ? 'REFUNDED' : input.status,
+    orgInvcNo: input.original?.invcNo ?? 0,
+    originalPurchaseId: input.original?.id ?? null,
     supplierId: input.supplierId,
     spplrTin: sale.spplrTin,
     spplrBhfId: sale.spplrBhfId,
     spplrInvcNo: sale.spplrInvcNo,
     spplrSdcId: sale.spplrSdcId,
     purchaseCode: sale.prcOrdCd && /^[A-Za-z0-9]{1,6}$/.test(sale.prcOrdCd) ? sale.prcOrdCd : null,
-    warehousedAt: input.status === 'APPROVED' ? now : null,
+    warehousedAt: input.status === 'APPROVED' && !refund ? now : null,
     taxblAmtA: d2(sale.taxblAmtA),
     taxblAmtB: d2(sale.taxblAmtB),
     taxblAmtC: d2(sale.taxblAmtC),
@@ -419,8 +464,8 @@ function purchaseData(input: {
     remark: sale.remark,
     createdById: input.ctx.userId,
     lines: {
-      create: input.lines.map(({ item, ours }) => ({
-        itemSeq: item.itemSeq,
+      create: input.lines.map(({ item, ours, bookedSeq }) => ({
+        itemSeq: bookedSeq ?? item.itemSeq,
         itemId: ours?.id ?? null,
         spplrItemCd: item.itemCd.slice(0, 20),
         spplrItemClsCd: item.itemClsCd?.slice(0, 10) ?? null,
@@ -440,6 +485,36 @@ function purchaseData(input: {
       })),
     },
   };
+}
+
+/**
+ * The purchase a supplier refund returns goods from: this supplier's, approved, with enough of every refunded item
+ * not yet returned. Locks it and gives each refund line that purchase's line number (manual returns count by it).
+ */
+async function returnedFrom(tx: Tx, input: { originalPurchaseId?: string; supplierId: string; lines: BookedLine[]; ctx: PurchaseContext }) {
+  const { originalPurchaseId, ctx } = input;
+  if (!originalPurchaseId) {
+    throw new AppError(422, 'ORIGINAL_PURCHASE_REQUIRED', 'This is a refund from the supplier: choose the purchase it returns goods from', { field: 'originalPurchaseId' });
+  }
+  await tx.$queryRaw`SELECT "id" FROM "Purchase" WHERE "id" = ${originalPurchaseId}::uuid FOR UPDATE`;
+  const original = await tx.purchase.findFirst({
+    where: { id: originalPurchaseId, companyId: ctx.companyId, branchId: ctx.branchId, supplierId: input.supplierId, receiptTypeCd: 'P', status: 'APPROVED' },
+    include: { lines: true },
+  });
+  if (!original) throw new AppError(422, 'ORIGINAL_PURCHASE_INVALID', 'Choose an approved purchase from this supplier', { field: 'originalPurchaseId' });
+  const returned = await returnedQtyBySeq(tx, original.id);
+  const used = new Set<number>();
+  for (const line of input.lines) {
+    const source = original.lines.find(
+      (candidate) => candidate.itemId === line.ours?.id && !used.has(candidate.itemSeq) && new Prisma.Decimal(candidate.qty).minus(returned.get(candidate.itemSeq) ?? 0).greaterThanOrEqualTo(line.item.qty),
+    );
+    if (!source) {
+      throw new AppError(422, 'RETURN_EXCEEDS_PURCHASED', `Purchase ${original.purchaseNo} does not have ${line.item.qty} of ${line.item.itemNm} left to return`, { field: 'originalPurchaseId' });
+    }
+    used.add(source.itemSeq);
+    line.bookedSeq = source.itemSeq;
+  }
+  return original;
 }
 
 export async function acceptIncoming(id: string, input: AcceptIncomingPurchase, ctx: PurchaseContext): Promise<IncomingPurchaseDetailDto> {
@@ -469,14 +544,16 @@ export async function acceptIncoming(id: string, input: AcceptIncomingPurchase, 
       ).map((item) => [item.id, item]),
     );
     const lines: BookedLine[] = resolved.map(([item, itemId]) => ({ item, ours: ours.get(itemId!) ?? null }));
+    const refund = isRefundSale(sale);
+    const original = refund ? await returnedFrom(tx, { originalPurchaseId: input.originalPurchaseId, supplierId: supplier.id, lines, ctx }) : undefined;
 
     const deviceId = await ledger.branchStockDeviceId(tx, ctx.branchId);
-    const warehouse = await resolveWarehouse(tx, ctx.branchId, input.warehouseId);
+    const warehouse = await resolveWarehouse(tx, ctx.branchId, input.warehouseId ?? original?.warehouseId ?? undefined);
     const invcNo = await nextPurchaseInvcNo(tx, deviceId);
     const now = new Date();
     const paymentTypeCd = sale.pmtTyCd && /^\d{2}$/.test(sale.pmtTyCd) ? sale.pmtTyCd : '01';
     const purchase = await tx.purchase.create({
-      data: purchaseData({ ctx, row, sale, lines, deviceId, warehouseId: warehouse.id, invcNo, supplierId: supplier.id, status: 'APPROVED', paymentTypeCd, now }),
+      data: purchaseData({ ctx, row, sale, lines, deviceId, warehouseId: warehouse.id, invcNo, supplierId: supplier.id, status: 'APPROVED', paymentTypeCd, now, original }),
     });
     const user = await tx.user.findUniqueOrThrow({ where: { id: ctx.userId }, select: { username: true, fullName: true } });
     // savePurchases first, then the stock messages: the outbox sends a device's rows in order.
@@ -485,29 +562,54 @@ export async function acceptIncoming(id: string, input: AcceptIncomingPurchase, 
       endpoint: SAVE_PURCHASES_PATH,
       sourceType: PURCHASE_SOURCE_TYPE,
       sourceId: purchase.id,
-      payload: savePurchasesBody({ invcNo, sale, lines, status: '02', paymentTypeCd, now, user }) as unknown as Prisma.InputJsonValue,
+      payload: savePurchasesBody({ invcNo, sale, lines, status: '02', paymentTypeCd, now, user, orgInvcNo: original?.invcNo ?? 0 }) as unknown as Prisma.InputJsonValue,
     });
-    await ledger.post(tx, {
-      branchId: ctx.branchId,
-      deviceId,
-      warehouseId: warehouse.id,
-      sarTyCd: '02',
-      registrationType: 'A',
-      occurredAt: now,
-      sourceType: 'PURCHASE',
-      sourceId: purchase.id,
-      custTin: sale.spplrTin,
-      custNm: sale.spplrNm?.slice(0, 60) ?? null,
-      custBhfId: sale.spplrBhfId,
-      userId: ctx.userId,
-      // Stock enters at the purchase cost excluding VAT (the VAT is claimed back), which moves the average.
-      lines: lines.map(({ item, ours: our }) => ({
-        itemId: our!.id,
-        qty: String(item.qty),
-        unitPrice: String(item.prc),
-        unitCost: round2(new Prisma.Decimal(item.taxblAmt).minus(item.taxAmt).dividedBy(item.qty)).toString(),
-      })),
-    });
+    if (original) {
+      // Goods go back to the supplier: stock out 12 at the current average, never below zero.
+      await ledger.post(tx, {
+        branchId: ctx.branchId,
+        deviceId,
+        warehouseId: warehouse.id,
+        sarTyCd: '12',
+        registrationType: 'A',
+        occurredAt: now,
+        sourceType: 'PURCHASE',
+        sourceId: purchase.id,
+        custTin: sale.spplrTin,
+        custNm: sale.spplrNm?.slice(0, 60) ?? null,
+        custBhfId: sale.spplrBhfId,
+        allowNegative: false,
+        userId: ctx.userId,
+        lines: lines.map(({ item, ours: our }) => ({ itemId: our!.id, qty: String(item.qty), unitPrice: String(item.prc) })),
+      });
+      // Returning goods bought on credit reduces what we still owe for that purchase (never below 0).
+      const open = new Prisma.Decimal(original.openBalance.toString());
+      if (open.greaterThan(0)) {
+        await tx.purchase.update({ where: { id: original.id }, data: { openBalance: Prisma.Decimal.max(open.minus(d2(sale.totAmt)), 0).toFixed(2) } });
+      }
+    } else {
+      await ledger.post(tx, {
+        branchId: ctx.branchId,
+        deviceId,
+        warehouseId: warehouse.id,
+        sarTyCd: '02',
+        registrationType: 'A',
+        occurredAt: now,
+        sourceType: 'PURCHASE',
+        sourceId: purchase.id,
+        custTin: sale.spplrTin,
+        custNm: sale.spplrNm?.slice(0, 60) ?? null,
+        custBhfId: sale.spplrBhfId,
+        userId: ctx.userId,
+        // Stock enters at the purchase cost excluding VAT (the VAT is claimed back), which moves the average.
+        lines: lines.map(({ item, ours: our }) => ({
+          itemId: our!.id,
+          qty: String(item.qty),
+          unitPrice: String(item.prc),
+          unitCost: round2(new Prisma.Decimal(item.taxblAmt).minus(item.taxAmt).dividedBy(item.qty)).toString(),
+        })),
+      });
+    }
     await accountingHook.postPurchase(tx, purchase.id);
     await tx.rraIncomingPurchase.update({
       where: { id: row.id },

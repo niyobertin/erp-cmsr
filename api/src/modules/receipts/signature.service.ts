@@ -112,6 +112,9 @@ export async function saveFromSaveSales(tx: Tx, input: SaveSignatureInput) {
       mrcNo: data.mrcNo,
       qrPayload,
       rawResponse: input.response as unknown as Prisma.InputJsonValue,
+      // The clock now, under the device row lock taken above, not the transaction's start (the column default):
+      // a Z report holding that lock either includes this receipt or closes before this time (CMSR-76).
+      createdAt: new Date(),
     },
   });
   return { signature, mismatches };

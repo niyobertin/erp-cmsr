@@ -7,8 +7,8 @@
  *
  * Block order (CIS spec §11–17 examples, pages 6–10):
  *   RRA logo → header (trade name, address, TIN) → [COPY / TRAINING MODE / PROFORMA] → [REFUND +
- *   REF. NORMAL RECEIPT#] → top message → client → items (+ discount line) → [THIS IS NOT AN OFFICIAL
- *   RECEIPT] → totals per tax label → payments → ITEMS NUMBER → [title again] → SDC INFORMATION
+ *   REF. NORMAL RECEIPT#] → top message → client → items (+ discount line) → totals per tax label →
+ *   [THIS IS NOT AN OFFICIAL RECEIPT] → payments → ITEMS NUMBER → [title again] → SDC INFORMATION
  *   (date, time, SDC ID, RECEIPT NUMBER A/B RT, internal data, signature, QR) → CIS block (receipt
  *   number, date, time, MRC, version) → bottom message.
  *
@@ -245,11 +245,6 @@ export function renderLayout(input: ReceiptInput): ReceiptBlock[] {
   }
   separator();
 
-  if (title) {
-    center(NOT_OFFICIAL, 'double');
-    separator();
-  }
-
   const totals = input.totals;
   blocks.push({
     type: 'pair',
@@ -285,6 +280,11 @@ export function renderLayout(input: ReceiptInput): ReceiptBlock[] {
   blocks.push(...taxLines);
   blocks.push({ type: 'pair', left: 'TOTAL TAX', right: money(totals.totTaxAmt, refund) });
   separator();
+  // RRA #55, CIS §11: the warning comes after the tax calculation.
+  if (title) {
+    center(NOT_OFFICIAL, 'double');
+    separator();
+  }
 
   if (label !== 'PS') {
     for (const payment of input.payments)

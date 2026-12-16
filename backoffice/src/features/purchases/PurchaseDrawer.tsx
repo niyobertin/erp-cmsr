@@ -62,6 +62,7 @@ function Body({ purchase, canManage, onClose }: { purchase: PurchaseDetailDto; c
         <div><dt className="text-xs font-semibold text-slate-500">{t.date}</dt><dd>{purchase.purchaseDate}</dd></div>
         <div><dt className="text-xs font-semibold text-slate-500">{t.total}</dt><dd className="font-mono font-semibold">{isReturn ? '-' : ''}{formatMoney(purchase.totalAmount)}</dd></div>
         <div><dt className="text-xs font-semibold text-slate-500">{t.vat}</dt><dd className="font-mono">{formatMoney(purchase.totTaxAmt)}</dd></div>
+        <div><dt className="text-xs font-semibold text-slate-500">{t.purchaseCode}</dt><dd className="font-mono">{purchase.purchaseCode ?? '—'}</dd></div>
         {purchase.remark && <div className="col-span-2"><dt className="text-xs font-semibold text-slate-500">{t.remark}</dt><dd>{purchase.remark}</dd></div>}
         {purchase.syncError && <div className="col-span-2 rounded-lg bg-red-50 p-3 text-red-800" role="alert">{purchase.syncError}</div>}
       </dl>

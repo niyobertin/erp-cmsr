@@ -50,9 +50,9 @@ cert('T18', 'Receipt layouts for every label and the A4 / roll formats', '#17, #
     if (label !== 'NR') expect(response.body.receiptText).toContain('THIS IS NOT AN OFFICIAL RECEIPT');
     attach(`receipt-${label}.txt`, response.body.receiptText);
   }
-  // A4 invoice (and 80 mm roll) PDFs for the same sale.
-  for (const format of ['A4', 'MM80']) {
-    const pdf = await stack.call('get', `/api/v1/sales/invoices/${ns.body.invoice.id}/receipt.pdf?format=${format}`).buffer(true).parse((res, cb) => {
+  // A4 invoice and 80 mm roll PDFs: the original NS can be downloaded once, so the 80 mm one is its copy (CS).
+  for (const [format, invoiceId] of [['A4', ns.body.invoice.id], ['MM80', cs.body.invoice.id]] as const) {
+    const pdf = await stack.call('get', `/api/v1/sales/invoices/${invoiceId}/receipt.pdf?format=${format}`).buffer(true).parse((res, cb) => {
       const chunks: Buffer[] = [];
       res.on('data', (c: Buffer) => chunks.push(c));
       res.on('end', () => cb(null, Buffer.concat(chunks)));

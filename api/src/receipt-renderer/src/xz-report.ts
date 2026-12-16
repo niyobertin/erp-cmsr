@@ -52,7 +52,7 @@ export function renderXzReport(data: XZReportData, width: 40 | 48): string {
 
   section('PAYMENTS BY METHOD (sales / refunds)');
   if (data.paymentsByMethod.length === 0) out.push('none');
-  for (const row of data.paymentsByMethod) pair(`Method ${row.methodCd}`, `${group(row.sales)} / ${group(row.refunds)}`);
+  for (const row of data.paymentsByMethod) pair(row.methodName ?? `Method ${row.methodCd}`, `${group(row.sales)} / ${group(row.refunds)}`);
 
   out.push(rule);
   pair('CIS', data.cisDesignation);

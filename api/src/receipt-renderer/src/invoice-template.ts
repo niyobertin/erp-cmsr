@@ -9,7 +9,7 @@
  */
 import { round2, type DecimalLike } from '@cmsr/tax-engine';
 import { PRINT_FORMATS, type PrintFormat } from '@cmsr/shared';
-import { toQrDataUrl } from './sdc-format.js';
+import { dash4, toQrDataUrl } from './sdc-format.js';
 import type { ReceiptInput, ReceiptLine } from './receipt.js';
 
 export const INVOICE_FORMATS = PRINT_FORMATS;
@@ -243,6 +243,8 @@ const A4_CSS = `
   .footer .thanks{font-weight:bold;text-align:center;font-size:6.4pt}
   .footer .thanks-line{text-align:center;font-size:5.8pt;margin-top:0.5mm}
   .footer .cis{font-size:5.1pt;margin-top:2.5mm}
+  .center .title,.official{text-align:center;font-weight:bold;font-size:13pt;line-height:1.15}
+  .official{margin-top:2mm}
 `;
 
 const MM80_CSS = `
@@ -255,7 +257,7 @@ const MM80_CSS = `
   .rra{width:9.9mm;height:9.9mm;object-fit:contain}
   .company{text-align:center}
   .company b{font-size:7.5pt}
-  .title{text-align:center;font-weight:bold;font-size:12pt;margin:2mm 0 0}
+  .title{text-align:center;font-weight:bold;font-size:14pt;margin:2mm 0 0}
   .subtitle{text-align:center;font-weight:bold;font-size:8pt;margin:0}
   .note{text-align:center;font-weight:bold;font-size:7pt;margin:1mm 0}
   .dash{margin:1.6mm 0}
@@ -266,7 +268,7 @@ const MM80_CSS = `
   .item .discount{display:flex;justify-content:space-between}
   .total-row{display:flex;justify-content:space-between}
   .total-row.bold{font-weight:bold}
-  .official{text-align:center;font-weight:bold;font-size:12.4pt;line-height:1.15;margin:2mm 0}
+  .official{text-align:center;font-weight:bold;font-size:14pt;line-height:1.15;margin:2mm 0}
   .sdc-title{text-align:center;font-weight:bold;font-size:5.6pt}
   .sdc{font-size:7pt}
   .qr{text-align:center;margin:1.5mm 0}
@@ -312,7 +314,7 @@ async function a4Body(input: ReceiptInput, parts: BodyParts): Promise<string> {
     .map((text) => `<div class="title">${escapeHtml(String(text))}</div>`)
     .join('');
   return `<div class="sheet">
-    ${input.label === 'CS' || input.label === 'CR' ? '<div class="copy-watermark" data-watermark="COPY" aria-hidden="true">COPY</div>' : ''}
+    ${parts.title ? `<div class="copy-watermark" data-watermark="${parts.title}" aria-hidden="true">${parts.title}</div>` : ''}
     <div class="top">
       ${parts.companyLogo ? `<img class="logo" src="${escapeHtml(parts.companyLogo)}" alt="Company logo">` : '<span></span>'}
       <div class="company"><b>${escapeHtml(input.company.tradeName)}</b>${address}</div>
@@ -320,7 +322,6 @@ async function a4Body(input: ReceiptInput, parts: BodyParts): Promise<string> {
     </div>
     <hr class="dash" style="margin-top:4mm">
     <div class="center" style="margin-top:1.5mm">${titleBlock}</div>
-    ${parts.title ? `<div class="official">${NOT_OFFICIAL}</div>` : ''}
     <div class="parties">
       <div class="box to">
         <div class="title">INVOICE TO</div>
@@ -348,15 +349,18 @@ async function a4Body(input: ReceiptInput, parts: BodyParts): Promise<string> {
         <div class="title">SDC INFORMATION</div>
         ${parts.sdcAt ? `<hr class="dash" style="margin:1mm 0"><div>Date: ${parts.sdcAt.date} Time: ${parts.sdcAt.time}</div>` : ''}
         ${parts.sdc ? `<div>SDC ID: ${escapeHtml(parts.sdc.sdcId)}</div><div>RECEIPT NUMBER: ${escapeHtml(parts.counter)}</div>` : ''}
-        ${parts.signed && parts.sdc?.internalData ? `<div>Internal Data:${escapeHtml(parts.sdc.internalData)}</div>` : ''}
-        ${parts.signed && parts.sdc?.signature ? `<div>Receipt Signature:${escapeHtml(parts.sdc.signature)}</div>` : ''}
+        ${parts.signed && parts.sdc?.internalData ? `<div>Internal Data:${escapeHtml(dash4(parts.sdc.internalData))}</div>` : ''}
+        ${parts.signed && parts.sdc?.signature ? `<div>Receipt Signature:${escapeHtml(dash4(parts.sdc.signature))}</div>` : ''}
         <hr class="dash" style="margin:1.2mm 0">
         <div>RECEIPT NUMBER: ${input.cis.receiptNo}</div>
         <div>DATE: ${parts.cisAt.date} TIME: ${parts.cisAt.time}</div>
         <div>MRC: ${escapeHtml(input.cis.mrc)}</div>
       </div>
       <div class="qr">${parts.qr ? `<img src="${escapeHtml(parts.qr)}" alt="QR">` : ''}</div>
-      <table class="totals"><tbody>${totalRows}</tbody></table>
+      <div>
+        <table class="totals"><tbody>${totalRows}</tbody></table>
+        ${parts.title ? `<div class="official">${NOT_OFFICIAL}</div>` : ''}
+      </div>
     </div>
     <hr class="dash" style="margin-top:3mm">
     <div class="footer">
@@ -403,7 +407,7 @@ async function mm80Body(input: ReceiptInput, parts: BodyParts): Promise<string> 
     .filter(Boolean)
     .map((text) => escapeHtml(String(text)));
   return `<div class="sheet">
-    ${input.label === 'CS' || input.label === 'CR' ? '<div class="copy-watermark" data-watermark="COPY" aria-hidden="true">COPY</div>' : ''}
+    ${parts.title ? `<div class="copy-watermark" data-watermark="${parts.title}" aria-hidden="true">${parts.title}</div>` : ''}
     <div class="top">
       ${parts.companyLogo ? `<img class="logo" src="${escapeHtml(parts.companyLogo)}" alt="Company logo">` : '<span></span>'}
       <div class="company"><b>${escapeHtml(input.company.tradeName)}</b>${address}</div>
@@ -422,16 +426,16 @@ async function mm80Body(input: ReceiptInput, parts: BodyParts): Promise<string> 
     <hr class="dash">
     ${items}
     <hr class="dash">
-    ${parts.title ? `<div class="official">${NOT_OFFICIAL}</div><hr class="dash">` : ''}
     ${totals}
+    ${parts.title ? `<hr class="dash"><div class="official">${NOT_OFFICIAL}</div>` : ''}
     ${input.payments.length ? '<hr class="dash">' + payments : ''}
     <div class="total-row"><span>ITEMS NUMBER</span><span>${input.lines.length}</span></div>
     <hr class="dash">
     <div class="sdc-title">SDC INFORMATION</div>
     ${parts.sdcAt ? `<div class="sdc">Date: ${parts.sdcAt.date} Time: ${parts.sdcAt.time}</div>` : ''}
     ${parts.sdc ? `<div class="sdc">SDC ID: ${escapeHtml(parts.sdc.sdcId)}</div><div class="sdc">RECEIPT NUMBER: ${escapeHtml(parts.counter)}</div>` : ''}
-    ${parts.signed && parts.sdc?.internalData ? `<div class="sdc" style="word-break:break-all">Internal Data:${escapeHtml(parts.sdc.internalData)}</div>` : ''}
-    ${parts.signed && parts.sdc?.signature ? `<div class="sdc">Receipt Signature:${escapeHtml(parts.sdc.signature)}</div>` : ''}
+    ${parts.signed && parts.sdc?.internalData ? `<div class="sdc" style="word-break:break-all">Internal Data:${escapeHtml(dash4(parts.sdc.internalData))}</div>` : ''}
+    ${parts.signed && parts.sdc?.signature ? `<div class="sdc">Receipt Signature:${escapeHtml(dash4(parts.sdc.signature))}</div>` : ''}
     ${parts.qr ? `<div class="qr"><img src="${escapeHtml(parts.qr)}" alt="QR"></div>` : ''}
     <hr class="dash">
     <div class="sdc">RECEIPT NUMBER: ${input.cis.receiptNo}</div>

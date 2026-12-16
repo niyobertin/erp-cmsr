@@ -6,6 +6,8 @@ import { prisma } from '../../lib/prisma.js';
 import { createCompanyWithDevice, startFakeVsdc, vsdcOk } from '../../test/fakeVsdc.js';
 import { createSaleItem, seedSaleCodeLists, stockIn } from '../../test/salesFixtures.js';
 import { SAVE_SALES_PATH } from '../sales/sales.service.js';
+import * as ledger from '../stock/stockLedger.service.js';
+import { ensureDefaultWarehouse } from '../stock/warehouses.service.js';
 import { toKigaliIsoDate } from '@cmsr/shared';
 
 const app = createApp();
@@ -77,5 +79,23 @@ describe('PLU report (CMSR-77, T21)', () => {
     const empty = (await request(app).get('/api/v1/reports/plu?from=2020-01-01&to=2020-01-02').set(setup.admin.auth).expect(200)).body;
     expect(empty.rows).toEqual([]);
     await request(app).get(`/api/v1/reports/plu?from=${today}&to=2020-01-01`).set(setup.admin.auth).expect(400);
+  });
+
+  it('gives the price sold at, and the stock as it was at the end of the interval', async () => {
+    const tea = await createSaleItem(setup.company.id, { name: 'Tea', defaultPrice: '1000', taxTyCd: 'B' });
+    await stockIn(setup, [{ itemId: tea.id, qty: 10 }]);
+    await sell([{ itemId: tea.id, qty: 1 }], 1000);
+    await prisma.item.update({ where: { id: tea.id }, data: { defaultPrice: '2000' } });
+    await sell([{ itemId: tea.id, qty: 3 }], 6000);
+    await prisma.item.update({ where: { id: tea.id }, data: { defaultPrice: '9999' } }); // today's price is not reported
+    // Goods received after the interval are not part of its remaining stock.
+    await prisma.$transaction(async (tx) => {
+      const warehouse = await ensureDefaultWarehouse(tx, setup.hq);
+      await ledger.post(tx, { branchId: setup.hq.id, deviceId: setup.device.id, warehouseId: warehouse.id, sarTyCd: '06', registrationType: 'M', occurredAt: new Date(Date.now() + 3 * 86_400_000), sourceType: 'ADJUSTMENT', userId: setup.admin.user.id, lines: [{ itemId: tea.id, qty: '100', unitPrice: '0' }] });
+    });
+
+    const today = toKigaliIsoDate();
+    const res = (await request(app).get(`/api/v1/reports/plu?from=${today}&to=${today}`).set(setup.admin.auth).expect(200)).body;
+    expect(res.rows.find((r: { name: string }) => r.name === 'Tea')).toMatchObject({ unitPrice: '1750.00', priceVaries: true, qtySold: '4.000', amount: '7000.00', remainingStock: '6.000' });
   });
 });

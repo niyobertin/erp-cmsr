@@ -14,12 +14,12 @@ vi.mock('../../lib/api.js', () => ({ api: { get: apiGet, post: apiPost }, sessio
 const { IncomingPurchasesPage } = await import('./IncomingPurchasesPage.js');
 
 const row = {
-  id: 'p1', spplrTin: '999991111', spplrNm: 'SYNTHETIC SUPPLIER LTD', spplrBhfId: '00', spplrInvcNo: 2, salesDate: '20261201', itemCount: 1,
+  id: 'p1', spplrTin: '999991111', spplrNm: 'SYNTHETIC SUPPLIER LTD', spplrBhfId: '00', spplrInvcNo: 2, isRefund: false, salesDate: '20261201', itemCount: 1,
   totAmt: '7000.00', totTaxAmt: '1067.80', status: 'NEW' as const, receivedAt: '2026-12-10T08:00:00Z', decidedAt: null, reason: null, purchaseId: null, purchaseInvcNo: null,
 };
 const listDto: IncomingPurchaseListDto = { data: [row], page: 1, pageSize: 25, total: 1 };
 const detail: IncomingPurchaseDetailDto = {
-  ...row, supplierId: null,
+  ...row, supplierId: null, originalCandidates: [], purchaseCode: 'AB12CD',
   lines: [{ itemSeq: 1, itemCd: 'RW1NTXU0000001', itemClsCd: '5059690800', itemNm: 'Synthetic juice', qty: '2.000', unitPrice: '3500.00', taxTyCd: 'B', taxableAmt: '7000.00', taxAmt: '1067.80', totAmt: '7000.00', mappedItem: null }],
 };
 
