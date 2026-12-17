@@ -9,6 +9,8 @@ const environmentSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
   APP_TZ: z.string().default('Africa/Kigali'),
+  // Reverse proxies in front of the API: with them, the caller's address (audit log, rate limits) is read from X-Forwarded-For.
+  TRUST_PROXY: z.coerce.number().int().min(0).default(0),
   DATABASE_URL: z.string().url(),
   REDIS_URL: z.string().url(),
   JWT_ACCESS_SECRET: z.string().min(1),

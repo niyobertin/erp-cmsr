@@ -1,0 +1,81 @@
+# Production: web (HTTPS), API, worker, PostgreSQL and Redis. No VSDC simulator, no default secrets.
+#   cp infra/.env.production.example infra/.env.production   # then fill it in
+#   docker compose -f infra/docker-compose.prod.yml --env-file infra/.env.production up -d --build
+name: cmsr-erp
+
+x-api: &api
+  build: { context: .., dockerfile: infra/Dockerfile.api }
+  image: cmsr-erp-api
+  restart: unless-stopped
+  env_file: [.env.production]
+  volumes:
+    - backups:/var/backups/cmsr
+    - expense-files:/var/lib/cmsr/expense-files
+
+x-fixed-env: &fixed
+  NODE_ENV: production
+  PORT: "3000"
+  REDIS_URL: redis://redis:6379/0
+  DATABASE_URL: postgresql://erp:${POSTGRES_PASSWORD:?set it in infra/.env.production}@postgres:5432/erp_cmsr
+  CORS_ORIGINS: https://${SITE_ADDRESS:?set it in infra/.env.production}
+  BACKUP_DIR: /var/backups/cmsr
+  EXPENSE_FILES_DIR: /var/lib/cmsr/expense-files
+  TRUST_PROXY: "1"
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: erp
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in infra/.env.production}
+      POSTGRES_DB: erp_cmsr
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U erp -d erp_cmsr"], interval: 5s, retries: 20 }
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes: [redisdata:/data]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, retries: 20 }
+
+  api:
+    <<: *api
+    environment: *fixed
+    # Creates or upgrades the database, adds the roles and tax types, then serves.
+    command: ["sh", "-c", "pnpm exec prisma migrate deploy --schema prisma/schema.prisma && pnpm exec tsx src/scripts/seed.ts && exec pnpm exec tsx src/server.ts"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/v1/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      retries: 30
+      start_period: 30s
+
+  worker:
+    <<: *api
+    environment: *fixed
+    command: ["pnpm", "exec", "tsx", "src/worker/index.ts"]
+    depends_on:
+      api: { condition: service_healthy }
+
+  web:
+    build: { context: .., dockerfile: infra/Dockerfile.web }
+    image: cmsr-erp-web
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS}
+    ports: ["80:80", "443:443"]
+    volumes: [caddydata:/data, caddyconfig:/config]
+    depends_on:
+      api: { condition: service_healthy }
+
+volumes:
+  pgdata:
+  redisdata:
+  backups:
+  expense-files:
+  caddydata:
+  caddyconfig:

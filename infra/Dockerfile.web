@@ -1,0 +1,12 @@
+# The back office, built once and served by Caddy, which also forwards /api and /socket.io to the API.
+FROM node:20-bookworm-slim AS build
+RUN corepack enable
+WORKDIR /app
+COPY pnpm-lock.yaml pnpm-workspace.yaml package.json tsconfig.base.json ./
+COPY api ./api
+COPY backoffice ./backoffice
+RUN pnpm install --frozen-lockfile --filter @cmsr/backoffice... && pnpm --filter @cmsr/backoffice build
+
+FROM caddy:2
+COPY infra/Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /app/backoffice/dist /srv

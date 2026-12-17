@@ -1,0 +1,19 @@
+# One address for the whole system. A public domain gets a certificate by itself; "localhost", an IP address or
+# a *.local name gets one from Caddy's own authority, which each till has to trust once.
+{$SITE_ADDRESS:localhost} {
+	encode gzip
+
+	@backend path /api/* /socket.io/*
+	handle @backend {
+		reverse_proxy api:3000
+	}
+
+	handle {
+		root * /srv
+		# The service worker and the page itself must be re-checked, so that an upgrade reaches the tills.
+		@shell path / /index.html /sw.js /manifest.webmanifest
+		header @shell Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

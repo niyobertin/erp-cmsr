@@ -63,3 +63,11 @@ jobs:
       # T01–T28 against the VSDC simulator. They do not count as a run on the RRA Test VSDC.
       - name: Certification tests (simulator)
         run: pnpm --filter @cmsr/api cert:run
+
+  deployment:
+    name: Production stack starts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./infra/smoke.sh

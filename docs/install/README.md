@@ -20,7 +20,7 @@ For the person who installs the system on the business's server. Version 1.0.0.
 | 5432 | PostgreSQL (keep it private) |
 | 6379 | Redis (keep it private) |
 | 3000 | API |
-| 8080 | Back office (web server in front of the static files) |
+| 80, 443 | Back office and API over HTTPS (the web container) |
 | 8089 | VSDC simulator (**development only**) |
 | 8080 / 8443 | The RRA VSDC on Tomcat (see section 5; give it a port that does not clash) |
 
@@ -30,20 +30,18 @@ Open only the back-office and API ports to the shop network. Never expose Postgr
 
 ```bash
 git clone <repository> erp-cmsr && cd erp-cmsr
-cp .env.example .env          # then edit the values in section 4
-docker compose up -d --build  # postgres, redis, api, worker
-docker compose logs -f api    # wait for "listening"
+cp infra/.env.production.example infra/.env.production   # then fill it in (section 4)
+docker compose -f infra/docker-compose.prod.yml --env-file infra/.env.production up -d --build
 ```
 
-The API container runs `prisma migrate deploy` at start, so the database schema is created and upgraded by itself. Create the first administrator by opening the back office and completing the **setup wizard**.
+This starts PostgreSQL, Redis, the API, the worker and a web server (Caddy) that serves the back office over HTTPS and forwards `/api` to the API. Only ports 80 and 443 are opened. The database is created and upgraded by itself at start.
 
-The default `docker-compose.yml` is a **local stack with a VSDC simulator** and development secrets. For production:
+- **Public domain:** point it at the server and put it in `SITE_ADDRESS`; the certificate is obtained and renewed automatically.
+- **Shop network (IP address or `*.local` name):** Caddy signs its own certificate. Copy `/data/caddy/pki/authorities/local/root.crt` out of the `web` container and trust it on every till.
 
-1. Remove the `vsdc-sim` service.
-2. Replace every secret (section 4) and set `NODE_ENV=production`.
-3. Put the back office and API behind HTTPS (a reverse proxy such as nginx or Caddy).
-4. Store the PostgreSQL data and the backup folder on disks that are backed up off the server.
-5. **Never load the demo data** (`pnpm db:seed:demo` refuses to run in production).
+Open `https://<SITE_ADDRESS>`, create the first account on the sign-up page, then create the company: that account becomes its administrator.
+
+The plain `docker compose up` at the repository root is a **development stack** with a VSDC simulator and known secrets. Never use it for real sales.
 
 ## 4. Environment variables
 
@@ -102,7 +100,7 @@ The WAR file and the approved credentials come from RRA after the application is
 
 ```bash
 git pull
-docker compose up -d --build
+docker compose -f infra/docker-compose.prod.yml --env-file infra/.env.production up -d --build
 ```
 
 The database migrations run on start. Check Help > About for the new version and build, and keep `CIS_VERSION` equal to the release. Roll back by restoring the backup you took before the upgrade.
@@ -111,7 +109,7 @@ The database migrations run on start. Check Help > About for the new version and
 
 | Problem | Check |
 |---|---|
-| "VSDC blocked" | `docker compose logs api worker`, the VSDC computer, `VSDC_BASE_URL`, firewall |
+| "VSDC blocked" | `docker compose -f infra/docker-compose.prod.yml logs api worker`, the VSDC computer, `VSDC_BASE_URL`, firewall |
 | Initialization answers 901 | TIN, branch id and serial are not the approved ones |
 | Items stay "Pending" | The worker container is not running (`docker compose ps`) |
 | Cannot sign in after restore | `JWT_*` and `APP_ENCRYPTION_KEY` differ from the old server |

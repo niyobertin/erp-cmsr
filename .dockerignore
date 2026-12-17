@@ -4,3 +4,14 @@ node_modules
 .git
 .env
 coverage
+**/.env
+**/.env.*
+!**/.env.example
+**/backups/*.enc
+api/backups
+backups
+api/data
+**/.dev-mail
+evidence
+dist
+.claude

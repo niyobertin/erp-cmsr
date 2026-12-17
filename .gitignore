@@ -29,3 +29,5 @@ api/backups/
 
 # CMSR-72 expense receipt scans
 /api/data/
+# Production secrets
+infra/.env.production
