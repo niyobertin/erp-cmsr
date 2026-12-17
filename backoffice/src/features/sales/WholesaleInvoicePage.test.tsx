@@ -50,11 +50,11 @@ function renderPage(permissions = ['sales.create']) {
 }
 
 async function fillCart() {
-  // The options arrive with the lists; a select cannot take a value before its option exists.
-  await screen.findByRole('option', { name: /Big Buyer Ltd/ });
-  fireEvent.change(screen.getByLabelText(/^Customer/), { target: { value: CUSTOMER } });
-  await screen.findByRole('option', { name: /Sugar 50kg/ });
-  fireEvent.change(screen.getByRole('combobox', { name: 'Add item' }), { target: { value: ITEM } });
+  // The options arrive with the lists: open each list and wait for its row.
+  fireEvent.click(screen.getByLabelText(/^Customer/));
+  fireEvent.click(await screen.findByRole('option', { name: /Big Buyer Ltd/ }));
+  fireEvent.click(screen.getByRole('combobox', { name: 'Add item' }));
+  fireEvent.click(await screen.findByRole('option', { name: /Sugar 50kg/ }));
   fireEvent.change(await screen.findByLabelText('Quantity 1'), { target: { value: '3' } });
   expect(await screen.findByText('30,000.00 RWF')).toBeTruthy();
 }

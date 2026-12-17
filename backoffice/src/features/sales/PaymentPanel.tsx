@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Decimal, type CustomerCreditDto } from '@cmsr/shared';
 import { en } from '../../i18n/en.js';
 import { buildWholesalePayments, dueDateFor, type WholesalePayment } from './wholesale.js';
+import { SearchSelect } from '../../components/ui/SearchSelect.js';
 
 export type PaymentChoice = { credit: boolean; methodCd: string; payNow: string };
 export const defaultPaymentChoice: PaymentChoice = { credit: false, methodCd: '01', payNow: '' };
@@ -42,17 +43,7 @@ export function PaymentPanel({
       <h3 className="text-sm font-semibold text-slate-800">{t.payment}</h3>
       <label className="block space-y-1 text-sm font-medium text-slate-700">
         <span>{t.method}</span>
-        <select
-          className="field-input w-full"
-          value={choice.methodCd}
-          onChange={(event) => onChange({ ...choice, methodCd: event.target.value })}
-        >
-          {methods.map((method) => (
-            <option key={method.cd} value={method.cd}>
-              {method.name}
-            </option>
-          ))}
-        </select>
+        <SearchSelect value={choice.methodCd} onChange={(methodCd) => onChange({ ...choice, methodCd })} options={methods.map((method) => ({ value: method.cd, label: method.name }))} className="w-full" />
       </label>
       <label className="flex items-start gap-2 text-sm text-slate-700">
         <input

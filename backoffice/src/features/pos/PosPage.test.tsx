@@ -9,6 +9,7 @@ import { PERMISSIONS, type PermissionCode, type PosBootstrapDto, type PosItemDto
 import { AuthContext, type AuthState } from '../auth/useAuth.js';
 import { useCart, useProformaCart, useTrainingCart } from './cart.js';
 
+import { choose } from '../../test/choose.js';
 const vsdc = vi.hoisted(() => ({ value: { health: null as VsdcHealthDto | null, noDevice: false } }));
 const apiGet = vi.hoisted(() => vi.fn());
 const apiPostH = vi.hoisted(() => vi.fn());
@@ -174,7 +175,7 @@ describe('POS (CMSR-49)', () => {
     renderPos();
     fireEvent.click(await screen.findByRole('button', { name: 'Rice (5 kg)' }));
     expect(screen.getByTestId('line-total').textContent).toBe('2,400.00');
-    fireEvent.change(screen.getByLabelText('Price group'), { target: { value: '2' } });
+    choose(screen.getByLabelText('Price group'), '2');
     expect(screen.getByTestId('line-total').textContent).toBe('2,200.00');
     expect(screen.getByTestId('total-due').textContent).toBe('RWF 2,200.00');
   });

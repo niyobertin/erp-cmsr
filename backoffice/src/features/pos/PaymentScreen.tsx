@@ -3,6 +3,7 @@ import { Decimal } from '@cmsr/shared';
 import { ApiErrorAlert } from './ApiErrorAlert.js';
 import { FitText } from './FitText.js';
 import { formatAmount } from './format.js';
+import { SearchSelect } from '../../components/ui/SearchSelect.js';
 
 export type PaymentRow = { methodCd: string; amount: string; reference: string };
 const CASH = '01';
@@ -66,13 +67,7 @@ export function PaymentScreen({
         </div>
         {rows.map((row, index) => (
           <div key={index} className="grid grid-cols-[1fr_180px_auto] gap-2">
-            <select className="field-input !h-11 text-base" aria-label="Payment method" value={row.methodCd} onChange={(event) => setRow(index, { methodCd: event.target.value })}>
-              {methods.map((method) => (
-                <option key={method.cd} value={method.cd}>
-                  {method.name}
-                </option>
-              ))}
-            </select>
+            <SearchSelect value={row.methodCd} onChange={(methodCd) => setRow(index, { methodCd })} options={methods.map((method) => ({ value: method.cd, label: method.name }))} aria-label="Payment method" triggerClassName="field-input !h-11 text-base" />
             <input
               ref={index === 0 ? first : undefined}
               aria-label={row.methodCd === CASH ? 'Cash tendered' : 'Amount'}

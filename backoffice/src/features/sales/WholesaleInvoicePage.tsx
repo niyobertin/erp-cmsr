@@ -26,6 +26,7 @@ import { creditLimitDetails } from './creditOverride.js';
 import { LinesEditor, type EditableLine } from './LinesEditor.js';
 import { PaymentPanel, defaultPaymentChoice, type PaymentChoice } from './PaymentPanel.js';
 import { buildWholesalePayments } from './wholesale.js';
+import { SearchSelect } from '../../components/ui/SearchSelect.js';
 
 const t = en.sales.wholesale;
 const money = (value: string) =>
@@ -163,15 +164,7 @@ export function WholesaleInvoicePage() {
                 <span>
                   {t.customer} <span className="text-red-500">*</span>
                 </span>
-                <select className="field-input w-full" {...form.register('customerId')}>
-                  <option value="">{t.chooseCustomer}</option>
-                  {customers.data?.data.map((row) => (
-                    <option key={row.id} value={row.id}>
-                      {row.name}
-                      {row.tin ? ` · ${row.tin}` : ''}
-                    </option>
-                  ))}
-                </select>
+                <SearchSelect value={form.watch('customerId') ?? ''} onChange={(next) => form.setValue('customerId', next, { shouldDirty: true, shouldValidate: form.formState.isSubmitted })} options={[{ value: '', label: t.chooseCustomer }, ...(customers.data?.data.map((row) => ({ value: row.id, label: row.tin ? `${row.name} · ${row.tin}` : row.name })) ?? [])]} className="w-full" />
                 {customer ? (
                   <span className="block text-xs text-slate-500">
                     {t.terms(customer.paymentTermDays)} · {t.priceGroup(customer.priceGroup)}

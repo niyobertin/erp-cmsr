@@ -11,6 +11,7 @@ import { useWarehouses } from '../inventory/api.js';
 import { ItemSearchPicker } from '../inventory/parts.js';
 import { formatMoney } from '../reports/format.js';
 import { useCancelImport, useMapImport } from './api.js';
+import { SearchSelect } from '../../components/ui/SearchSelect.js';
 
 const t = en.imports;
 const errorText = (caught: unknown) => (caught instanceof ApiClientError || caught instanceof Error ? caught.message : en.common.error);
@@ -100,14 +101,7 @@ export function MapImportDialog({ row, onClose }: { row: ImportItemDto | null; o
             </Field>
           )}
           <Field label={t.map.warehouse} error={fieldErrors.warehouseId}>
-            <select className="field-input" value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)}>
-              <option value="">{t.map.defaultWarehouse}</option>
-              {warehouses.data?.filter((warehouse) => warehouse.active).map((warehouse) => (
-                <option key={warehouse.id} value={warehouse.id}>
-                  {warehouse.name}
-                </option>
-              ))}
-            </select>
+            <SearchSelect value={warehouseId} onChange={setWarehouseId} options={[{ value: '', label: t.map.defaultWarehouse }, ...(warehouses.data?.filter((warehouse) => warehouse.active).map((warehouse) => ({ value: warehouse.id, label: warehouse.name })) ?? [])]} />
           </Field>
           {unitCost && <p className="text-xs text-slate-500">{t.map.unitCost(formatMoney(unitCost.toFixed(2)))}</p>}
           {error && <ErrorState message={error} />}

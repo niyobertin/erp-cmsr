@@ -6,6 +6,7 @@ import { PermissionProvider } from '@cmsr/shared/react';
 import { ConfirmProvider } from '../../components/ui/ConfirmDialog.js';
 import { ToastProvider } from '../../components/ui/Toast.js';
 
+import { choose } from '../../test/choose.js';
 const apiGet = vi.hoisted(() => vi.fn());
 const apiPost = vi.hoisted(() => vi.fn());
 const apiPut = vi.hoisted(() => vi.fn());
@@ -123,7 +124,7 @@ describe('Inventory > Expiry, closing stock and low stock (CMSR-47)', () => {
     expect(await screen.findByText('Expired · 4 days ago')).toBeTruthy();
     expect(screen.getByText('6 days')).toBeTruthy();
     expect(screen.getByText('169 days')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Expiring within'), { target: { value: '30' } });
+    choose(screen.getByLabelText('Expiring within'), '30');
     await waitFor(() => expect(apiGet.mock.calls.some(([path]) => String(path).includes('expiringWithinDays=30'))).toBe(true));
   });
 

@@ -27,6 +27,7 @@ import { useItemBalance, useWarehouses } from './api.js';
 import { formatQty } from './format.js';
 import { ItemSearchPicker, Pager } from './parts.js';
 import { useCreateTransfer, useReceiveTransfer, useSyncTransfers, useTransferDestinations, useTransfers } from './transfersApi.js';
+import { SearchSelect } from '../../components/ui/SearchSelect.js';
 
 const t = en.transfers;
 const PAGE_SIZE = 25;
@@ -99,14 +100,7 @@ export function TransfersPage() {
                   </button>
                 ))}
               </div>
-              <select className="field-input ml-auto w-44" aria-label={t.status} value={status} onChange={(event) => setStatus(event.target.value)}>
-                <option value="">{t.allStatuses}</option>
-                {TRANSFER_STATUSES.map((value) => (
-                  <option key={value} value={value}>
-                    {t.statuses[value]}
-                  </option>
-                ))}
-              </select>
+              <SearchSelect value={status} onChange={setStatus} options={[{ value: '', label: t.allStatuses }, ...TRANSFER_STATUSES.map((value) => ({ value, label: t.statuses[value] }))]} aria-label={t.status} className="ml-auto w-44" />
             </div>
             <div className="p-2">
               {rows.isLoading && <LoadingState />}
@@ -235,25 +229,11 @@ function NewTransferDialog({ onClose }: { onClose: () => void }) {
         {destinations.isLoading && <LoadingState />}
         {destinations.data?.length === 0 && <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">{t.form.noDestinations}</p>}
         <Field label={t.form.destination} required>
-          <select className="field-input" value={toBranchId} onChange={(event) => setToBranchId(event.target.value)}>
-            <option value="">{t.form.chooseBranch}</option>
-            {destinations.data?.map((branch) => (
-              <option key={branch.id} value={branch.id}>
-                {branch.name} · {branch.bhfId}
-              </option>
-            ))}
-          </select>
+          <SearchSelect value={toBranchId} onChange={setToBranchId} options={[{ value: '', label: t.form.chooseBranch }, ...(destinations.data?.map((branch) => ({ value: branch.id, label: `${branch.name} · ${branch.bhfId}` })) ?? [])]} />
         </Field>
         {(warehouses.data?.length ?? 0) > 1 && (
           <Field label={t.receiveDialog.warehouse}>
-            <select className="field-input" value={fromWarehouseId} onChange={(event) => setFromWarehouseId(event.target.value)}>
-              <option value="">{t.receiveDialog.defaultWarehouse}</option>
-              {warehouses.data?.filter((w) => w.active).map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
-                </option>
-              ))}
-            </select>
+            <SearchSelect value={fromWarehouseId} onChange={setFromWarehouseId} options={[{ value: '', label: t.receiveDialog.defaultWarehouse }, ...(warehouses.data?.filter((w) => w.active).map((w) => ({ value: w.id, label: w.name })) ?? [])]} />
           </Field>
         )}
         <div className="space-y-2">
@@ -367,14 +347,7 @@ function ReceiveDialog({ transfer, onClose }: { transfer: StockTransferDto | nul
           </table>
           {(warehouses.data?.length ?? 0) > 1 && (
             <Field label={t.receiveDialog.warehouse}>
-              <select className="field-input" value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)}>
-                <option value="">{t.receiveDialog.defaultWarehouse}</option>
-                {warehouses.data?.filter((w) => w.active).map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name}
-                  </option>
-                ))}
-              </select>
+              <SearchSelect value={warehouseId} onChange={setWarehouseId} options={[{ value: '', label: t.receiveDialog.defaultWarehouse }, ...(warehouses.data?.filter((w) => w.active).map((w) => ({ value: w.id, label: w.name })) ?? [])]} />
             </Field>
           )}
           {error && <ErrorState message={error} />}

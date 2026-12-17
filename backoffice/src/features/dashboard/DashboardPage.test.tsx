@@ -8,6 +8,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AuthContext, type AuthState } from '../auth/useAuth.js';
 import { ToastProvider } from '../../components/ui/Toast.js';
 
+import { choose } from '../../test/choose.js';
 const apiGet = vi.hoisted(() => vi.fn());
 vi.mock('../../lib/api.js', () => ({
   api: { get: apiGet, post: vi.fn() },
@@ -72,16 +73,16 @@ describe('Dashboard period filter and quick actions', () => {
     await waitFor(() => expect(apiGet).toHaveBeenCalled());
     const month = lastQuery();
     expect(month.get('from')).toMatch(/^\d{4}-\d{2}-01$/);
-    const select = screen.getByRole('combobox', { name: 'Period' }) as HTMLSelectElement;
-    expect(select.value).toBe('month');
+    const select = screen.getByRole('combobox', { name: 'Period' }) ;
+    expect(select.textContent).toContain('Month');
 
-    fireEvent.change(select, { target: { value: 'day' } });
+    choose(select, 'day');
     await waitFor(() => expect(lastQuery().get('from')).toBe(lastQuery().get('to')));
 
-    fireEvent.change(select, { target: { value: 'week' } });
+    choose(select, 'week');
     await waitFor(() => expect(new Date(`${lastQuery().get('from')}T12:00:00Z`).getUTCDay()).toBe(1));
 
-    fireEvent.change(select, { target: { value: 'custom' } });
+    choose(select, 'custom');
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('From')));
     fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-11-30' } });
     fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-11-01' } });

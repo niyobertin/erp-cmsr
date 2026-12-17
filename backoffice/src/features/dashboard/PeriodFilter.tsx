@@ -1,7 +1,8 @@
-import { CalendarDays, ChevronDown } from 'lucide-react';
+import { CalendarDays } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 import { en } from '../../i18n/en.js';
 import { DASHBOARD_PERIODS, rangeFor, type DashboardPeriod, type DateRange } from './period.js';
+import { SearchSelect } from '../../components/ui/SearchSelect.js';
 
 const t = en.home.period;
 
@@ -63,22 +64,7 @@ export function PeriodFilter({
   const active = customOpen ? 'custom' : period;
   return (
     <div className="flex flex-col items-end gap-2">
-      <label className="relative flex h-control items-center rounded-control border border-line-input bg-white focus-within:border-brand-600 focus-within:shadow-[var(--focus-ring)]">
-        <span className="sr-only">{t.label}</span>
-        <CalendarDays className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-500" aria-hidden />
-        <select
-          value={active}
-          onChange={(event) => choose(event.target.value as DashboardPeriod)}
-          className="h-full appearance-none rounded-control bg-transparent pl-8 pr-8 text-sm font-medium text-ink focus:outline-none"
-        >
-          {DASHBOARD_PERIODS.map((value) => (
-            <option key={value} value={value}>
-              {t.options[value]}
-            </option>
-          ))}
-        </select>
-        <ChevronDown className="pointer-events-none absolute right-2.5 h-3.5 w-3.5 text-slate-400" aria-hidden />
-      </label>
+      <SearchSelect value={active} onChange={(next) => choose(next as DashboardPeriod)} options={DASHBOARD_PERIODS.map((value) => ({ value, label: t.options[value] }))} aria-label={t.label} className="w-44" icon={<CalendarDays className="h-3.5 w-3.5 text-slate-500" aria-hidden />} />
       {customOpen ? (
         <form onSubmit={apply} className="flex flex-wrap items-end justify-end gap-2" noValidate>
           <label className="flex flex-col text-xs font-medium text-slate-600">

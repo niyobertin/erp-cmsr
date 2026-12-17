@@ -7,6 +7,7 @@ import { Badge, Card, EmptyState, ErrorState, LoadingState, PageHeader } from '.
 import { en } from '../../i18n/en.js';
 import { Pager } from '../inventory/parts.js';
 import { useAuditOverview, useAuditTableRows, useAuditTables } from '../backups/api.js';
+import { SearchSelect } from '../../components/ui/SearchSelect.js';
 
 const t = en.auditorViews;
 const show = (value: unknown) => (typeof value === 'string' ? value : JSON.stringify(value));
@@ -112,21 +113,7 @@ export function AuditTablesPage() {
           {tables.data && (
             <label className="block text-xs font-medium text-ink-label">
               {t.tables.pick}
-              <select
-                className="field-input mt-1 w-72"
-                value={name ?? ''}
-                onChange={(event) => {
-                  setName(event.target.value || null);
-                  setPage(1);
-                }}
-              >
-                <option value="">—</option>
-                {tables.data.map((table) => (
-                  <option key={table.name} value={table.name}>
-                    {table.name} ({table.rows})
-                  </option>
-                ))}
-              </select>
+              <SearchSelect value={name ?? ''} onChange={(next) => { setName(next || null); setPage(1); }} options={[{ value: '', label: '—' }, ...tables.data.map((table) => ({ value: table.name, label: `${table.name} (${table.rows})` }))]} className="mt-1 w-72" />
             </label>
           )}
           {rows.isLoading && name && <LoadingState />}

@@ -41,6 +41,7 @@ import { creditLimitDetails } from './creditOverride.js';
 import { LinesEditor, type EditableLine } from './LinesEditor.js';
 import { PaymentPanel, defaultPaymentChoice, type PaymentChoice } from './PaymentPanel.js';
 import { buildWholesalePayments } from './wholesale.js';
+import { SearchSelect } from '../../components/ui/SearchSelect.js';
 
 const t = en.sales.orders;
 const tones: Record<SalesOrderStatus, 'slate' | 'blue' | 'green' | 'red'> = {
@@ -97,22 +98,7 @@ export function SalesOrdersPage() {
                 setPage(1);
               }}
             />
-            <select
-              className="field-input w-48"
-              aria-label={t.status}
-              value={status}
-              onChange={(event) => {
-                setStatus(event.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="">{t.allStatuses}</option>
-              {(Object.keys(tones) as SalesOrderStatus[]).map((value) => (
-                <option key={value} value={value}>
-                  {t.statuses[value]}
-                </option>
-              ))}
-            </select>
+            <SearchSelect value={status} onChange={(next) => { setStatus(next); setPage(1); }} options={[{ value: '', label: t.allStatuses }, ...(Object.keys(tones) as SalesOrderStatus[]).map((value) => ({ value, label: t.statuses[value] }))]} aria-label={t.status} className="w-48" />
           </div>
           <div className="p-2">
             {orders.isLoading && <LoadingState />}
@@ -241,15 +227,7 @@ function OrderFormDrawer({
           <span>
             {t.customer} <span className="text-red-500">*</span>
           </span>
-          <select className="field-input w-full" {...formState.register('customerId')}>
-            <option value="">{t.chooseCustomer}</option>
-            {customers.data?.data.map((customer) => (
-              <option key={customer.id} value={customer.id}>
-                {customer.name}
-                {customer.tin ? ` · ${customer.tin}` : ''}
-              </option>
-            ))}
-          </select>
+          <SearchSelect value={formState.watch('customerId') ?? ''} onChange={(next) => formState.setValue('customerId', next, { shouldDirty: true, shouldValidate: formState.formState.isSubmitted })} options={[{ value: '', label: t.chooseCustomer }, ...(customers.data?.data.map((row) => ({ value: row.id, label: row.tin ? `${row.name} · ${row.tin}` : row.name })) ?? [])]} className="w-full" />
           {formState.formState.errors.customerId && (
             <span role="alert" className="block text-xs text-red-600">
               {t.customerRequired}

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PermissionProvider } from '@cmsr/shared/react';
 import { ToastProvider } from '../../components/ui/Toast.js';
 
+import { choose } from '../../test/choose.js';
 const apiGet = vi.hoisted(() => vi.fn());
 const apiPost = vi.hoisted(() => vi.fn());
 vi.mock('../../lib/api.js', () => ({
@@ -93,7 +94,7 @@ describe('Audit overview and data tables (CMSR-82)', () => {
         : { name: 'User', columns: ['id', 'passwordHash'], rows: [{ id: 'u1', passwordHash: '••••' }], page: 1, pageSize: 50, total: 1, masked: ['passwordHash'] },
     );
     renderPage(<AuditTablesPage />, ['audit.view']);
-    fireEvent.change(await screen.findByLabelText('Choose a table'), { target: { value: 'User' } });
+    choose(await screen.findByLabelText('Choose a table'), 'User');
     expect(await screen.findByText('u1')).toBeTruthy();
     expect(screen.getByText('••••')).toBeTruthy();
     expect(screen.getByText(/Hidden columns: passwordHash/)).toBeTruthy();

@@ -16,6 +16,7 @@ import { useCreateCount, usePostCount, useSaveCountLines, useStockCount, useStoc
 import { useWarehouses } from './api.js';
 import { formatQty } from './format.js';
 import { ItemSearchPicker, Pager } from './parts.js';
+import { SearchSelect } from '../../components/ui/SearchSelect.js';
 
 const t = en.stockCounts;
 const errorText = (caught: unknown) => (caught instanceof ApiClientError || caught instanceof Error ? caught.message : en.common.error);
@@ -128,14 +129,7 @@ function NewCountDialog({ pending, onClose, onCreate }: { pending: boolean; onCl
       <form onSubmit={(event) => void submit(event)} className="space-y-4 p-5">
         {(warehouses.data?.length ?? 0) > 1 && (
           <Field label={en.inventory.common.warehouse}>
-            <select className="field-input" value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)}>
-              <option value="">{en.transfers.receiveDialog.defaultWarehouse}</option>
-              {warehouses.data?.filter((w) => w.active).map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
-                </option>
-              ))}
-            </select>
+            <SearchSelect value={warehouseId} onChange={setWarehouseId} options={[{ value: '', label: en.transfers.receiveDialog.defaultWarehouse }, ...(warehouses.data?.filter((w) => w.active).map((w) => ({ value: w.id, label: w.name })) ?? [])]} />
           </Field>
         )}
         <Field label={t.note}>

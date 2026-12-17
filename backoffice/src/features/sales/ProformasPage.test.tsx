@@ -13,6 +13,7 @@ import type {
 import { PermissionProvider } from '@cmsr/shared/react';
 import { MemoryRouter } from 'react-router-dom';
 
+import { choose } from '../../test/choose.js';
 const apiGet = vi.hoisted(() => vi.fn());
 const apiPostWithHeaders = vi.hoisted(() => vi.fn());
 
@@ -165,9 +166,7 @@ describe('Sales > Proformas (CMSR-54)', () => {
   it('creates a signed proforma from a customer-ready item form and shows the PS preview', async () => {
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'New proforma' }));
-    fireEvent.change(screen.getByRole('combobox', { name: 'Add an item' }), {
-      target: { value: '00000000-0000-4000-8000-000000000001' },
-    });
+    choose(screen.getByRole('combobox', { name: 'Add an item' }), '00000000-0000-4000-8000-000000000001');
     fireEvent.change(await screen.findByLabelText('Quantity 1'), { target: { value: '2' } });
     fireEvent.click(screen.getAllByRole('button', { name: 'New proforma' }).at(-1)!);
 

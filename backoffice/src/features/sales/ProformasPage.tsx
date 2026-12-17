@@ -37,6 +37,7 @@ import {
   useProforma,
   useProformas,
 } from './api.js';
+import { SearchSelect } from '../../components/ui/SearchSelect.js';
 
 type ProformaLineInput = { itemId: string; qty: string; discountRate: number };
 type ProformaFormValues = Omit<CreateProforma, 'lines' | 'validUntil'> & {
@@ -166,22 +167,7 @@ export function ProformasPage() {
                 setPage(1);
               }}
             />
-            <select
-              className="field-input w-48"
-              aria-label={t.status}
-              value={status}
-              onChange={(event) => {
-                setStatus(event.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="">{t.allStatuses}</option>
-              {(['OPEN', 'CONVERTED', 'EXPIRED'] as const).map((value) => (
-                <option key={value} value={value}>
-                  {t.statuses[value]}
-                </option>
-              ))}
-            </select>
+            <SearchSelect value={status} onChange={(next) => { setStatus(next); setPage(1); }} options={[{ value: '', label: t.allStatuses }, ...(['OPEN', 'CONVERTED', 'EXPIRED'] as const).map((value) => ({ value, label: t.statuses[value] }))]} aria-label={t.status} className="w-48" />
           </div>
           <div className="p-2">
             {proformas.isError && (
@@ -276,15 +262,7 @@ export function ProformasPage() {
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="space-y-1 text-sm font-medium text-slate-700">
                 <span>{t.customer}</span>
-                <select className="field-input w-full" {...createForm.register('customerId')}>
-                  <option value="">{en.sales.walkIn}</option>
-                  {customers.data?.data.map((customer) => (
-                    <option key={customer.id} value={customer.id}>
-                      {customer.name}
-                      {customer.tin ? ` · ${customer.tin}` : ''}
-                    </option>
-                  ))}
-                </select>
+                <SearchSelect value={createForm.watch('customerId') ?? ''} onChange={(next) => createForm.setValue('customerId', next, { shouldDirty: true, shouldValidate: createForm.formState.isSubmitted })} options={[{ value: '', label: en.sales.walkIn }, ...(customers.data?.data.map((row) => ({ value: row.id, label: row.tin ? `${row.name} · ${row.tin}` : row.name })) ?? [])]} className="w-full" />
               </label>
               <label className="space-y-1 text-sm font-medium text-slate-700">
                 <span>{t.validUntil}</span>
@@ -328,27 +306,7 @@ export function ProformasPage() {
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-slate-800">{t.items}</h3>
-                <select
-                  aria-label={t.addItem}
-                  className="field-input max-w-[260px]"
-                  value=""
-                  onChange={(event) => {
-                    if (!event.target.value) return;
-                    const lines = createForm.getValues('lines');
-                    createForm.setValue(
-                      'lines',
-                      [...lines, { itemId: event.target.value, qty: '1', discountRate: 0 }],
-                      { shouldValidate: true },
-                    );
-                  }}
-                >
-                  <option value="">{t.addItem}</option>
-                  {items.data?.data.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name} · {item.defaultPrice} RWF
-                    </option>
-                  ))}
-                </select>
+                <SearchSelect value={""} onChange={(itemId) => createForm.setValue('lines', [...createForm.getValues('lines'), { itemId, qty: '1', discountRate: 0 }], { shouldValidate: true })} options={items.data?.data.map((item) => ({ value: item.id, label: `${item.name} · ${item.defaultPrice} RWF` })) ?? []} aria-label={t.addItem} placeholder={t.addItem} className="max-w-[260px]" />
               </div>
               {items.isLoading && (
                 <div role="status" aria-label={t.loadingItems} className="space-y-2 py-2">
@@ -664,20 +622,7 @@ function ProformaDrawer({
                   />
                 )}
                 <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
-                  <select
-                    className="field-input"
-                    aria-label={t.paymentMethod}
-                    value={paymentMethod}
-                    onChange={(event) => setPaymentMethod(event.target.value)}
-                  >
-                    {(bootstrap.data?.paymentMethods ?? [{ cd: '01', name: 'CASH' }]).map(
-                      (method) => (
-                        <option key={method.cd} value={method.cd}>
-                          {method.name}
-                        </option>
-                      ),
-                    )}
-                  </select>
+                  <SearchSelect value={paymentMethod} onChange={setPaymentMethod} options={(bootstrap.data?.paymentMethods ?? [{ cd: '01', name: 'CASH' }]).map((method) => ({ value: method.cd, label: method.name }))} aria-label={t.paymentMethod} />
                   <input
                     aria-label={t.paymentAmount}
                     className="field-input"

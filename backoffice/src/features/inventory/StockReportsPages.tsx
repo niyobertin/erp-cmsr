@@ -12,6 +12,7 @@ import { useWarehouses } from './api.js';
 import { useBatches, useClosingStock, useLowStock } from './countsApi.js';
 import { downloadCsv, toCsv } from './csv.js';
 import { formatQty } from './format.js';
+import { SearchSelect } from '../../components/ui/SearchSelect.js';
 
 const Th = ({ children, right }: { children: string; right?: boolean }) => (
   <th scope="col" className={clsx('px-4 py-3', right && 'text-right')}>
@@ -42,14 +43,7 @@ export function ExpiryPage() {
         ) : (
           <Card className="overflow-hidden">
             <div className="flex items-center gap-3 border-b border-slate-100 p-3">
-              <select className="field-input w-52" aria-label={t.within} value={within} onChange={(event) => setWithin(event.target.value)}>
-                <option value="">{t.anytime}</option>
-                {[7, 30, 60, 90].map((days) => (
-                  <option key={days} value={days}>
-                    {t.within} {t.days(days)}
-                  </option>
-                ))}
-              </select>
+              <SearchSelect value={within} onChange={setWithin} options={[{ value: '', label: t.anytime }, ...[7, 30, 60, 90].map((days) => ({ value: String(days), label: `${t.within} ${t.days(days)}` }))]} aria-label={t.within} className="w-52" />
             </div>
             <div className="p-2">
               {batches.isLoading && <LoadingState />}
@@ -139,14 +133,7 @@ export function ClosingStockPage() {
                 <input type="date" className="field-input mt-1 w-44" value={date} max={today()} onChange={(event) => setDate(event.target.value)} />
               </label>
               {(warehouses.data?.length ?? 0) > 1 && (
-                <select className="field-input w-52" aria-label={t.warehouse} value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)}>
-                  <option value="">{t.allWarehouses}</option>
-                  {warehouses.data?.map((w) => (
-                    <option key={w.id} value={w.id}>
-                      {w.name}
-                    </option>
-                  ))}
-                </select>
+                <SearchSelect value={warehouseId} onChange={setWarehouseId} options={[{ value: '', label: t.allWarehouses }, ...(warehouses.data?.map((w) => ({ value: w.id, label: w.name })) ?? [])]} aria-label={t.warehouse} className="w-52" />
               )}
               {closing.data && (
                 <p className="ml-auto text-sm text-slate-600">

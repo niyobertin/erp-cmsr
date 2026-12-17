@@ -8,6 +8,7 @@ import { en } from '../../i18n/en.js';
 import { usePaymentMethods } from '../sales/api.js';
 import { autoAllocate, summarize } from './allocate.js';
 import { recordPayment, useBankAccounts, useOpenDocuments } from './api.js';
+import { SearchSelect } from '../../components/ui/SearchSelect.js';
 
 const t = en.payments;
 const money = (value: string) => Number(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -105,23 +106,10 @@ export function RecordPaymentDialog({
                 <input className="field-input" type="date" value={paidAt} onChange={(event) => setPaidAt(event.target.value)} />
               </Field>
               <Field label={t.method}>
-                <select className="field-input" value={methodCd} onChange={(event) => setMethodCd(event.target.value)}>
-                  {methodList.map((method) => (
-                    <option key={method.cd} value={method.cd}>
-                      {method.name}
-                    </option>
-                  ))}
-                </select>
+                <SearchSelect value={methodCd} onChange={setMethodCd} aria-label={t.method} options={methodList.map((method) => ({ value: method.cd, label: method.name }))} />
               </Field>
               <Field label={t.bank}>
-                <select className="field-input" value={bankAccountId} onChange={(event) => setBankAccountId(event.target.value)}>
-                  <option value="">{t.noBank}</option>
-                  {banks.data?.map((bank) => (
-                    <option key={bank.id} value={bank.id}>
-                      {bank.name} · {bank.bankName}
-                    </option>
-                  ))}
-                </select>
+                <SearchSelect value={bankAccountId} onChange={setBankAccountId} options={[{ value: '', label: t.noBank }, ...(banks.data?.map((bank) => ({ value: bank.id, label: `${bank.name} · ${bank.bankName}` })) ?? [])]} aria-label={t.bank} />
               </Field>
             </div>
             <Field label={t.reference} hint={t.referenceHint}>

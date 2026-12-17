@@ -153,7 +153,7 @@ export function SearchSelect({
     if (open)
       listRef.current
         ?.querySelector<HTMLElement>(`[data-index="${active}"]`)
-        ?.scrollIntoView({ block: 'nearest' });
+        ?.scrollIntoView?.({ block: 'nearest' });
   }, [active, open]);
 
   const move = (step: number) => {
@@ -304,6 +304,7 @@ export function SearchSelect({
                     key={option.value}
                     id={`${listId}-${index}`}
                     data-index={index}
+                    data-value={option.value}
                     role="option"
                     aria-selected={isSelected}
                     aria-disabled={option.disabled || undefined}

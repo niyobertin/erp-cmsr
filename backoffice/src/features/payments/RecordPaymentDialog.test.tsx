@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { choose } from '../../test/choose.js';
 const apiGet = vi.hoisted(() => vi.fn());
 const apiPostWithHeaders = vi.hoisted(() => vi.fn());
 vi.mock('../../lib/api.js', () => ({
@@ -82,8 +83,8 @@ describe('Record payment (CMSR-70)', () => {
     // Credit (02) is never a way to pay.
     expect(screen.queryByRole('option', { name: 'CREDIT' })).toBeNull();
     fireEvent.change(screen.getByLabelText(/^Amount/), { target: { value: '30000' } });
-    fireEvent.change(screen.getByLabelText('Payment method'), { target: { value: '06' } });
-    fireEvent.change(screen.getByLabelText('Bank account'), { target: { value: '00000000-0000-4000-8000-0000000000b1' } });
+    choose(screen.getByLabelText('Payment method'), '06');
+    choose(screen.getByLabelText('Bank account'), '00000000-0000-4000-8000-0000000000b1');
     fireEvent.change(screen.getByLabelText(/^Reference/), { target: { value: 'MoMo 8841' } });
     fireEvent.click(screen.getByRole('button', { name: 'Allocate oldest first' }));
     fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));

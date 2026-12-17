@@ -17,6 +17,7 @@ import { Field } from '../../components/ui/Field.js';
 import { en } from '../../i18n/en.js';
 import { useCreateCustomer, useTaxpayerLookup, useUpdateCustomer } from './api.js';
 import { toTaxpayerCheck, type TaxpayerCheck } from './taxpayerCheck.js';
+import { SearchSelect } from '../../components/ui/SearchSelect.js';
 
 const t = en.customers;
 
@@ -240,14 +241,7 @@ export function CustomerFormDialog({
           <h3 className="text-sm font-semibold text-slate-500">{t.sections.terms}</h3>
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label={t.fields.priceGroup} error={errors.priceGroup?.message}>
-              <select className="field-input" {...form.register('priceGroup')}>
-                <option value="">{t.fields.priceGroupNone}</option>
-                {PRICE_GROUPS.map((group) => (
-                  <option key={group} value={String(group)}>
-                    {t.fields.priceGroupOption(group)}
-                  </option>
-                ))}
-              </select>
+              <SearchSelect value={form.watch('priceGroup') ?? ''} onChange={(next) => form.setValue('priceGroup', next, { shouldDirty: true, shouldValidate: form.formState.isSubmitted })} options={[{ value: '', label: t.fields.priceGroupNone }, ...PRICE_GROUPS.map((group) => ({ value: String(group), label: t.fields.priceGroupOption(group) }))]} />
             </Field>
             <Field label={t.fields.creditLimit} error={errors.creditLimit?.message}>
               <input className="field-input text-right font-mono" inputMode="decimal" {...form.register('creditLimit')} />

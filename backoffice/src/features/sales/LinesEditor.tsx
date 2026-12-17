@@ -1,5 +1,6 @@
 import type { ItemDto } from '@cmsr/shared';
 import { EmptyState } from '../../components/ui/Card.js';
+import { SearchSelect } from '../../components/ui/SearchSelect.js';
 
 export type EditableLine = { itemId: string; qty: string; discountRate: number };
 
@@ -24,21 +25,7 @@ export function LinesEditor({
     onChange(lines.map((line, row) => (row === index ? { ...line, ...patch } : line)));
   return (
     <div className="space-y-3">
-      <select
-        aria-label={labels.addItem}
-        className="field-input max-w-[320px]"
-        value=""
-        onChange={(event) => {
-          if (event.target.value) onChange([...lines, { itemId: event.target.value, qty: '1', discountRate: 0 }]);
-        }}
-      >
-        <option value="">{labels.addItem}</option>
-        {items.map((item) => (
-          <option key={item.id} value={item.id}>
-            {item.name} · {item.defaultPrice} RWF
-          </option>
-        ))}
-      </select>
+      <SearchSelect value={""} onChange={(itemId) => onChange([...lines, { itemId, qty: '1', discountRate: 0 }])} options={items.map((item) => ({ value: item.id, label: `${item.name} · ${item.defaultPrice} RWF` }))} aria-label={labels.addItem} placeholder={labels.addItem} className="max-w-[320px]" />
       <div className="space-y-2">
         {lines.map((line, index) => (
           <div

@@ -23,6 +23,7 @@ import { Field } from '../../components/ui/Field.js';
 import { useToast } from '../../components/ui/feedback.js';
 import { en } from '../../i18n/en.js';
 import { usePrinters, useCreatePrinter, useSetPrinterActive, useTestPrinter, useUpdatePrinter } from './api.js';
+import { SearchSelect } from '../../components/ui/SearchSelect.js';
 
 const t = en.printers;
 
@@ -258,10 +259,7 @@ function PrinterDrawer({ open, printer, onClose }: { open: boolean; printer: Pri
               <input className="field-input font-mono" inputMode="numeric" {...form.register('port')} />
             </Field>
             <Field label={t.paper} error={form.formState.errors.width?.message}>
-              <select className="field-input" {...form.register('width')}>
-                <option value="80">{t.width(80)}</option>
-                <option value="58">{t.width(58)}</option>
-              </select>
+              <SearchSelect value={String(form.watch('width'))} onChange={(next) => form.setValue('width', next as FormValues['width'], { shouldDirty: true })} options={[{ value: '80', label: t.width(80) }, { value: '58', label: t.width(58) }]} />
             </Field>
           </div>
           <label className="flex items-start gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700">

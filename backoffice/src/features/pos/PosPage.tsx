@@ -55,6 +55,7 @@ import { PaymentScreen, type PaymentRow } from './PaymentScreen.js';
 import { CustomerPicker, type CustomerPickerHandle } from './CustomerPicker.js';
 import { ReceiptScreen } from './ReceiptScreen.js';
 import { useBarcodeWedge } from './useBarcodeWedge.js';
+import { SearchSelect } from '../../components/ui/SearchSelect.js';
 
 /** The catalogue is refreshed every 15 minutes (ETag: unchanged → 304, nothing downloaded). */
 const BOOTSTRAP_REFRESH_MS = 15 * 60 * 1000;
@@ -369,20 +370,7 @@ export function PosPage({ trainingMode = false, proformaMode = false }: { traini
               <label className="flex items-center gap-1.5">
                 <MapPin className="h-4 w-4 text-white/70" aria-hidden />
                 <span className="sr-only">Branch</span>
-                <select
-                  className="rounded-lg border border-white/15 bg-navy-900/60 py-1.5 pl-2 pr-7 text-sm text-white"
-                  value={activeBranchId ?? ''}
-                  onChange={(event) => {
-                    setActiveBranchId(event.target.value);
-                    cart.clear();
-                  }}
-                >
-                  {(user?.branches ?? []).map((branch) => (
-                    <option key={branch.id} value={branch.id}>
-                      {branch.name ?? branch.id} {branch.bhfId ? `· ${branch.bhfId}` : ''}
-                    </option>
-                  ))}
-                </select>
+                <SearchSelect value={activeBranchId ?? ''} onChange={(next) => { setActiveBranchId(next); cart.clear(); }} options={(user?.branches ?? []).map((branch) => ({ value: branch.id, label: `${branch.name ?? branch.id}${branch.bhfId ? ` · ${branch.bhfId}` : ''}` }))} aria-label="Branch" triggerClassName="rounded-lg border border-white/15 bg-navy-900/60 py-1.5 pl-2 pr-2 text-sm text-white" />
               </label>
               <span className="hidden h-6 w-px bg-white/20 md:block" aria-hidden />
               <span className="hidden items-center gap-1.5 md:flex">
@@ -577,20 +565,7 @@ export function PosPage({ trainingMode = false, proformaMode = false }: { traini
               <label className="relative flex h-10 items-center gap-2 rounded-control border border-line-input bg-white px-3 transition-colors hover:border-line-hover focus-within:border-brand-600 focus-within:shadow-[var(--focus-ring)]">
                 <Tag className="h-4 w-4 shrink-0 text-slate-500" aria-hidden />
                 <span className="sr-only">Price group</span>
-                <select
-                  aria-label="Price group"
-                  className="h-full min-w-0 flex-1 appearance-none bg-transparent pr-5 text-sm outline-none"
-                  value={cart.priceGroup ?? ''}
-                  onChange={(event) => cart.setPriceGroup(event.target.value ? (Number(event.target.value) as PriceGroup) : null)}
-                >
-                  <option value="">Retail price</option>
-                  {PRICE_GROUPS.map((group) => (
-                    <option key={group} value={group}>
-                      Price group {group}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-3 h-3.5 w-3.5 text-slate-400" aria-hidden />
+                <SearchSelect value={cart.priceGroup ? String(cart.priceGroup) : ''} onChange={(next) => cart.setPriceGroup(next ? (Number(next) as PriceGroup) : null)} options={[{ value: '', label: 'Retail price' }, ...PRICE_GROUPS.map((group) => ({ value: String(group), label: `Price group ${group}` }))]} aria-label="Price group" className="min-w-0 flex-1" triggerClassName="w-full text-sm outline-none" />
               </label>
             </div>
 
