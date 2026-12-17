@@ -25,7 +25,7 @@ beforeAll(async () => {
     INSERT INTO "SalesInvoice" ("id","companyId","branchId","deviceId","warehouseId","invcNo","salesType","receiptType","status","salesDate","confirmedAt","totItemCnt",
       "taxblAmtA","taxblAmtB","taxblAmtC","taxblAmtD","taxRtA","taxRtB","taxRtC","taxRtD","taxAmtA","taxAmtB","taxAmtC","taxAmtD","totTaxblAmt","totTaxAmt","totAmt","issuedById")
     SELECT gen_random_uuid(), ${setup.company.id}::uuid, ${setup.hq.id}::uuid, ${setup.device.id}::uuid, ${warehouseId}::uuid, g, 'NORMAL', 'SALE', 'APPROVED',
-           (CURRENT_DATE - (g % 100)::int), now() - ((g % 100)::int * interval '1 day') - ((g % 600)::int * interval '1 minute'), 1,
+           (${toKigaliIsoDate(new Date())}::date - (g % 100)::int), now() - ((g % 100)::int * interval '1 day') - ((g % 600)::int * interval '1 minute'), 1,
            0, 1180, 0, 0, 0, 18, 0, 0, 0, 180, 0, 0, 1180, 180, 1180, ${setup.admin.user.id}::uuid
     FROM generate_series(1, ${N}::int) AS g`;
   await prisma.$executeRaw`
