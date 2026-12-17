@@ -5,6 +5,7 @@ import clsx from 'clsx';
 import { en } from '../../i18n/en.js';
 import { downloadFile } from '../../lib/download.js';
 import { formatAmount } from './format.js';
+import { ReceiptPreview } from '@cmsr/shared/react';
 
 const t = en.sales.proformaPos;
 
@@ -104,7 +105,7 @@ export function ProformaIssued({ created, onNew }: { created: CreatedProformaDto
         <button type="button" onClick={() => setShowReceipt(!showReceipt)} aria-expanded={showReceipt} className="inline-flex items-center justify-center gap-1 text-sm font-semibold text-brand-700">
           {showReceipt ? t.hideReceipt : t.viewReceipt} <ChevronDown className={clsx('h-4 w-4 transition', showReceipt && 'rotate-180')} aria-hidden />
         </button>
-        {showReceipt && <pre className="max-h-64 overflow-auto rounded-lg bg-slate-50 p-3 text-left font-mono text-[11px] leading-4 text-slate-800">{created.receiptText}</pre>}
+        {showReceipt && <ReceiptPreview text={created.receiptText ?? ''} width={48} className="max-h-64 overflow-auto rounded-lg shadow-sm" />}
         {error && (
           <p role="alert" className="text-xs text-red-600">
             {error}

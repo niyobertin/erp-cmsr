@@ -9,7 +9,8 @@ import type { CSSProperties } from 'react';
 export function ReceiptPreview({
   text,
   qrDataUrl,
-  logoUrl,
+  // The back office serves the RRA logo itself, so a receipt never shows the placeholder.
+  logoUrl = '/rra-ebm-logo.png',
   width = 40,
   className,
   style,
@@ -17,7 +18,7 @@ export function ReceiptPreview({
   text: string;
   /** PNG data URL of the QR code (toQrDataUrl), drawn in place of "[QR]". */
   qrDataUrl?: string | null;
-  /** RRA logo, drawn in place of "[RRA LOGO]". */
+  /** RRA logo, drawn in place of "[RRA LOGO]"; null keeps the placeholder text. */
   logoUrl?: string | null;
   width?: 40 | 48;
   className?: string;

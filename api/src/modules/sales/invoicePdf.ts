@@ -48,15 +48,18 @@ type Op =
       bold?: boolean;
       width?: number;
       align?: 'left' | 'center' | 'right';
+      /** Extra space between letters, as the approved samples set their titles. */
+      spacing?: number;
     }
-  | { t: 'line'; x1: number; y1: number; x2: number; y2: number; dash?: [number, number] }
+  | { t: 'line'; x1: number; y1: number; x2: number; y2: number; dash?: [number, number]; weight?: number }
   | { t: 'rect'; x: number; y: number; w: number; h: number }
   | { t: 'image'; data: Buffer; x: number; y: number; w: number; h: number }
-  | { t: 'watermark'; text: string }
   | { t: 'page' };
 
-/** Size of COPY / TRAINING MODE / PROFORMA / REFUND and the warning: twice the amounts (CIS §11). */
-const LARGE = 12.4;
+/** Sizes read from the approved sample invoices. */
+const A4_TITLE = 9.5;
+const A4_BIG_TITLE = 13;
+const A4_WARNING = 15;
 
 const line = (ops: Op[], x1: number, y1: number, x2: number, y2: number, dash?: [number, number]) =>
   ops.push({ t: 'line', x1, y1, x2, y2, ...(dash ? { dash } : {}) });
@@ -93,86 +96,57 @@ function companyBlock(
   return y;
 }
 
-function taxRows(input: ReceiptInput): { label: string; amount: string; bold: boolean }[] {
+/**
+ * A4 title block at the places of the approved samples. `shift` moves it down for a company with a
+ * longer header than the samples'. Returns where it ends.
+ */
+function titleOps(input: ReceiptInput, ops: Op[], cx: number, shift: number, width: number): number {
+  const title = TITLES[input.label];
+  const refund = isRefund(input.label);
+  const put = (text: string, y: number, size: number, bold: boolean, spacing = 0) =>
+    ops.push({ t: 'text', text, x: cx - width / 2, y: y + shift, width, align: 'center', size, bold, spacing });
+  if (title) {
+    const big = refund || title === 'TRAINING MODE';
+    const top = refund ? 59.2 : big ? 82.2 : 87.5;
+    put(title, top, big ? A4_BIG_TITLE : A4_TITLE, true, 1.7);
+  }
+  if (refund) {
+    if (title) put('REFUND', 75.5, 6.8, true, 1.2);
+    else put('REFUND', 72.5, A4_TITLE, true, 1.7);
+    if (input.refOriginalSdcReceiptNo)
+      put(`REF. NORMAL RECEIPT#: ${input.refOriginalSdcReceiptNo}`, title ? 84.3 : 87.3, 5.6, false);
+    put('REFUND IS APPROVED ONLY FOR ORIGINAL SALES RECEIPT', title ? 90.8 : 94.8, 5.8, true);
+  }
+  return 102 + shift;
+}
+
+/** The totals box of both sizes, worded as on the approved samples: "Total B-18.00%", "Total Tax". */
+function totalRows(input: ReceiptInput): { label: string; amount: string; bold: boolean }[] {
   const refund = isRefund(input.label);
   const used = new Set(input.lines.map((entry) => entry.taxLabel.trim().charAt(0).toUpperCase()));
   const byCode = new Map(input.activeRates.map((rate) => [rate.code, rate]));
-  const rows: { label: string; amount: string; bold: boolean }[] = [];
-  const taxes: { label: string; amount: string; bold: boolean }[] = [];
+  const row = (label: string, amount: string) => ({ label, amount, bold: false });
+  const taxable: ReturnType<typeof row>[] = [];
+  const taxes: ReturnType<typeof row>[] = [];
   for (const code of ['A', 'B', 'C', 'D'] as const) {
     const rate = byCode.get(code);
     if (!rate) continue;
-    const positive = Number(rate.rate.toString()) > 0;
-    if (!positive && !used.has(code)) continue;
-    rows.push({
-      label: `TOTAL ${code}-${rate.name?.trim() || `${rate.rate}%`}`,
-      amount: money2(input.totals[`taxblAmt${code}`], refund),
-      bold: false,
-    });
-    if (positive)
-      taxes.push({
-        label: `TOTAL TAX ${code}`,
-        amount: money2(input.totals[`taxAmt${code}`], refund),
-        bold: false,
-      });
+    const percent = Number(rate.rate.toString());
+    if (percent <= 0 && !used.has(code)) continue;
+    // RRA names tax A "A-EX" or "EX"; the letter is printed once either way.
+    const name = code === 'A' ? rate.name?.trim().replace(/^A-/, '') || 'EX' : `${percent.toFixed(2)}%`;
+    taxable.push(row(`Total ${code}-${name}`, money2(input.totals[`taxblAmt${code}`], refund)));
+    if (percent > 0)
+      taxes.push(row(`Total Tax ${code}`, money2(input.totals[`taxAmt${code}`], refund)));
   }
-  return [...rows, ...taxes];
-}
-
-function titleOps(input: ReceiptInput, ops: Op[], cx: number, y: number, width: number): number {
-  const title = TITLES[input.label];
-  const refund = isRefund(input.label);
-  let top = y;
-  if (title) {
-    ops.push({
-      t: 'text',
-      text: title.split('').join(' '),
-      x: cx - width / 2,
-      y: top,
-      width,
-      align: 'center',
-      size: LARGE,
-      bold: true,
-    });
-    top += 14;
-  }
-  if (refund) {
-    ops.push({
-      t: 'text',
-      text: 'R E F U N D',
-      x: cx - width / 2,
-      y: top,
-      width,
-      align: 'center',
-      size: LARGE,
-      bold: true,
-    });
-    top += 14.5;
-    if (input.refOriginalSdcReceiptNo) {
-      ops.push({
-        t: 'text',
-        text: `REF. NORMAL RECEIPT#: ${input.refOriginalSdcReceiptNo}`,
-        x: cx - width / 2,
-        y: top,
-        width,
-        align: 'center',
-        size: 5.6,
-      });
-      top += 7.5;
-    }
-    ops.push({
-      t: 'text',
-      text: 'REFUND IS APPROVED ONLY FOR ORIGINAL SALES RECEIPT',
-      x: cx - width / 2,
-      y: top,
-      width,
-      align: 'center',
-      size: 5.8,
-      bold: true,
-    });
-    top += 7;
-  }
-  return top;
+  return [
+    row('Total', money2(input.totals.totAmt, refund)),
+    ...taxable,
+    ...taxes,
+    row('Total Tax', money2(input.totals.totTaxAmt, refund)),
+    ...input.payments.map((payment) => row(payment.label, money2(payment.amount, refund))),
+    row('Items Number', String(input.lines.length)),
+  ];
 }
 
 /** A4 sheet ops. */
@@ -197,10 +171,10 @@ function a4Ops(
   ops.push({ t: 'image', data: rraLogo, x: 507, y: 19, w: 62, h: 62 });
   const title = TITLES[input.label];
   const companyEnd = companyBlock(input, cx, ops, 20, 300);
-  const titleEnd = titleOps(input, ops, cx, Math.max(72.4, companyEnd), 400);
+  // The samples' header is a name and four lines; each further line pushes the rest down.
+  const titleEnd = titleOps(input, ops, cx, Math.max(0, companyEnd - 60.5), 400);
   // Titles and a long address take more room than the template left: everything above the table moves down.
   const down = Math.max(0, titleEnd + 2 - 104);
-  if (title) ops.push({ t: 'watermark', text: title });
   line(ops, 25, 104 + down, right, 104 + down, [2, 1.5]);
 
   ops.push({ t: 'text', text: 'INVOICE TO', x: 25, y: 106.5 + down, size: 5.7, bold: true });
@@ -265,24 +239,15 @@ function a4Ops(
     'right',
     'right',
   ];
-  const rowsTotal = [
-    { label: 'Total', amount: money2(input.totals.totAmt, refund), bold: true },
-    ...taxRows(input),
-    ...input.payments.map((payment) => ({
-      label: payment.label,
-      amount: money2(payment.amount, refund),
-      bold: false,
-    })),
-    { label: 'Items Number', amount: String(input.lines.length), bold: false },
-  ];
+  const rowsTotal = totalRows(input);
   const totalsHeight = rowsTotal.length * 14;
-  const warningHeight = title ? 34 : 0;
-  // The totals (and the warning under them) must end above the footer: a taller block shortens the table.
-  const up = Math.max(0, totalsHeight + warningHeight - 98);
+  // The totals must end above the footer: a taller block shortens the table.
+  const up = Math.max(0, totalsHeight - 98);
   const totalsTop = 649 - up;
   const tableTop = 152 + down;
+  // The warning of a non-official receipt sits in its own band under the table.
   const tableBottom = 622 - up;
-  const capacity = Math.floor((tableBottom - tableTop - 25) / 19);
+  const capacity = Math.floor((tableBottom - tableTop - 25) / 18);
   const drawTable = (rows: ReceiptInput['lines'], first: boolean) => {
     ops.push({ t: 'rect', x: 25, y: tableTop, w: right - 25, h: tableBottom - tableTop });
     line(ops, 25, tableTop + 22, right, tableTop + 22);
@@ -291,19 +256,21 @@ function a4Ops(
     header.forEach((text, index) => {
       const left = columns[index]!;
       const width = columns[index + 1]! - left;
+      // Money headings are centred over their right-aligned figures.
+      const align = index >= 5 ? 'center' : aligns[index];
       ops.push({
         t: 'text',
         text,
-        x: left + 2,
+        x: left + (align === 'left' ? 3 : 2),
         y: tableTop + 4.6,
         width: width - 4,
-        align: aligns[index],
+        align,
         size: 6.3,
         bold: true,
       });
     });
     rows.forEach((entry, index) => {
-      const y = tableTop + 25.2 + index * 19;
+      const y = tableTop + 25.2 + index * 18;
       const discount = entry.discountRate !== undefined && entry.discountRate.toString() !== '0';
       const values = [
         String((first ? 0 : capacity) + index + 1),
@@ -320,9 +287,9 @@ function a4Ops(
         ops.push({
           t: 'text',
           text,
-          x: left + 2,
+          x: left + 3,
           y,
-          width: width - 4,
+          width: width - 6,
           align: aligns[column],
           size: 6.1,
         });
@@ -337,44 +304,45 @@ function a4Ops(
   drawTable(rows.slice(0, capacity), true);
   for (let index = capacity; index < rows.length; index += capacity) {
     ops.push({ t: 'page' });
-    if (title) ops.push({ t: 'watermark', text: title });
     drawTable(rows.slice(index, index + capacity), false);
   }
 
-  // SDC block, QR and totals.
-  ops.push({ t: 'text', text: 'SDC INFORMATION', x: 25, y: 648, size: 5.4, bold: true });
-  if (sdcAt) {
-    line(ops, 25, 661, 176, 661, [2, 1.5]);
+  if (title) {
+    line(ops, 25, tableBottom + 3, right, tableBottom + 3, [2, 1.5]);
     ops.push({
       t: 'text',
-      text: `Date: ${sdcAt.date} Time: ${sdcAt.time}`,
+      text: 'THIS IS NOT AN OFFICIAL RECEIPT',
       x: 25,
-      y: 663,
-      size: 5.2,
+      y: tableBottom + 0.4,
+      width: right - 25,
+      align: 'center',
+      size: A4_WARNING,
+      bold: true,
+      spacing: 0.3,
     });
-    ops.push({ t: 'text', text: `SDC ID: ${sdc!.sdcId}`, x: 25, y: 673, size: 5.2 });
-    ops.push({
-      t: 'text',
-      text: `RECEIPT NUMBER: ${sdc!.rcptNo}/${sdc!.totRcptNo} ${input.label}`,
-      x: 25,
-      y: 683,
-      size: 5.2,
-    });
-    if (signed && sdc?.internalData)
-      ops.push({ t: 'text', text: `Internal Data:${dash4(sdc.internalData)}`, x: 25, y: 693, size: 5.2 });
-    if (signed && sdc?.signature)
-      ops.push({ t: 'text', text: `Receipt Signature:${dash4(sdc.signature)}`, x: 25, y: 703, size: 5.2 });
+    line(ops, 25, tableBottom + 20, right, tableBottom + 20, [2, 1.5]);
   }
-  line(ops, 25, 716, 176, 716, [2, 1.5]);
-  ops.push({ t: 'text', text: `RECEIPT NUMBER: ${input.cis.receiptNo}`, x: 25, y: 719, size: 5.2 });
-  ops.push({
-    t: 'text',
-    text: `DATE: ${cisAt.date} TIME: ${cisAt.time}`,
-    x: 25,
-    y: 728,
-    size: 5.2,
-  });
-  ops.push({ t: 'text', text: `MRC: ${input.cis.mrc}`, x: 25, y: 737, size: 5.2 });
+
+  // SDC block, QR and totals. Positions are those of the approved samples: under a warning the
+  // block sits 2 pt higher, and without signature lines everything after them closes up.
+  const lift = title ? 2 : 0;
+  const hasSignature = signed && Boolean(sdc?.internalData || sdc?.signature);
+  const gap = hasSignature ? 0 : 20;
+  const small = (text: string, y: number) => ops.push({ t: 'text', text, x: 25, y: y - lift, size: 5.2 });
+  const rule = (y: number) => line(ops, 25, y - lift, 176, y - lift, [2, 1.5]);
+  ops.push({ t: 'text', text: 'SDC INFORMATION', x: 25, y: 648 - lift, size: 5.4, bold: true });
+  if (sdcAt) {
+    rule(661);
+    small(`Date: ${sdcAt.date} Time: ${sdcAt.time}`, 663);
+    small(`SDC ID: ${sdc!.sdcId}`, 673);
+    small(`RECEIPT NUMBER: ${sdc!.rcptNo}/${sdc!.totRcptNo} ${input.label}`, 683);
+    if (signed && sdc?.internalData) small(`Internal Data:${dash4(sdc.internalData)}`, 693);
+    if (signed && sdc?.signature) small(`Receipt Signature:${dash4(sdc.signature)}`, 703);
+  }
+  rule(716 - gap);
+  small(`RECEIPT NUMBER: ${input.cis.receiptNo}`, 719 - gap);
+  small(`DATE: ${cisAt.date} TIME: ${cisAt.time}`, 728 - gap);
+  small(`MRC: ${input.cis.mrc}`, 737 - gap);
 
   if (qr) ops.push({ t: 'image', data: qr, x: 267, y: 655, w: 62, h: 62 });
 
@@ -403,52 +371,26 @@ function a4Ops(
     });
   });
 
-  if (title) {
-    ['THIS IS NOT AN', 'OFFICIAL RECEIPT'].forEach((text, index) =>
-      ops.push({
-        t: 'text',
-        text,
-        x: 341,
-        y: totalsTop + totalsHeight + 5 + index * 14,
-        width: 229,
-        align: 'center',
-        size: LARGE,
-        bold: true,
-      }),
-    );
-  }
-
-  line(ops, 25, 753, right, 753, [2, 1.5]);
-  ops.push({
-    t: 'text',
-    text: 'THANK YOU',
-    x: 25,
-    y: 754.6,
-    width: right - 25,
-    align: 'center',
-    size: 6.4,
-    bold: true,
-  });
-  ops.push({
-    t: 'text',
-    text: 'Thank you for your business.',
-    x: 25,
-    y: 764.2,
-    width: right - 25,
-    align: 'center',
-    size: 5.8,
-  });
+  // Never draw over a tall totals box.
+  const foot = Math.max(753 - lift - gap, totalsTop + totalsHeight + 6);
+  line(ops, 25, foot, right, foot, [2, 1.5]);
+  const centred = { x: 25, width: right - 25, align: 'center' as const };
+  ops.push({ t: 'text', text: 'THANK YOU', ...centred, y: foot + 1.6, size: 6.4, bold: true });
+  ops.push({ t: 'text', text: 'Thank you for your business.', ...centred, y: foot + 11.2, size: 5.8 });
   ops.push({
     t: 'text',
     text: `${input.cis.version} Powered by RRA VSDC EBM 2.1.`,
     x: 25,
-    y: 774.5,
+    y: (hasSignature ? 774.5 : 771) - lift / 2,
     size: 5.1,
   });
   return { ops, height: H };
 }
 
-/** 80 mm narrow invoice ops; the page height grows with the content. */
+/**
+ * 80 mm invoice ops, laid out to the approved 80 mm samples: a plain receipt with dashed rules and no
+ * boxes. The distances are the samples' own. The page grows with the content.
+ */
 function mm80Ops(
   input: ReceiptInput,
   qr: Buffer | null,
@@ -456,7 +398,6 @@ function mm80Ops(
   rraLogo: Buffer,
 ): { ops: Op[]; height: number } {
   const W = 226.77;
-  const cx = W / 2;
   const right = 216.77;
   const ops: Op[] = [];
   const refund = isRefund(input.label);
@@ -465,294 +406,161 @@ function mm80Ops(
   const sdcAt = sdc ? kigali(sdc.date) : null;
   const cisAt = kigali(input.cis.date);
   const title = TITLES[input.label];
-  let y = 10;
+  const training = title === 'TRAINING MODE';
+  let y = 39.2;
+
+  type Style = { size?: number; bold?: boolean; align?: 'center' };
+  const text = (value: string, style: Style = {}) =>
+    ops.push({
+      t: 'text',
+      text: value,
+      x: 10,
+      y,
+      width: right - 10,
+      size: style.size ?? 6.2,
+      bold: style.bold,
+      align: style.align,
+    });
+  const centred = (value: string, size = 6.4, bold = false) => text(value, { size, bold, align: 'center' });
+  const pair = (label: string, amount: string, bold = false) => {
+    ops.push({ t: 'text', text: label, x: 10, y, size: 6.2, bold });
+    ops.push({ t: 'text', text: amount, x: 110, y, width: right - 110, align: 'right', size: 6.2, bold });
+  };
+  // The 80 mm samples draw their rules 1 pt thick, heavier than on A4.
+  const rule = () => ops.push({ t: 'line', x1: 10, y1: y, x2: right, y2: y, dash: [1.5, 1.2], weight: 1 });
 
   if (companyLogo) ops.push({ t: 'image', data: companyLogo, x: 10, y: 10, w: 28, h: 28 });
   ops.push({ t: 'image', data: rraLogo, x: 188.77, y: 10, w: 28, h: 28 });
-  ops.push({
-    t: 'text',
-    text: input.company.tradeName,
-    x: 30,
-    y: 39.2,
-    width: 167,
-    align: 'center',
-    size: 7.5,
-    bold: true,
-  });
+  centred(input.company.tradeName, 7.5, true);
   y = 48.9;
-  for (const row of [
-    ...input.company.address.map((entry) => entry?.trim()).filter(Boolean),
+  for (const entry of [
+    ...input.company.address.map((value) => value?.trim()).filter(Boolean),
     input.company.phone?.trim() ? `TEL: ${input.company.phone.trim()}` : null,
     input.company.email?.trim() ? `EMAIL: ${input.company.email.trim()}` : null,
     `TIN: ${input.company.tin}`,
   ]) {
-    if (!row) continue;
-    ops.push({ t: 'text', text: row, x: 10, y, width: right - 10, align: 'center', size: 6.4 });
-    y += 7.7;
+    if (!entry) continue;
+    centred(entry);
+    y += 7.75;
   }
+  y -= 0.5;
 
   if (title) {
-    ops.push({ t: 'watermark', text: title });
-    ops.push({
-      t: 'text',
-      text: title,
-      x: 10,
-      y,
-      width: right - 10,
-      align: 'center',
-      size: LARGE,
-      bold: true,
-    });
-    y += 15;
+    centred(title, training ? 13 : 12, true);
+    y += refund ? 15.1 : 17.1;
   }
   if (refund) {
-    ops.push({
-      t: 'text',
-      text: 'REFUND',
-      x: 10,
-      y,
-      width: right - 10,
-      align: 'center',
-      size: LARGE,
-      bold: true,
-    });
-    y += 15;
+    centred('REFUND', title ? 8 : 12, true);
+    y += title ? 10.4 : 17.1;
     if (input.refOriginalSdcReceiptNo) {
-      ops.push({
-        t: 'text',
-        text: `REF. NORMAL RECEIPT#: ${input.refOriginalSdcReceiptNo}`,
-        x: 10,
-        y,
-        width: right - 10,
-        align: 'center',
-        size: 6.4,
-      });
-      y += 7.6;
+      centred(`REF. NORMAL RECEIPT#: ${input.refOriginalSdcReceiptNo}`);
+      y += 8.8;
     }
-    line(ops, 10, y + 6, right, y + 6, [1.5, 1.2]);
-    y += 8;
-    ops.push({
-      t: 'text',
-      text: 'REFUND IS APPROVED ONLY FOR ORIGINAL SALES RECEIPT',
-      x: 10,
-      y,
-      width: right - 10,
-      align: 'center',
-      size: 6.4,
-      bold: true,
-    });
-    y += 8.2;
   }
-  line(ops, 10, y + 3, right, y + 3, [1.5, 1.2]);
-  y += 5;
+  y += title || refund ? 3 : 4.5;
+  rule();
+  y += 3;
+  if (refund) {
+    y -= 0.4;
+    centred('REFUND IS APPROVED ONLY FOR ORIGINAL SALES RECEIPT', 6.4, true);
+    y += 8.1;
+  }
 
   const client = input.client ?? {};
-  for (const [label, value] of [
-    ['Client: ', client.name],
-    ['Client TIN: ', client.tin],
-    ['Client Tel: ', client.mobile],
-  ] as [string, string | null | undefined][]) {
-    if (!value) continue;
-    ops.push({
-      t: 'text',
-      text: `${label}${value}`,
-      x: 10,
-      y,
-      width: right - 10,
-      align: 'center',
-      size: 6.4,
-    });
-    y += 7.8;
+  for (const entry of [
+    `Client: ${client.name ?? ''}`,
+    `Client TIN: ${client.tin ?? ''}`,
+    `Client Tel: ${client.mobile ?? ''}`,
+  ]) {
+    centred(entry);
+    y += 7.75;
   }
-  line(ops, 10, y + 3, right, y + 3, [1.5, 1.2]);
-  y += 5;
+  y += 4;
+  rule();
+  y += 4;
 
   for (const entry of input.lines) {
-    const discount = entry.discountRate !== undefined && entry.discountRate.toString() !== '0';
-    ops.push({ t: 'text', text: entry.name, x: 10, y, width: right - 10, size: 6.3 });
+    text(entry.name, { size: 6.3 });
     y += 7.7;
-    ops.push({
-      t: 'text',
-      text: `${money2(entry.unitPrice)}x ${qty(entry.qty)}`,
-      x: 10,
-      y,
-      size: 6.2,
-    });
-    ops.push({
-      t: 'text',
-      text: `${money2(entry.total, refund)}${entry.taxLabel.trim()}`,
-      x: 110,
-      y,
-      width: right - 110,
-      align: 'right',
-      size: 6.2,
-    });
-    y += 7.7;
-    if (discount) {
-      const percent = entry.discountRate!.toString().replace(/\.?0+$/, '');
-      ops.push({ t: 'text', text: `discount -${percent}%`, x: 10, y, size: 6.2 });
-      ops.push({
-        t: 'text',
-        text: money2(entry.total, refund),
-        x: 110,
-        y,
-        width: right - 110,
-        align: 'right',
-        size: 6.2,
-      });
-      y += 7.7;
+    const total = `${money2(entry.total, refund)}${entry.taxLabel.trim()}`;
+    pair(`${money2(entry.unitPrice)}x ${qty(entry.qty)}`, total);
+    y += 9.2;
+    if (entry.discountRate !== undefined && entry.discountRate.toString() !== '0') {
+      y -= 1.5;
+      const percent = entry.discountRate.toString().replace(/\.?0+$/, '');
+      pair(`discount -${percent}%`, money2(entry.total, refund));
+      y += 9.2;
     }
   }
-  line(ops, 10, y + 3, right, y + 3, [1.5, 1.2]);
-  y += 6;
+  y += 3.7;
+  rule();
 
-  ops.push({ t: 'text', text: 'TOTAL', x: 10, y, size: 6.2, bold: true });
-  ops.push({
-    t: 'text',
-    text: money2(input.totals.totAmt, refund),
-    x: 110,
-    y,
-    width: right - 110,
-    align: 'right',
-    size: 6.2,
-    bold: true,
+  if (title) {
+    const size = training ? 13 : 12.4;
+    y += 0.4;
+    centred('THIS IS NOT AN OFFICIAL ', size, true);
+    y += size * 1.05;
+    centred('RECEIPT', size, true);
+    y += size * 1.67;
+    rule();
+  }
+
+  // TOTAL and the tax lines, then the payments and the item count.
+  const rows = totalRows(input);
+  const split = rows.length - input.payments.length - 1;
+  y += 2.7;
+  rows.slice(0, split).forEach((row, index) => {
+    pair(row.label.toUpperCase(), row.amount, index === 0);
+    y += 9;
   });
-  y += 9;
-  for (const row of taxRows(input)) {
-    ops.push({ t: 'text', text: row.label, x: 10, y, size: 6.2 });
-    ops.push({
-      t: 'text',
-      text: row.amount,
-      x: 110,
-      y,
-      width: right - 110,
-      align: 'right',
-      size: 6.2,
-    });
+  y += 4.3;
+  rule();
+  y += 3.1;
+  for (const row of rows.slice(split)) {
+    pair(row.label.toUpperCase(), row.amount);
     y += 9;
   }
-  if (title) {
-    for (const text of ['THIS IS NOT AN OFFICIAL', 'RECEIPT']) {
-      ops.push({ t: 'text', text, x: 10, y, width: right - 10, align: 'center', size: LARGE, bold: true });
-      y += 14;
-    }
-  }
-  if (input.payments.length) {
-    line(ops, 10, y + 2, right, y + 2, [1.5, 1.2]);
-    y += 5;
-    for (const payment of input.payments) {
-      ops.push({ t: 'text', text: payment.label.toUpperCase(), x: 10, y, size: 6.2 });
-      ops.push({
-        t: 'text',
-        text: money2(payment.amount, refund),
-        x: 110,
-        y,
-        width: right - 110,
-        align: 'right',
-        size: 6.2,
-      });
-      y += 9;
-    }
-  }
-  ops.push({ t: 'text', text: 'ITEMS NUMBER', x: 10, y, size: 6.2 });
-  ops.push({
-    t: 'text',
-    text: String(input.lines.length),
-    x: 110,
-    y,
-    width: right - 110,
-    align: 'right',
-    size: 6.2,
-  });
-  y += 10;
+  y += 3.9;
+  rule();
+  y += 3.9;
 
-  line(ops, 10, y, right, y, [1.5, 1.2]);
-  y += 4;
-  ops.push({
-    t: 'text',
-    text: 'SDC INFORMATION',
-    x: 10,
-    y,
-    width: right - 10,
-    align: 'center',
-    size: 5.6,
-    bold: true,
-  });
-  y += 8.2;
+  centred('SDC INFORMATION', 5.6, true);
+  y += 8.05;
   if (sdcAt) {
-    ops.push({ t: 'text', text: `Date: ${sdcAt.date} Time: ${sdcAt.time}`, x: 10, y, size: 6.2 });
-    y += 7.6;
-    ops.push({ t: 'text', text: `SDC ID: ${sdc!.sdcId}`, x: 10, y, size: 6.2 });
-    y += 7.6;
-    ops.push({
-      t: 'text',
-      text: `RECEIPT NUMBER: ${sdc!.rcptNo}/${sdc!.totRcptNo} ${input.label}`,
-      x: 10,
-      y,
-      size: 6.2,
-    });
-    y += 7.6;
-    if (signed && sdc?.internalData) {
-      ops.push({
-        t: 'text',
-        text: `Internal Data:${dash4(sdc.internalData)}`,
-        x: 10,
-        y,
-        size: 6.2,
-        width: right - 10,
-      });
-      y += 7.6;
+    const rows = [
+      `Date: ${sdcAt.date} Time: ${sdcAt.time}`,
+      `SDC ID: ${sdc!.sdcId}`,
+      `RECEIPT NUMBER: ${sdc!.rcptNo}/${sdc!.totRcptNo} ${input.label}`,
+      ...(signed && sdc?.internalData ? [`Internal Data:${dash4(sdc.internalData)}`] : []),
+      ...(signed && sdc?.signature ? [`Receipt Signature:${dash4(sdc.signature)}`] : []),
+    ];
+    for (const row of rows) {
+      text(row);
+      y += 7.54;
     }
-    if (signed && sdc?.signature) {
-      ops.push({ t: 'text', text: `Receipt Signature:${dash4(sdc.signature)}`, x: 10, y, size: 6.2 });
-      y += 7.6;
-    }
+    y -= 7.54;
   }
   if (qr) {
-    ops.push({ t: 'image', data: qr, x: cx - 27, y: y + 2, w: 54, h: 54 });
+    y += 12.47;
+    ops.push({ t: 'image', data: qr, x: W / 2 - 27, y, w: 54, h: 54 });
     y += 60;
-  }
-  line(ops, 10, y + 2, right, y + 2, [1.5, 1.2]);
-  y += 5;
-  ops.push({ t: 'text', text: `RECEIPT NUMBER: ${input.cis.receiptNo}`, x: 10, y, size: 6.2 });
-  y += 7.6;
-  ops.push({ t: 'text', text: `DATE: ${cisAt.date} TIME: ${cisAt.time}`, x: 10, y, size: 6.2 });
-  y += 7.6;
-  ops.push({ t: 'text', text: `MRC: ${input.cis.mrc}`, x: 10, y, size: 6.2 });
-  y += 7.6;
-  line(ops, 10, y + 3, right, y + 3, [1.5, 1.2]);
-  y += 6;
-  ops.push({
-    t: 'text',
-    text: 'THANK YOU',
-    x: 10,
-    y,
-    width: right - 10,
-    align: 'center',
-    size: 6.4,
-    bold: true,
-  });
-  y += 8.2;
-  ops.push({
-    t: 'text',
-    text: 'Thank you for your business.',
-    x: 10,
-    y,
-    width: right - 10,
-    align: 'center',
-    size: 6.4,
-  });
-  y += 8.2;
-  ops.push({
-    t: 'text',
-    text: `${input.cis.version} Powered by RRA VSDC EBM 2.1.`,
-    x: 10,
-    y,
-    width: right - 10,
-    align: 'center',
-    size: 4.6,
-  });
-  y += 12;
+  } else y += 11.4;
+  rule();
+  y += 3.1;
+  text(`RECEIPT NUMBER: ${input.cis.receiptNo}`);
+  y += 7.55;
+  text(`DATE: ${cisAt.date} TIME: ${cisAt.time}`);
+  y += 7.53;
+  text(`MRC: ${input.cis.mrc}`);
+  y += 12.45;
+  rule();
+  y += 3.6;
+  centred('THANK YOU', 6.4, true);
+  y += 8.1;
+  centred('Thank you for your business.');
+  y += 12.3;
+  centred(`${input.cis.version} Powered by RRA VSDC EBM 2.1.`, 4.6);
+  y += 17.4;
   return { ops, height: Math.max(260, y) };
 }
 
@@ -767,24 +575,17 @@ function renderPdf(width: number, height: number, ops: Op[]): Promise<Buffer> {
     for (const op of ops) {
       if (op.t === 'page') {
         doc.addPage({ size: [width, height], margin: 0 });
-      } else if (op.t === 'watermark') {
-        // Light and diagonal, drawn first so the receipt stays readable over it.
-        const size = Math.min(width / (op.text.length * 0.6 + 1), 96);
-        doc.save();
-        doc.rotate(-32, { origin: [width / 2, height / 2] });
-        doc.font('Courier-Bold').fontSize(size).fillOpacity(0.12);
-        doc.text(op.text, 0, height / 2 - size / 2, { width, align: 'center', lineBreak: false });
-        doc.restore();
-        doc.fillOpacity(1);
       } else if (op.t === 'text') {
+        // The approved samples seat their letters lower in the line than PDFKit does by default.
+        const y = op.y + op.size * (op.bold ? 0.375 : 0.31);
         doc.font(op.bold ? 'Courier-Bold' : 'Courier').fontSize(op.size);
         if (op.width && op.align)
-          doc.text(op.text, op.x, op.y, { width: op.width, align: op.align, lineBreak: false });
-        else doc.text(op.text, op.x, op.y, { lineBreak: false });
+          doc.text(op.text, op.x, y, { width: op.width, align: op.align, characterSpacing: op.spacing ?? 0, lineBreak: false });
+        else doc.text(op.text, op.x, y, { characterSpacing: op.spacing ?? 0, lineBreak: false });
       } else if (op.t === 'line') {
         doc.save();
         if (op.dash) doc.dash(op.dash[0], { space: op.dash[1] });
-        doc.moveTo(op.x1, op.y1).lineTo(op.x2, op.y2).lineWidth(0.6).stroke();
+        doc.moveTo(op.x1, op.y1).lineTo(op.x2, op.y2).lineWidth(op.weight ?? 0.6).stroke();
         doc.undash();
         doc.restore();
       } else if (op.t === 'rect') {

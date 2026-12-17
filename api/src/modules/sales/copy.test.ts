@@ -218,7 +218,16 @@ describe('copy receipts (CMSR-52, T15)', () => {
     });
     expect(copy.receiptText).toContain('COPY');
     expect(copy.receiptText).toContain('THIS IS NOT AN OFFICIAL RECEIPT');
-    expect(copy.receiptText).toContain('REF. NORMAL RECEIPT#:');
+    // Both the refund and its copy name the sale that was refunded, never the refund itself (CIS).
+    expect(copy.receiptText).toMatch(/REF\. NORMAL RECEIPT#:\s+1\/1 NS/);
+    for (const id of [nr.id, copy.invoice.id]) {
+      const printed = await request(app)
+        .post(`/api/v1/sales/invoices/${id}/print`)
+        .set(setup.admin.auth)
+        .send({ transport: 'BROWSER', format: 'A4' })
+        .expect(200);
+      expect(printed.body.receiptHtml).toContain('REF. NORMAL RECEIPT#: 1/1 NS');
+    }
     expect(await prisma.stockMovement.count({ where: { branchId: setup.hq.id } })).toBe(
       movementsBefore,
     );

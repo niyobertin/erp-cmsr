@@ -1,5 +1,6 @@
 import PDFDocument from 'pdfkit';
 import { Decimal, toKigaliIsoDate, type XZReportData } from '@cmsr/shared';
+import { invoiceAssets } from '../sales/invoiceAssets.js';
 
 /**
  * The RRA report templates (the PDFs RRA asked for): X and Z reports on portrait A4 with the brown header and the
@@ -93,7 +94,8 @@ export function xzHeader(data: XZReportData, dateText: string): [string, string]
 }
 
 /** The X or Z report as a PDF on RRA's portrait template. */
-export function renderXzPdf(input: XzPdfInput): Promise<Buffer> {
+export async function renderXzPdf(input: XzPdfInput): Promise<Buffer> {
+  const { rra } = await invoiceAssets();
   const { data } = input;
   const title = `${data.reportType} Report`;
   const doc = new PDFDocument({ size: 'A4', margin: 0, info: { Title: title, Author: data.tradeName } });
@@ -116,6 +118,10 @@ export function renderXzPdf(input: XzPdfInput): Promise<Buffer> {
     doc.rect(left, left, inner, H - 2 * left).fill(PAGE_GREY);
     doc.rect(left, left, inner, 61).fill(BROWN);
     doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(18).text(title, left, left + 21, { width: inner, align: 'center', lineBreak: false });
+    // RRA badge on a white disc, so that it reads on the brown header.
+    // The picture has a white ground, so it is sized to sit inside the disc.
+    doc.circle(left + inner - 34, left + 30.5, 27).fill('#FFFFFF');
+    doc.image(rra.png, left + inner - 53, left + 11.5, { width: 38, height: 38 });
     doc.rect(left, H - left - 59, inner, 59).fill(BROWN);
     doc.fillColor('#FFFFFF').font('Helvetica').fontSize(9).text(`© ${new Date().getUTCFullYear()} ${data.tradeName}. All Rights Reserved.`, left, H - left - 38, { width: inner, align: 'center', lineBreak: false });
     doc.fontSize(6.5).text(`Generated on: ${kigaliStamp(input.generatedAt)}`, left, H - left - 22, { width: inner, align: 'center', lineBreak: false });
@@ -222,7 +228,8 @@ export type ListPdfInput = {
 };
 
 /** A landscape list report on RRA's template: bold title, bold company block, brown-grey header, bordered centred cells. */
-export function renderListPdf(input: ListPdfInput): Promise<Buffer> {
+export async function renderListPdf(input: ListPdfInput): Promise<Buffer> {
+  const { rra } = await invoiceAssets();
   const doc = new PDFDocument({ size: [841.89, 595.28], margin: 0, info: { Title: input.title, Author: input.tradeName } });
   const result = collect(doc);
   const W = 841.89;
@@ -277,6 +284,7 @@ export function renderListPdf(input: ListPdfInput): Promise<Buffer> {
     return y + h;
   };
 
+  doc.image(rra.png, W - left - 56, 40, { width: 56, height: 56 });
   doc.font('Helvetica-Bold').fontSize(14).text(input.title, 0, 58, { width: W, align: 'center', lineBreak: false });
   doc.fontSize(11);
   doc.text(input.tradeName, left, 84, { lineBreak: false });

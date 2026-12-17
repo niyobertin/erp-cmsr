@@ -2240,6 +2240,26 @@ async function completeSignedInvoiceNR(
   };
 }
 
+/**
+ * "REF. NORMAL RECEIPT#" of a refund: the SDC receipt number of the sale that was refunded. A copy of
+ * a refund points at the refund, so it takes one more step back to the sale.
+ */
+export async function refundedSaleReference(
+  db: Pick<Prisma.TransactionClient, 'salesInvoice'>,
+  invoice: { originalInvoiceId: string | null; companyId: string; branchId: string },
+): Promise<string | null> {
+  const find = (id: string) =>
+    db.salesInvoice.findFirst({
+      where: { id, companyId: invoice.companyId, branchId: invoice.branchId },
+      select: { receiptType: true, originalInvoiceId: true, signature: true },
+    });
+  let source = invoice.originalInvoiceId ? await find(invoice.originalInvoiceId) : null;
+  if (source?.receiptType === 'REFUND' && source.originalInvoiceId)
+    source = await find(source.originalInvoiceId);
+  const signature = source?.receiptType === 'SALE' ? source.signature : null;
+  return signature ? `${signature.rcptNo}/${signature.totRcptNo} ${signature.label}` : null;
+}
+
 /* ---------- Receipt input for NR ---------- */
 
 function buildReceiptInputNR(
@@ -2380,8 +2400,9 @@ export async function invoiceTemplate(
       : null;
     if (!original?.signature)
       throw new AppError(409, 'COPY_SOURCE_INVALID', 'The original signed receipt is unavailable');
-    input.refOriginalSdcReceiptNo = `${original.signature.rcptNo}/${original.signature.totRcptNo} ${original.signature.label}`;
   }
+  if (invoice.receiptType === 'REFUND')
+    input.refOriginalSdcReceiptNo = await refundedSaleReference(prisma, invoice);
   return { input };
 }
 

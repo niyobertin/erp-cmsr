@@ -66,13 +66,6 @@ function kigaliParts(date: Date): { date: string; time: string } {
   };
 }
 
-const taxText = (code: string, rate: DecimalLike, rates: ReceiptInput['activeRates']) => {
-  const found = rates.find((candidate) => candidate.code === code);
-  const name = found?.name?.trim();
-  if (name) return `${code}-${name}`;
-  return `${code}-${round2(rate).toFixed(2)}%`;
-};
-
 const taxLabelOf = (line: ReceiptLine) => line.taxLabel.trim() || 'B';
 
 const discountText = (line: ReceiptLine) => {
@@ -81,31 +74,6 @@ const discountText = (line: ReceiptLine) => {
     .toFixed(2)
     .replace(/\.?0+$/, '')}%`;
 };
-
-/** Tax bar lines of the invoice (TOTAL per tax type and the tax amounts), from the invoice totals. */
-function taxLines(input: ReceiptInput) {
-  const refund = isRefund(input.label);
-  const used = new Set(input.lines.map((line) => taxLabelOf(line).charAt(0).toUpperCase()));
-  const byCode = new Map(input.activeRates.map((rate) => [rate.code, rate]));
-  const taxable: { label: string; amount: string }[] = [];
-  const taxes: { label: string; amount: string }[] = [];
-  for (const code of ['A', 'B', 'C', 'D'] as const) {
-    const rate = byCode.get(code);
-    if (!rate) continue;
-    const positive = round2(rate.rate).greaterThan(0);
-    if (!positive && !used.has(code)) continue;
-    taxable.push({
-      label: `TOTAL ${taxText(code, rate.rate, input.activeRates)}`,
-      amount: money2(input.totals[`taxblAmt${code}`], refund),
-    });
-    if (positive)
-      taxes.push({
-        label: `TOTAL TAX ${code}`,
-        amount: money2(input.totals[`taxAmt${code}`], refund),
-      });
-  }
-  return { taxable, taxes };
-}
 
 function companyLines(input: ReceiptInput): string[] {
   const lines = [
@@ -140,7 +108,6 @@ export async function renderInvoiceHtml(
   const sdc = input.sdc;
   const sdcAt = sdc ? kigaliParts(sdc.date) : null;
   const cisAt = kigaliParts(input.cis.date);
-  const { taxable, taxes } = taxLines(input);
   const counter = sdc ? `${sdc.rcptNo}/${sdc.totRcptNo} ${input.label}` : '';
   const client = input.client ?? {};
   const rraLogo = options.rraLogo
@@ -151,7 +118,6 @@ export async function renderInvoiceHtml(
     *{box-sizing:border-box}
     body{margin:0;background:#e5e7eb;color:#000;font-family:"Courier New",Courier,monospace}
     .sheet{position:relative;background:#fff;margin:0 auto;color:#000}
-    .copy-watermark{position:absolute;top:50%;left:0;width:100%;transform:translateY(-50%) rotate(-32deg);text-align:center;font-weight:bold;letter-spacing:2mm;color:rgba(0,0,0,.12);pointer-events:none;z-index:2}
     .dash{border:0;border-top:1px dashed #000;margin:0}
     .center{text-align:center}
     .muted{color:#000}
@@ -170,8 +136,6 @@ export async function renderInvoiceHtml(
           sdc,
           sdcAt,
           cisAt,
-          taxable,
-          taxes,
           counter,
           client,
         })
@@ -185,8 +149,6 @@ export async function renderInvoiceHtml(
           sdc,
           sdcAt,
           cisAt,
-          taxable,
-          taxes,
           counter,
           client,
         });
@@ -204,8 +166,6 @@ type BodyParts = {
   sdc: ReceiptInput['sdc'];
   sdcAt: { date: string; time: string } | null;
   cisAt: { date: string; time: string };
-  taxable: { label: string; amount: string }[];
-  taxes: { label: string; amount: string }[];
   counter: string;
   client: NonNullable<ReceiptInput['client']>;
 };
@@ -213,7 +173,6 @@ type BodyParts = {
 const A4_CSS = `
   @page{size:A4;margin:0}
   .sheet{width:210mm;min-height:297mm;padding:6mm 8.8mm 5mm;display:flex;flex-direction:column;font-size:6.2pt}
-  .copy-watermark{font-size:52pt}
   .top{display:grid;grid-template-columns:18mm 1fr 18mm;align-items:start;gap:2mm}
   .logo{width:22.5mm;height:22.5mm;object-fit:contain}
   .rra{width:21.8mm;height:21.8mm;object-fit:contain}
@@ -243,15 +202,16 @@ const A4_CSS = `
   .footer .thanks{font-weight:bold;text-align:center;font-size:6.4pt}
   .footer .thanks-line{text-align:center;font-size:5.8pt;margin-top:0.5mm}
   .footer .cis{font-size:5.1pt;margin-top:2.5mm}
-  .center .title,.official{text-align:center;font-weight:bold;font-size:13pt;line-height:1.15}
-  .official{margin-top:2mm}
+  .center .title{text-align:center;font-weight:bold;font-size:9.5pt;letter-spacing:1.7pt;line-height:1.15}
+  .center .title.training{font-size:13pt}
+  .official{font-size:15pt;letter-spacing:.3pt}
+  .official{text-align:center;font-weight:bold;line-height:1.1;margin-top:1mm;border-top:1px dashed #000;border-bottom:1px dashed #000}
 `;
 
 const MM80_CSS = `
   @page{size:80mm auto;margin:0}
   body{background:#fff}
   .sheet{width:80mm;padding:3mm;font-size:7pt;line-height:1.3}
-  .copy-watermark{font-size:20pt;letter-spacing:1mm}
   .top{display:grid;grid-template-columns:10mm 1fr 10mm;align-items:start}
   .logo{width:9.9mm;height:9.9mm;object-fit:contain}
   .rra{width:9.9mm;height:9.9mm;object-fit:contain}
@@ -275,6 +235,38 @@ const MM80_CSS = `
   .qr img{width:19mm;height:19mm}
 `;
 
+/** Totals of both sizes, worded as the approved samples word them. */
+function totalsList(input: ReceiptInput): [string, string][] {
+  const refund = isRefund(input.label);
+  // Worded as on the approved samples: "Total B-18.00%", "Total Tax".
+  const used = new Set(input.lines.map((line) => taxLabelOf(line).charAt(0).toUpperCase()));
+  const taxable: [string, string][] = [];
+  const taxes: [string, string][] = [];
+  for (const code of ['A', 'B', 'C', 'D'] as const) {
+    const rate = input.activeRates.find((candidate) => candidate.code === code);
+    if (!rate) continue;
+    const positive = round2(rate.rate).greaterThan(0);
+    if (!positive && !used.has(code)) continue;
+    const name = code === 'A' ? rate.name?.trim().replace(/^A-/, '') || 'EX' : `${round2(rate.rate).toFixed(2)}%`;
+    taxable.push([`Total ${code}-${name}`, money2(input.totals[`taxblAmt${code}`], refund)]);
+    if (positive) taxes.push([`Total Tax ${code}`, money2(input.totals[`taxAmt${code}`], refund)]);
+  }
+  return [
+    ['Total', money2(input.totals.totAmt, refund)],
+    ...taxable,
+    ...taxes,
+    ['Total Tax', money2(input.totals.totTaxAmt, refund)],
+    ...input.payments.map((payment): [string, string] => [payment.label, money2(payment.amount, refund)]),
+    ['Items Number', String(input.lines.length)],
+  ];
+}
+
+function totalsHtml(input: ReceiptInput): string {
+  return totalsList(input)
+    .map(([label, amount]) => `<tr><td>${escapeHtml(label)}</td><td>${amount}</td></tr>`)
+    .join('');
+}
+
 async function a4Body(input: ReceiptInput, parts: BodyParts): Promise<string> {
   const refund = parts.refund;
   const address = companyLines(input)
@@ -295,33 +287,25 @@ async function a4Body(input: ReceiptInput, parts: BodyParts): Promise<string> {
       </tr>`;
     })
     .join('');
-  const totalRows = [
-    `<tr class="items"><td>Total</td><td>${money2(input.totals.totAmt, refund)}</td></tr>`,
-    ...parts.taxable.map(
-      (line) => `<tr><td>${escapeHtml(line.label)}</td><td>${line.amount}</td></tr>`,
-    ),
-    ...parts.taxes.map(
-      (line) => `<tr><td>${escapeHtml(line.label)}</td><td>${line.amount}</td></tr>`,
-    ),
-    ...input.payments.map(
-      (payment) =>
-        `<tr><td>${escapeHtml(payment.label)}</td><td>${money2(payment.amount, refund)}</td></tr>`,
-    ),
-    `<tr><td>Items Number</td><td>${input.lines.length}</td></tr>`,
-  ].join('');
+  const totalRows = totalsHtml(input);
   const titleBlock = [parts.title, refund ? 'REFUND' : null]
     .filter(Boolean)
-    .map((text) => `<div class="title">${escapeHtml(String(text))}</div>`)
+    .map(
+      (text) =>
+        `<div class="title${text === 'TRAINING MODE' ? ' training' : ''}">${escapeHtml(String(text))}</div>`,
+    )
     .join('');
+  const refundNotes = refund
+    ? `${input.refOriginalSdcReceiptNo ? `<div>REF. NORMAL RECEIPT#: ${escapeHtml(input.refOriginalSdcReceiptNo)}</div>` : ''}<div><b>REFUND IS APPROVED ONLY FOR ORIGINAL SALES RECEIPT</b></div>`
+    : '';
   return `<div class="sheet">
-    ${parts.title ? `<div class="copy-watermark" data-watermark="${parts.title}" aria-hidden="true">${parts.title}</div>` : ''}
     <div class="top">
       ${parts.companyLogo ? `<img class="logo" src="${escapeHtml(parts.companyLogo)}" alt="Company logo">` : '<span></span>'}
       <div class="company"><b>${escapeHtml(input.company.tradeName)}</b>${address}</div>
       ${parts.rraLogo}
     </div>
     <hr class="dash" style="margin-top:4mm">
-    <div class="center" style="margin-top:1.5mm">${titleBlock}</div>
+    <div class="center" style="margin-top:1.5mm">${titleBlock}${refundNotes}</div>
     <div class="parties">
       <div class="box to">
         <div class="title">INVOICE TO</div>
@@ -344,6 +328,7 @@ async function a4Body(input: ReceiptInput, parts: BodyParts): Promise<string> {
       </tr></thead>
       <tbody>${rows}</tbody>
     </table>
+    ${parts.title ? `<div class="official">${NOT_OFFICIAL}</div>` : ''}
     <div class="bottom">
       <div class="sdc">
         <div class="title">SDC INFORMATION</div>
@@ -359,7 +344,6 @@ async function a4Body(input: ReceiptInput, parts: BodyParts): Promise<string> {
       <div class="qr">${parts.qr ? `<img src="${escapeHtml(parts.qr)}" alt="QR">` : ''}</div>
       <div>
         <table class="totals"><tbody>${totalRows}</tbody></table>
-        ${parts.title ? `<div class="official">${NOT_OFFICIAL}</div>` : ''}
       </div>
     </div>
     <hr class="dash" style="margin-top:3mm">
@@ -386,28 +370,23 @@ async function mm80Body(input: ReceiptInput, parts: BodyParts): Promise<string> 
       </div>`;
     })
     .join('');
-  const totals = [
-    `<div class="total-row bold"><span>TOTAL</span><span>${money2(input.totals.totAmt, refund)}</span></div>`,
-    ...parts.taxable.map(
-      (line) =>
-        `<div class="total-row"><span>${escapeHtml(line.label.toUpperCase())}</span><span>${line.amount}</span></div>`,
-    ),
-    ...parts.taxes.map(
-      (line) =>
-        `<div class="total-row"><span>${escapeHtml(line.label.toUpperCase())}</span><span>${line.amount}</span></div>`,
-    ),
-  ].join('');
-  const payments = input.payments
-    .map(
-      (payment) =>
-        `<div class="total-row"><span>${escapeHtml(payment.label.toUpperCase())}</span><span>${money2(payment.amount, refund)}</span></div>`,
-    )
+  // TOTAL, the tax lines, then payments and the item count.
+  const rows = totalsList(input).map(
+    ([label, amount]) =>
+      [label.toUpperCase(), amount] as const,
+  );
+  const split = rows.length - input.payments.length - 1;
+  const row = ([label, amount]: readonly [string, string], index: number) =>
+    `<div class="total-row${index === 0 ? ' bold' : ''}"><span>${escapeHtml(label)}</span><span>${amount}</span></div>`;
+  const totals = rows.slice(0, split).map(row).join('');
+  const payments = rows
+    .slice(split)
+    .map((entry) => row(entry, 1))
     .join('');
   const labels = [parts.title, refund ? 'REFUND' : null]
     .filter(Boolean)
     .map((text) => escapeHtml(String(text)));
   return `<div class="sheet">
-    ${parts.title ? `<div class="copy-watermark" data-watermark="${parts.title}" aria-hidden="true">${parts.title}</div>` : ''}
     <div class="top">
       ${parts.companyLogo ? `<img class="logo" src="${escapeHtml(parts.companyLogo)}" alt="Company logo">` : '<span></span>'}
       <div class="company"><b>${escapeHtml(input.company.tradeName)}</b>${address}</div>
@@ -416,20 +395,20 @@ async function mm80Body(input: ReceiptInput, parts: BodyParts): Promise<string> 
     ${labels[0] ? `<div class="title">${labels[0]}</div>` : ''}
     ${labels[1] ? `<div class="subtitle">${labels[1]}</div>` : ''}
     ${refund && input.refOriginalSdcReceiptNo ? `<div class="center">REF. NORMAL RECEIPT#: ${escapeHtml(input.refOriginalSdcReceiptNo)}</div>` : ''}
-    ${refund ? '<div class="note">REFUND IS APPROVED ONLY FOR ORIGINAL SALES RECEIPT</div>' : ''}
     <hr class="dash">
+    ${refund ? '<div class="note">REFUND IS APPROVED ONLY FOR ORIGINAL SALES RECEIPT</div>' : ''}
     <div class="client">
-      ${clientLine(parts.client.name, 'Client: ')}
-      ${clientLine(parts.client.tin, 'Client TIN: ')}
-      ${clientLine(parts.client.mobile, 'Client Tel: ')}
+      <div>Client: ${escapeHtml(parts.client.name ?? '')}</div>
+      <div>Client TIN: ${escapeHtml(parts.client.tin ?? '')}</div>
+      <div>Client Tel: ${escapeHtml(parts.client.mobile ?? '')}</div>
     </div>
     <hr class="dash">
     ${items}
     <hr class="dash">
+    ${parts.title ? `<div class="official">${NOT_OFFICIAL}</div><hr class="dash">` : ''}
     ${totals}
-    ${parts.title ? `<hr class="dash"><div class="official">${NOT_OFFICIAL}</div>` : ''}
-    ${input.payments.length ? '<hr class="dash">' + payments : ''}
-    <div class="total-row"><span>ITEMS NUMBER</span><span>${input.lines.length}</span></div>
+    <hr class="dash">
+    ${payments}
     <hr class="dash">
     <div class="sdc-title">SDC INFORMATION</div>
     ${parts.sdcAt ? `<div class="sdc">Date: ${parts.sdcAt.date} Time: ${parts.sdcAt.time}</div>` : ''}
@@ -447,6 +426,3 @@ async function mm80Body(input: ReceiptInput, parts: BodyParts): Promise<string> 
     <div class="center" style="font-size:4.6pt;margin-top:1mm">${escapeHtml(input.cis.version)} Powered by RRA VSDC EBM 2.1.</div>
   </div>`;
 }
-
-const clientLine = (value: string | null | undefined, label: string) =>
-  value ? `<div>${escapeHtml(label)}${escapeHtml(value)}</div>` : '';

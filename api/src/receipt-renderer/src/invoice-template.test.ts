@@ -78,7 +78,8 @@ describe('A4 / 80 mm invoice templates (CMSR-61)', () => {
     expect(html).toContain('Test customer new');
     expect(html).toContain('107397100');
     expect(html).toContain('RW2NTU0000001');
-    expect(html).toContain('TOTAL TAX B');
+    expect(html).toContain('Total B-18.00%');
+    expect(html).toContain('Total Tax B');
     expect(html).toContain('CASH');
     expect(html).toContain('SDC INFORMATION');
     expect(html).toContain('348/412 NS');
@@ -113,9 +114,10 @@ describe('A4 / 80 mm invoice templates (CMSR-61)', () => {
     }
   });
 
-  it('renders copy watermark and not-official text while retaining the VSDC signature', async () => {
+  it('marks an A4 copy as the approved sample does: title and warning, no watermark', async () => {
     const html = await renderInvoiceHtml(input('CS'), { format: 'A4', rraLogo: RRA });
-    expect(html).toContain('class="copy-watermark" data-watermark="COPY"');
+    expect(html).not.toContain('data-watermark');
+    expect(html.indexOf('THIS IS NOT AN OFFICIAL RECEIPT')).toBeLessThan(html.indexOf('SDC INFORMATION'));
     expect(html).toContain('COPY');
     expect(html).toContain('THIS IS NOT AN OFFICIAL RECEIPT');
     expect(html).toContain('Receipt Signature:');

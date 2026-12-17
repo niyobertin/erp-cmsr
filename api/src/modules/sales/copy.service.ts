@@ -29,8 +29,7 @@ import {
   toDetailDto,
   toSaveSalesBody,
   toSaveSalesBodyNR,
-  type InvoiceWithLines,
-} from './sales.service.js';
+  type InvoiceWithLines, refundedSaleReference } from './sales.service.js';
 
 type CopyContext = {
   userId: string;
@@ -164,7 +163,8 @@ async function completeSignedCopy(
       });
       const receiptContext = await loadReceiptContext(tx, invoice);
       const input = buildReceiptInput(invoice, signature, receiptContext);
-      input.refOriginalSdcReceiptNo = `${original.signature.rcptNo}/${original.signature.totRcptNo} ${original.signature.label}`;
+      if (pending.receiptType === 'REFUND')
+        input.refOriginalSdcReceiptNo = await refundedSaleReference(tx, invoice);
       const text = renderText(input);
       const entry = await journal.append(tx, {
         deviceId: invoice.deviceId,

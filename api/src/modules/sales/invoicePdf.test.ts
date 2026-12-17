@@ -31,15 +31,31 @@ function input(label: ReceiptInput['label']): ReceiptInput {
 const WARNING = /THIS IS NOT AN ?(OFFICIAL)? ?(RECEIPT)?/;
 
 describe('invoice PDF markings', () => {
-  it.each(['CS', 'CR', 'TS', 'TR', 'PS'] as const)('%s prints the warning after the totals, on A4 and 80 mm', (label) => {
+  it.each(['CS', 'CR', 'TS', 'TR', 'PS'] as const)('%s puts the warning under the items on both sizes', (label) => {
     for (const format of FORMATS) {
       const blocks = invoiceTextBlocks(input(label), format);
-      const all = blocks.join(' ');
-      expect(all, format).toContain('OFFICIAL');
       const warning = blocks.findIndex((text) => WARNING.test(text));
-      const taxLine = blocks.findIndex((text) => text.startsWith('TOTAL TAX B'));
-      expect(warning, format).toBeGreaterThan(taxLine);
+      expect(warning, format).toBeGreaterThan(blocks.indexOf('Bread'));
+      expect(warning, format).toBeLessThan(blocks.indexOf('SDC INFORMATION'));
     }
+  });
+
+  it('prints the tax letter once when RRA names tax A "A-EX"', () => {
+    const data = { ...input('NS'), activeRates: [{ code: 'A', name: 'A-EX', rate: '0' }, { code: 'B', name: 'B-18.00%', rate: '18' }] };
+    expect(invoiceTextBlocks(data, 'A4')).toContain('Total B-18.00%');
+    const exempt = { ...data, lines: [{ ...data.lines[0]!, taxLabel: 'A-EX' }] };
+    expect(invoiceTextBlocks(exempt, 'A4')).toContain('Total A-EX');
+    expect(invoiceTextBlocks(exempt, 'MM80')).toContain('TOTAL A-EX');
+  });
+
+  it('words the totals as the approved samples do on each size', () => {
+    const a4 = invoiceTextBlocks(input('NS'), 'A4');
+    for (const label of ['INVOICE TO', 'Total', 'Total B-18.00%', 'Total Tax B', 'Total Tax', 'Items Number'])
+      expect(a4).toContain(label);
+    const mm80 = invoiceTextBlocks(input('NS'), 'MM80');
+    for (const label of ['Client: ', 'TOTAL', 'TOTAL B-18.00%', 'TOTAL TAX B', 'TOTAL TAX', 'ITEMS NUMBER'])
+      expect(mm80).toContain(label);
+    expect(mm80).not.toContain('INVOICE TO');
   });
 
   it.each(['NS', 'NR'] as const)('%s, an official receipt, never prints it', (label) => {

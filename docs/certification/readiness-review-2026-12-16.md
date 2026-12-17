@@ -11,7 +11,7 @@ Numbers after `#` are rows of the compliance table. `§` is an article of the CI
 | # | Fix |
 |---|---|
 | B1 | The API hands over the original of a sale or refund once, by print or PDF. Correction to the finding below: the Invoices page already issued a copy on a second download; the POS, wholesale and sales-order screens and the API itself did not stop it. |
-| B2 | A4 and 80 mm PDFs print the warning after the totals on CS, CR, TS, TR and PS, with larger titles and a watermark. The browser-print template too. |
+| B2 | A4 and 80 mm PDFs print the warning after the totals on CS, CR, TS, TR and PS, with larger titles and a watermark. The browser-print template too. **Changed 18 Dec to match the sample invoices:** the warning now prints under the items, above the totals, and there is no watermark. |
 | B3 | Thermal receipts send the logo file as an image. **The bundled file is a generic "RWANDA" stamp, not the RRA logo: replace `api/assets/invoice/rra-ebm-logo.png` with the official one.** |
 | B4 | Titles and the warning print double width and height. |
 | B5 | The warning now follows the tax calculation on roll receipts. |
