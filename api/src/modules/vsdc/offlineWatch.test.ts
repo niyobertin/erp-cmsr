@@ -109,6 +109,13 @@ describe('24-hour offline watch (CMSR-33, T27)', () => {
     await sell().expect(201);
   });
 
+  it('refuses a sale past 24 h even when the watch job has not run', async () => {
+    await prisma.device.update({ where: { id: setup.device.id }, data: { lastRraContactAt: ago(64) } });
+    expect((await device()).salesBlockedReason).toBeNull();
+    expect((await sell().expect(423)).body.error.code).toBe('VSDC_OFFLINE_LIMIT');
+    expect(await health()).toMatchObject({ salesBlockedReason: 'RRA_OFFLINE_24H', hoursUntilBlock: null });
+  });
+
   it('blocks when the VSDC refuses to issue numbers (offline-limit result code) and unblocks on the next contact', async () => {
     refuse = true;
     const refused = await sell();

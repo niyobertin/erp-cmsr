@@ -1,4 +1,4 @@
-import { VSDC_HEALTH, computeOfflineState, computeVsdcStatus, type VsdcHealthDto } from '@cmsr/shared';
+import { VSDC_HEALTH, computeOfflineState, computeVsdcStatus, type VsdcHealthDto, OFFLINE_WATCH } from '@cmsr/shared';
 import { config } from '../../lib/config.js';
 import { AppError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
@@ -31,6 +31,8 @@ export async function status(deviceId: string): Promise<VsdcHealthDto> {
   if (!device) throw new AppError(404, 'DEVICE_NOT_FOUND', 'Device not found');
   const state = await readState(deviceId);
   const offline = computeOfflineState({ lastContactAt: device.lastRraContactAt, warnHours: config.OFFLINE_WARN_HOURS, maxHours: config.VSDC_OFFLINE_MAX_HOURS });
+  // The 24-hour rule holds from the moment it is reached, not only once the worker's 15-minute watch has stored it.
+  const blockedReason = device.salesBlockedReason ?? (offline.overLimit ? OFFLINE_WATCH.blockedReason : null);
   return {
     deviceId: device.id,
     branchId: device.branchId,
@@ -41,9 +43,9 @@ export async function status(deviceId: string): Promise<VsdcHealthDto> {
     checkedAt: state.checkedAt,
     lastRraContactAt: device.lastRraContactAt?.toISOString() ?? null,
     hoursSinceRraContact: offline.hours,
-    offlineWarning: offline.warning || device.salesBlockedReason !== null,
-    hoursUntilBlock: device.salesBlockedReason ? null : offline.hoursUntilBlock,
-    salesBlockedReason: device.salesBlockedReason,
+    offlineWarning: offline.warning || blockedReason !== null,
+    hoursUntilBlock: blockedReason ? null : offline.hoursUntilBlock,
+    salesBlockedReason: blockedReason,
   };
 }
 
