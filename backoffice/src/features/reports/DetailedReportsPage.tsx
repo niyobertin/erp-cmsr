@@ -6,14 +6,20 @@ import { Can } from '@cmsr/shared/react';
 import { Button } from '../../components/ui/Button.js';
 import { Card, EmptyState, ErrorState, LoadingState, PageHeader } from '../../components/ui/Card.js';
 import { useToast } from '../../components/ui/feedback.js';
+import { Tabs } from '../../components/ui/Tabs.js';
 import { en } from '../../i18n/en.js';
 import { useDebouncedValue } from '../../lib/useDebouncedValue.js';
 import { useAuth } from '../auth/useAuth.js';
 import { PullStatusBar } from '../purchases/PullStatusBar.js';
-import { downloadDetailedReport, useDetailedReport } from './api.js';
+import { toQueryString } from '../inventory/api.js';
+import { downloadDetailedReport, useDetailedReport, useReportSheet } from './api.js';
+import { ListPaper } from './PaperReports.js';
+import { SearchSelect } from '../../components/ui/SearchSelect.js';
 
 const t = en.detailedReports;
 const NO_DATES: DetailedReportKind[] = ['items'];
+/** The kinds that print on an RRA template; they open as they print. */
+const ON_PAPER: DetailedReportKind[] = ['sales', 'purchases', 'imports'];
 const SEARCHABLE: DetailedReportKind[] = ['sales', 'purchases', 'items', 'imports'];
 
 /** Reports › Detailed reports (CMSR-78, T26): one table for every kind, exportable to CSV, Excel and PDF. */
@@ -32,6 +38,9 @@ export function DetailedReportsPage() {
   const valid = NO_DATES.includes(kind) || (from !== '' && to !== '' && from <= to);
   const report = useDetailedReport(kind, filter, valid);
   const data = report.data?.kind === kind ? report.data : undefined;
+  const [view, setView] = useState<'paper' | 'table'>('paper');
+  const paper = ON_PAPER.includes(kind) && view === 'paper';
+  const sheet = useReportSheet(`/api/v1/reports/detailed/${kind}?${toQueryString({ ...filter, format: 'sheet' })}`, paper && valid);
 
   const download = async (format: 'csv' | 'xls' | 'pdf') => {
     try {
@@ -100,19 +109,23 @@ export function DetailedReportsPage() {
               {kind === 'vat' && (
                 <label className="block text-xs font-medium text-ink-label">
                   {t.period}
-                  <select className="field-input mt-1 w-36" value={groupBy} onChange={(event) => setGroupBy(event.target.value)}>
-                    <option value="month">{t.month}</option>
-                    <option value="day">{t.day}</option>
-                  </select>
+                  <SearchSelect value={groupBy} onChange={setGroupBy} options={[{ value: 'month', label: t.month }, { value: 'day', label: t.day }]} aria-label={t.period} className="mt-1 w-36" />
                 </label>
               )}
             </div>
+            {ON_PAPER.includes(kind) && (
+              <div className="border-b border-slate-100 p-3">
+                <Tabs label={t.view.label} value={view} onChange={setView} tabs={[{ value: 'paper', label: t.view.paper }, { value: 'table', label: t.view.table }]} />
+              </div>
+            )}
             <div className="p-2">
+              {paper && sheet.isError && <ErrorState message={sheet.error.message} onRetry={() => void sheet.refetch()} />}
+              {paper && data && data.rows.length > 0 && sheet.data && <ListPaper sheet={sheet.data} />}
               {report.isLoading && <LoadingState />}
               {report.isError && <ErrorState message={report.error.message} onRetry={() => void report.refetch()} />}
               {data && data.rows.length === 0 && <EmptyState message={t.empty} />}
-              {data && data.truncated && <p className="px-3 py-2 text-xs text-amber-700">{t.truncated}</p>}
-              {data && data.rows.length > 0 && (
+              {!paper && data && data.truncated && <p className="px-3 py-2 text-xs text-amber-700">{t.truncated}</p>}
+              {!paper && data && data.rows.length > 0 && (
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[800px] text-left text-sm [&_td]:whitespace-nowrap [&_th]:whitespace-nowrap">
                     <caption className="sr-only">{data.title}</caption>

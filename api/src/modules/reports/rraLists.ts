@@ -1,4 +1,4 @@
-import { CODE_CLASSES, Decimal, kigaliDayStart, toKigaliIsoDate, addDaysIso, type DetailedReportQuery, type PluReportDto } from '@cmsr/shared';
+import { CODE_CLASSES, Decimal, kigaliDayStart, toKigaliIsoDate, addDaysIso, type DetailedReportQuery, type PluReportDto, type ReportSheetDto } from '@cmsr/shared';
 import { config } from '../../lib/config.js';
 import { prisma } from '../../lib/prisma.js';
 import { listCodes } from '../rra/codes.service.js';
@@ -198,7 +198,10 @@ async function importsInput(query: DetailedReportQuery, ctx: ListContext, from: 
 /** The detailed report kinds that have an RRA template. */
 export const hasRraTemplate = (kind: string): kind is RraListKind => (RRA_LIST_KINDS as readonly string[]).includes(kind);
 
-export async function rraListPdf(kind: RraListKind, query: DetailedReportQuery, ctx: ListContext): Promise<{ file: Buffer; base: string }> {
+const printed = (sheet: ReportSheetDto) => renderListPdf({ ...sheet, generatedAt: new Date(sheet.generatedAt) });
+
+/** The sales, purchases or imports report as it prints: for the page on screen and for the PDF. */
+export async function rraListSheet(kind: RraListKind, query: DetailedReportQuery, ctx: ListContext): Promise<ReportSheetDto> {
   const { from, to } = range(query);
   const input = kind === 'sales' ? await salesInput(query, ctx, from, to) : kind === 'purchases' ? await purchasesInput(query, ctx, from, to) : await importsInput(query, ctx, from, to);
   const co = await company(ctx.companyId);
@@ -208,13 +211,22 @@ export async function rraListPdf(kind: RraListKind, query: DetailedReportQuery, 
     const status = await pullStatus(kind, ctx.branchId);
     lastRequest = status.lastSyncAt ? `Last request date: ${formatReqDt(status.lastReqDt)}` : 'Last request date: not pulled from RRA yet';
   }
-  return { file: await renderListPdf({ ...input, tradeName: co.tradeName, tin: co.tin, generatedAt: new Date(), lastRequest }), base: `${kind}-${from}-${to}` };
+  return { ...input, tradeName: co.tradeName, tin: co.tin, generatedAt: new Date().toISOString(), lastRequest };
+}
+
+export async function rraListPdf(kind: RraListKind, query: DetailedReportQuery, ctx: ListContext): Promise<{ file: Buffer; base: string }> {
+  const { from, to } = range(query);
+  return { file: await printed(await rraListSheet(kind, query, ctx)), base: `${kind}-${from}-${to}` };
 }
 
 /** The PLU report on the template (RRA #24, T21). */
 export async function pluPdf(report: PluReportDto, ctx: { companyId: string }): Promise<Buffer> {
+  return printed(await pluSheet(report, ctx));
+}
+
+export async function pluSheet(report: PluReportDto, ctx: { companyId: string }): Promise<ReportSheetDto> {
   const co = await company(ctx.companyId);
-  return renderListPdf({
+  return {
     title: 'PLU REPORT',
     tradeName: co.tradeName,
     tin: co.tin,
@@ -240,8 +252,8 @@ export async function pluPdf(report: PluReportDto, ctx: { companyId: string }): 
       fixedText(row.amount),
     ]),
     totals: { label: 'Total', labelSpan: 7, cells: [fixedText(report.totals.amount)] },
-    generatedAt: new Date(),
+    generatedAt: new Date().toISOString(),
     footerLines: [config.CIS_NAME],
-  });
+  };
 }
 

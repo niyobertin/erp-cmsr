@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { detailedReportQuerySchema, REPORT_READ_PERMISSIONS, DETAILED_REPORT_KINDS, DETAILED_REPORT_PERMISSIONS, XZ_READ_PERMISSIONS, XZ_WRITE_PERMISSIONS, listZReportsQuerySchema, xzFormatQuerySchema, marginQuerySchema, pluQuerySchema, stockValuationQuerySchema } from '@cmsr/shared';
+import { detailedReportQuerySchema, REPORT_READ_PERMISSIONS, DETAILED_REPORT_KINDS, DETAILED_REPORT_PERMISSIONS, XZ_READ_PERMISSIONS, XZ_WRITE_PERMISSIONS, listZReportsQuerySchema, xzFormatQuerySchema, xReportQuerySchema, marginQuerySchema, pluQuerySchema, stockValuationQuerySchema } from '@cmsr/shared';
 import { z } from 'zod';
 import { audit } from '../../middleware/audit.js';
 import { branchScope } from '../../middleware/branchScope.js';
@@ -29,8 +29,8 @@ reportsRouter.get(
 
 /* ---------- X and Z reports (CMSR-76): reports.xz to create, also reports.all / audit.view to read ---------- */
 const zNoParams = z.object({ no: z.coerce.number().int().min(1) });
-reportsRouter.get('/x', requirePermission(...XZ_READ_PERMISSIONS), branchScope, validate({ query: xzFormatQuerySchema }), controller.xReport);
-reportsRouter.post('/x/print', requirePermission(...XZ_WRITE_PERMISSIONS), branchScope, audit('CREATE', 'XReport'), controller.printXReport);
+reportsRouter.get('/x', requirePermission(...XZ_READ_PERMISSIONS), branchScope, validate({ query: xReportQuerySchema }), controller.xReport);
+reportsRouter.post('/x/print', requirePermission(...XZ_WRITE_PERMISSIONS), branchScope, validate({ query: xReportQuerySchema }), audit('CREATE', 'XReport'), controller.printXReport);
 reportsRouter.post('/z', requirePermission(...XZ_WRITE_PERMISSIONS), branchScope, audit('CREATE', 'ZReport'), controller.createZReport);
 reportsRouter.get('/z', requirePermission(...XZ_READ_PERMISSIONS), branchScope, validate({ query: listZReportsQuerySchema }), controller.listZReports);
 reportsRouter.get('/z/:no', requirePermission(...XZ_READ_PERMISSIONS), branchScope, validate({ params: zNoParams, query: xzFormatQuerySchema }), controller.getZReport);

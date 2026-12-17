@@ -10,7 +10,7 @@
  *    "incomplete sales" counts normal sales of the period that have no VSDC signature when the report is made.
  */
 import { Prisma } from '@prisma/client';
-import { Decimal, toKigaliIsoDate, type ListZReportsQuery, type XReportDto, type XZReportData, type ZReportDto, type ZReportListDto } from '@cmsr/shared';
+import { Decimal, toKigaliIsoDate, type ListZReportsQuery, type XReportDto, type XReportQuery, type XZReportData, type ZReportDto, type ZReportListDto } from '@cmsr/shared';
 import { renderXzReport } from '@cmsr/receipt-renderer';
 import * as auditService from '../../lib/auditService.js';
 import { config } from '../../lib/config.js';
@@ -45,7 +45,7 @@ async function periodStart(db: Pick<Prisma.TransactionClient, 'zReport'>, device
 
 async function compute(
   db: Prisma.TransactionClient | typeof prisma,
-  input: { companyId: string; device: { id: string; mrcNo: string | null }; reportType: 'X' | 'Z'; reportNo?: number; from: Date; to: Date },
+  input: { companyId: string; device: { id: string; mrcNo: string | null }; reportType: 'X' | 'Z'; reportNo?: number; from: Date; to: Date; madeAt?: Date },
 ): Promise<XZReportData> {
   const names = await paymentMethodNames();
   const [company, settings, rates] = await Promise.all([
@@ -100,7 +100,7 @@ async function compute(
     tin: company.tin,
     reportType: input.reportType,
     ...(input.reportNo ? { reportNo: input.reportNo } : {}),
-    generatedAt: input.to.toISOString(),
+    generatedAt: (input.madeAt ?? input.to).toISOString(),
     periodFrom: input.from.toISOString(),
     periodTo: input.to.toISOString(),
     cisDesignation: `${config.CIS_NAME} ${settings.softwareVersion}`,
@@ -129,21 +129,33 @@ async function compute(
 
 const widthOf = async (companyId: string): Promise<40 | 48> => ((await getSettings({ companyId })).receiptWidth === 58 ? 40 : 48);
 
-/** GET /reports/x: since the last Z, until now. Changes nothing. */
-export async function xReport(ctx: XzContext): Promise<XReportDto> {
+const startOfDay = (day: string) => new Date(`${day}T00:00:00.000+02:00`);
+const endOfDay = (day: string) => new Date(`${day}T23:59:59.999+02:00`);
+
+/** The X report's period: the chosen Kigali days, or everything since the last Z. It never runs past now. */
+async function xPeriod(db: Pick<Prisma.TransactionClient, 'zReport'>, deviceId: string, query: Pick<XReportQuery, 'from' | 'to'>) {
+  const now = new Date();
+  const first = query.from ?? query.to;
+  const last = query.to ?? query.from;
+  if (!first || !last) return { from: await periodStart(db, deviceId), to: now, madeAt: now };
+  const end = endOfDay(last);
+  return { from: startOfDay(first), to: end < now ? end : now, madeAt: now };
+}
+
+/** GET /reports/x: since the last Z until now, or the chosen days. Changes nothing. */
+export async function xReport(ctx: XzContext, query: Pick<XReportQuery, 'from' | 'to'> = {}): Promise<XReportDto> {
   const device = await reportDevice(ctx.branchId);
-  const to = new Date();
-  const data = await compute(prisma, { companyId: ctx.companyId, device, reportType: 'X', from: await periodStart(prisma, device.id), to });
+  const period = await xPeriod(prisma, device.id, query);
+  const data = await compute(prisma, { companyId: ctx.companyId, device, reportType: 'X', ...period });
   return { data, printedText: renderXzReport(data, await widthOf(ctx.companyId)) };
 }
 
 /** POST /reports/x/print: the X report is printed, so it goes to the electronic journal too. */
-export async function printXReport(ctx: XzContext): Promise<XReportDto> {
+export async function printXReport(ctx: XzContext, query: Pick<XReportQuery, 'from' | 'to'> = {}): Promise<XReportDto> {
   const device = await reportDevice(ctx.branchId);
   const width = await widthOf(ctx.companyId);
   return prisma.$transaction(async (tx) => {
-    const to = new Date();
-    const data = await compute(tx, { companyId: ctx.companyId, device, reportType: 'X', from: await periodStart(tx, device.id), to });
+    const data = await compute(tx, { companyId: ctx.companyId, device, reportType: 'X', ...(await xPeriod(tx, device.id, query)) });
     const printedText = renderXzReport(data, width);
     await journal.append(tx, { deviceId: device.id, label: 'X', text: printedText });
     await auditService.record(tx, { userId: ctx.userId, action: 'CREATE', entity: 'XReport', entityId: device.id, after: { nsCount: data.nsCount, nsTotal: data.nsTotal }, ip: ctx.ip });
@@ -212,7 +224,8 @@ export async function createZReport(ctx: XzContext): Promise<ZReportDto> {
 }
 
 export async function listZReports(query: ListZReportsQuery, ctx: XzContext): Promise<ZReportListDto> {
-  const where = { companyId: ctx.companyId, branchId: ctx.branchId };
+  const createdAt = { ...(query.from ? { gte: startOfDay(query.from) } : {}), ...(query.to ? { lte: endOfDay(query.to) } : {}) };
+  const where = { companyId: ctx.companyId, branchId: ctx.branchId, ...(query.from || query.to ? { createdAt } : {}) };
   const [rows, total] = await Promise.all([
     prisma.zReport.findMany({ where, orderBy: { reportNo: 'desc' }, skip: (query.page - 1) * query.pageSize, take: query.pageSize }),
     prisma.zReport.count({ where }),

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
+import { toKigaliIsoDate } from '@cmsr/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { businessDay } from './xz.service.js';
 import { createApp } from '../../app.js';
@@ -142,5 +143,18 @@ describe('X and Z reports (CMSR-76, T20)', () => {
     const accountant = await createTestUser({ roleId: setup.roles.Accountant, companyId: setup.company.id, branchIds: [setup.hq.id] });
     await request(app).get('/api/v1/reports/x').set({ ...accountant.auth, 'x-branch-id': setup.hq.id }).expect(200);
     await request(app).post('/api/v1/reports/z').set({ ...accountant.auth, 'x-branch-id': setup.hq.id }).expect(403);
+  });
+
+  it('X can be limited to chosen Kigali days, Z-closed or not, and the Z list to the days they were taken', async () => {
+    const today = toKigaliIsoDate(new Date());
+    const rows = await prisma.salesInvoice.findMany({ where: { deviceId: setup.device.id, salesType: 'NORMAL', receiptType: 'SALE', status: { in: ['APPROVED', 'REFUNDED'] } } });
+    const onToday = (await x().query({ from: today, to: today }).expect(200)).body.data;
+    expect(onToday.nsCount).toBe(rows.length); // Z reports do not hide the day's receipts
+    expect((await x().query({ from: '2020-01-01', to: '2020-01-02' }).expect(200)).body.data).toMatchObject({ nsCount: 0, nsTotal: '0.00' });
+    await x().query({ from: today, to: '2020-01-01' }).expect(400);
+    await x().query({ from: '2026-13-40' }).expect(400);
+    const list = (query: object) => request(app).get('/api/v1/reports/z').query(query).set(setup.admin.auth).expect(200);
+    expect((await list({ from: today, to: today })).body.total).toBeGreaterThan(0);
+    expect((await list({ to: '2020-01-01' })).body.total).toBe(0);
   });
 });

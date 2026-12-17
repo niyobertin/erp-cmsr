@@ -1,4 +1,4 @@
-import { DETAILED_REPORT_KINDS, DETAILED_REPORT_PERMISSIONS, REPORT_FORMATS, pluGroupings, XZ_READ_PERMISSIONS, XZ_WRITE_PERMISSIONS, listZReportsQuerySchema, xzFormatQuerySchema } from '@cmsr/shared';
+import { DETAILED_REPORT_KINDS, DETAILED_REPORT_PERMISSIONS, REPORT_FORMATS, pluGroupings, XZ_READ_PERMISSIONS, XZ_WRITE_PERMISSIONS, listZReportsQuerySchema, xzFormatQuerySchema, xReportQuerySchema } from '@cmsr/shared';
 import { z } from 'zod';
 import { documentRoute, registry } from '../../lib/openapi/registry.js';
 import { REPORT_ACCESS } from './reports.routes.js';
@@ -126,11 +126,11 @@ documentRoute({
   method: 'get',
   path: '/api/v1/reports/x',
   tag: 'Reports',
-  summary: 'X report: everything since the last Z',
-  description: 'Changes nothing and resets nothing. printedText is the fixed-width text for the receipt printer. format=pdf downloads the report on RRA\'s template (audited as EXPORT).',
+  summary: 'X report: since the last Z, or for chosen days',
+  description: 'Changes nothing and resets nothing. from/to (Kigali days) limit it to the receipts signed on those days. printedText is the fixed-width text for the receipt printer. format=pdf downloads the report on RRA\'s template (audited as EXPORT).',
   access: XZ_READ_PERMISSIONS,
   branchScoped: true,
-  query: xzFormatQuerySchema,
+  query: xReportQuerySchema.innerType(),
   responses: { 200: { description: 'X report (or the PDF)', schema: xSchema }, 423: { description: 'DEVICE_NOT_INITIALIZED' } },
 });
 documentRoute({
@@ -140,6 +140,7 @@ documentRoute({
   summary: 'Print an X report (written to the electronic journal)',
   access: XZ_WRITE_PERMISSIONS,
   branchScoped: true,
+  query: xReportQuerySchema.innerType(),
   responses: { 200: { description: 'X report', schema: xSchema }, 423: { description: 'DEVICE_NOT_INITIALIZED' } },
 });
 documentRoute({
@@ -160,7 +161,7 @@ documentRoute({
   summary: 'Z reports of the branch, newest first',
   access: XZ_READ_PERMISSIONS,
   branchScoped: true,
-  query: listZReportsQuerySchema,
+  query: listZReportsQuerySchema.innerType(),
   responses: { 200: { description: 'Page of Z reports', schema: z.object({ data: z.array(zSchema), page: z.number(), pageSize: z.number(), total: z.number() }) } },
 });
 documentRoute({

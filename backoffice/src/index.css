@@ -202,6 +202,44 @@
     padding-top: 12px;
     padding-bottom: 12px;
   }
+  /*
+   * The printed report sheets (features/reports/PaperReports.tsx) keep the paper's own table: bordered cells and the
+   * template's header colour, which the sheet sets on the header row.
+   */
+  .report-paper table th,
+  .report-paper table th[class],
+  .report-paper table td,
+  .report-paper table td[class] {
+    height: auto;
+    padding: 6px 10px;
+    background-color: inherit;
+    color: inherit;
+    font-size: 13px;
+    line-height: 18px;
+    border: 1px solid var(--paper-grid);
+  }
+  .report-paper table table th,
+  .report-paper table table th[class],
+  .report-paper table table td,
+  .report-paper table table td[class] {
+    padding: 2px 6px;
+    font-size: 12px;
+    border-width: 0;
+  }
+  .report-paper table tbody th[class] {
+    font-weight: 400;
+  }
+  .report-paper table thead tr[class] {
+    background-color: var(--paper-head);
+  }
+  .report-paper table table thead tr,
+  .report-paper table tbody tr:hover {
+    background-color: transparent;
+  }
+  .report-paper table tbody tr.paper-total {
+    background-color: #f2f2f2;
+  }
+
   /* Right-aligned money and quantity columns keep their digits aligned. */
   table td.text-right,
   table th.text-right {

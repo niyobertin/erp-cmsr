@@ -23,11 +23,13 @@ const table = (kind: string) => ({
   totals: { a: null, b: '0.00' },
 });
 
+const sheet = (title: string) => ({ title, tradeName: 'Acme', tin: '123456789', dateRange: '2026-12-08 - 2026-12-14', columns: [{ label: 'Item Name', weight: 1 }, { label: 'Amount', weight: 1 }], rows: [['Cola on paper', '4,720.00']], totals: { label: 'Total', labelSpan: 1, cells: ['4,720.00'] }, generatedAt: '2026-12-14T10:00:00.000Z' });
+
 beforeEach(() => {
   apiGet.mockReset();
   download.mockReset();
   download.mockResolvedValue(undefined);
-  apiGet.mockImplementation(async (path: string) => table(path.split('/detailed/')[1]!.split('?')[0]!));
+  apiGet.mockImplementation(async (path: string) => path.includes('format=sheet') ? sheet('SALES REPORT') : table(path.split('/detailed/')[1]!.split('?')[0]!));
 });
 afterEach(cleanup);
 
@@ -46,6 +48,8 @@ function renderPage(permissions = ['reports.all']) {
 describe('Reports > Detailed (CMSR-78)', () => {
   it('shows the table with negative refunds and the total, and switches report kind', async () => {
     renderPage();
+    expect(await screen.findByRole('article', { name: 'SALES REPORT' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Table' }));
     expect(await screen.findByText('-1180.00')).toBeTruthy();
     expect(screen.getAllByText('Total')).toHaveLength(2); // column header and totals row
     fireEvent.click(screen.getByRole('tab', { name: 'VAT summary' }));
@@ -54,7 +58,7 @@ describe('Reports > Detailed (CMSR-78)', () => {
 
   it('downloads the same filtered table as Excel', async () => {
     renderPage();
-    await screen.findByText('-1180.00');
+    await screen.findByRole('article', { name: 'SALES REPORT' });
     fireEvent.click(screen.getByRole('button', { name: 'Excel' }));
     await waitFor(() => expect(download).toHaveBeenCalledTimes(1));
     expect(String(download.mock.calls[0]![0])).toContain('/api/v1/reports/detailed/sales?');

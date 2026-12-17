@@ -1,14 +1,15 @@
 import type { Request, Response } from 'express';
-import type { XZReportData, DetailedReportKind, DetailedReportQuery, ListZReportsQuery, MarginQuery, PluQuery, StockValuationQuery } from '@cmsr/shared';
+import type { XZReportData, DetailedReportKind, DetailedReportQuery, ListZReportsQuery, XReportQuery, MarginQuery, PluQuery, StockValuationQuery } from '@cmsr/shared';
 import { requireCompany, tenantContext } from '../../lib/tenant.js';
 import * as costing from './costing.service.js';
 import * as xz from './xz.service.js';
 import * as detailed from './detailed.service.js';
 import * as exporters from './tableExport.js';
-import { hasRraTemplate, paymentMethodNames, pluPdf, rraListPdf } from './rraLists.js';
+import { hasRraTemplate, paymentMethodNames, pluPdf, pluSheet, rraListPdf, rraListSheet } from './rraLists.js';
 import { renderXzPdf } from './rraPdf.js';
 import * as auditService from '../../lib/auditService.js';
 import { prisma } from '../../lib/prisma.js';
+import { AppError } from '../../lib/errors.js';
 
 /** branchScope has set req.branchId: every report filters by it and by the caller's company. */
 const context = (req: Request): costing.ReportContext => ({
@@ -39,12 +40,14 @@ async function sendXzPdf(req: Request, res: Response, data: XZReportData, name: 
 const dayOf = (iso: string) => iso.slice(0, 10);
 
 export async function xReport(req: Request, res: Response) {
-  const report = await xz.xReport(xzContext(req));
-  if (wantsPdf(req)) return sendXzPdf(req, res, report.data, `X_Report_${dayOf(report.data.periodTo)}`);
+  const query = req.query as unknown as XReportQuery;
+  const report = await xz.xReport(xzContext(req), query);
+  const name = query.from || query.to ? [...new Set([query.from ?? query.to, query.to ?? query.from])].join('_') : dayOf(report.data.periodTo);
+  if (wantsPdf(req)) return sendXzPdf(req, res, report.data, `X_Report_${name}`);
   res.json(report);
 }
 export async function printXReport(req: Request, res: Response) {
-  res.json(await xz.printXReport(xzContext(req)));
+  res.json(await xz.printXReport(xzContext(req), req.query as unknown as XReportQuery));
 }
 export async function createZReport(req: Request, res: Response) {
   res.status(201).json(await xz.createZReport(xzContext(req)));
@@ -61,8 +64,12 @@ export async function getZReport(req: Request, res: Response) {
 export async function plu(req: Request, res: Response) {
   const query = req.query as unknown as PluQuery;
   const report = await costing.pluReport(query, context(req));
-  if (query.format !== 'pdf') {
+  if (query.format === 'json') {
     res.json(report);
+    return;
+  }
+  if (query.format === 'sheet') {
+    res.json(await pluSheet(report, context(req)));
     return;
   }
   const file = await pluPdf(report, context(req));
@@ -84,6 +91,11 @@ export async function detailedReport(req: Request, res: Response) {
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${base}.pdf"`);
     res.send(file);
+    return;
+  }
+  if (query.format === 'sheet') {
+    if (!hasRraTemplate(kind)) throw new AppError(400, 'NO_REPORT_SHEET', 'This report has no printed layout');
+    res.json(await rraListSheet(kind, query, ctx));
     return;
   }
   const table = await detailed.detailedReport(kind, query, ctx);

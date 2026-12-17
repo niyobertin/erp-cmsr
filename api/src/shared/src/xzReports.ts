@@ -67,11 +67,29 @@ export type ZReportDto = {
 };
 
 /** ?format=pdf on GET /reports/x and /reports/z/:no downloads the report on the RRA template. */
+const day = z.preprocess((value) => (value === '' ? undefined : value), z.string().date('Use a date like 2026-12-01').optional());
+const ordered = (q: { from?: string; to?: string }) => !q.from || !q.to || q.from <= q.to;
+const orderError = { message: 'from must be on or before to', path: ['from'] };
+
+/**
+ * X report date filter (Kigali days, inclusive). Without dates the X report covers everything since the last Z.
+ * With them it covers the receipts signed on those days, whether or not a Z has closed them.
+ */
+export const xReportQuerySchema = z
+  .object({ format: z.enum(['json', 'pdf']).default('json'), from: day, to: day })
+  .refine(ordered, orderError);
+export type XReportQuery = z.output<typeof xReportQuerySchema>;
+
 export const xzFormatQuerySchema = z.object({ format: z.enum(['json', 'pdf']).default('json') });
 
-export const listZReportsQuerySchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(25),
-});
+/** from/to keep the Z reports taken on those Kigali days. */
+export const listZReportsQuerySchema = z
+  .object({
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(25),
+    from: day,
+    to: day,
+  })
+  .refine(ordered, orderError);
 export type ListZReportsQuery = z.output<typeof listZReportsQuerySchema>;
 export type ZReportListDto = { data: ZReportDto[]; page: number; pageSize: number; total: number };

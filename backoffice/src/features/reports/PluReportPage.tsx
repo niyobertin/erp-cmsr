@@ -6,12 +6,15 @@ import { Button } from '../../components/ui/Button.js';
 import { Card, EmptyState, ErrorState, LoadingState, PageHeader } from '../../components/ui/Card.js';
 import { downloadFile } from '../../lib/download.js';
 import { useToast } from '../../components/ui/feedback.js';
+import { Tabs } from '../../components/ui/Tabs.js';
 import { en } from '../../i18n/en.js';
 import { useAuth } from '../auth/useAuth.js';
 import { downloadCsv, toCsv } from '../inventory/csv.js';
 import { formatQty } from '../inventory/format.js';
-import { usePluReport } from './api.js';
+import { usePluReport, useReportSheet } from './api.js';
 import { formatMoney } from './format.js';
+import { ListPaper } from './PaperReports.js';
+import { SearchSelect } from '../../components/ui/SearchSelect.js';
 
 const t = en.pluReport;
 
@@ -23,9 +26,11 @@ export function PluReportPage() {
   const [from, setFrom] = useState(addDaysIso(today, -6));
   const [to, setTo] = useState(today);
   const [groupBy, setGroupBy] = useState<PluGrouping>('item');
+  const [view, setView] = useState<'paper' | 'table'>('paper');
   const valid = from !== '' && to !== '' && from <= to;
   const report = usePluReport({ from, to, groupBy }, valid);
   const rows = report.data?.rows ?? [];
+  const sheet = useReportSheet(`/api/v1/reports/plu?from=${from}&to=${to}&groupBy=${groupBy}&format=sheet`, valid && view === 'paper');
   const name = (value: string) => (value === 'Uncategorised' ? t.uncategorised : value);
 
   const exportCsv = () => {
@@ -81,17 +86,19 @@ export function PluReportPage() {
               </label>
               <label className="block text-xs font-medium text-ink-label">
                 {t.groupBy}
-                <select className="field-input mt-1 w-40" value={groupBy} onChange={(event) => setGroupBy(event.target.value as PluGrouping)}>
-                  <option value="item">{t.item}</option>
-                  <option value="category">{t.category}</option>
-                </select>
+                <SearchSelect value={groupBy} onChange={(next) => setGroupBy(next as PluGrouping)} options={[{ value: 'item', label: t.item }, { value: 'category', label: t.category }]} aria-label={t.groupBy} className="mt-1 w-40" />
               </label>
             </div>
+            <div className="border-b border-slate-100 p-3">
+              <Tabs label={t.view.label} value={view} onChange={setView} tabs={[{ value: 'paper', label: t.view.paper }, { value: 'table', label: t.view.table }]} />
+            </div>
             <div className="p-2">
+              {view === 'paper' && sheet.isError && <ErrorState message={sheet.error.message} onRetry={() => void sheet.refetch()} />}
+              {view === 'paper' && rows.length > 0 && sheet.data && <ListPaper sheet={sheet.data} />}
               {report.isLoading && <LoadingState />}
               {report.isError && <ErrorState message={report.error.message} onRetry={() => void report.refetch()} />}
               {report.data && rows.length === 0 && <EmptyState message={t.empty} />}
-              {rows.length > 0 && report.data && (
+              {view === 'table' && rows.length > 0 && report.data && (
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[860px] text-left text-sm">
                     <caption className="sr-only">{t.title}</caption>

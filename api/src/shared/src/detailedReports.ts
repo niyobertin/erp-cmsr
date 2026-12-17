@@ -6,7 +6,7 @@ export const DETAILED_REPORT_PERMISSIONS = [PERMISSIONS.REPORTS_ALL, PERMISSIONS
 
 export const DETAILED_REPORT_KINDS = ['sales', 'purchases', 'stock', 'items', 'imports', 'vat'] as const;
 export type DetailedReportKind = (typeof DETAILED_REPORT_KINDS)[number];
-export const REPORT_FORMATS = ['json', 'csv', 'xls', 'pdf'] as const;
+export const REPORT_FORMATS = ['json', 'csv', 'xls', 'pdf', 'sheet'] as const;
 export type ReportFormat = (typeof REPORT_FORMATS)[number];
 
 const blank = (value: unknown) => (typeof value === 'string' && value.trim() === '' ? undefined : value);

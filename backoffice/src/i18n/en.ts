@@ -2250,6 +2250,7 @@ export const en = {
     done: (tin: string, file: string) => `TIN changed to ${tin}. Backup saved as ${file}. Initialize the device again.`,
   },
   detailedReports: {
+    view: { label: 'View', paper: 'As printed', table: 'Table' },
     title: 'Detailed reports',
     intro: 'Sales, purchases, stock movements, items, imports and the VAT summary for a period. Refunds and returns are negative, so totals are net. Export the same table to CSV, Excel or PDF.',
     noBranch: 'Choose a branch to see its reports.',
@@ -2268,6 +2269,7 @@ export const en = {
     exported: (format: string) => `${format} download started.`,
   },
   pluReport: {
+    view: { label: 'View', paper: 'As printed', table: 'Table' },
     title: 'PLU report',
     intro: 'Quantity and amount sold per item or category for a date range, net of refunds, with the stock left now.',
     from: 'From',
@@ -2286,9 +2288,11 @@ export const en = {
   },
   dailyReports: {
     title: 'X and Z reports',
-    intro: 'The X report shows the day so far and changes nothing. The Z report closes the day: it is numbered, stored and kept in the electronic journal. If a day was skipped, the next Z covers it.',
+    intro: 'The X report shows the days you pick (today to start with) and changes nothing. The Z report closes the day: it is numbered, stored and kept in the electronic journal. If a day was skipped, the next Z covers it.',
     noBranch: 'Choose a branch to see its reports.',
-    x: { title: 'X report (since the last Z)', refresh: 'Refresh', print: 'Print X report', printed: 'X report printed and kept in the journal.' },
+    from: 'From',
+    to: 'To',
+    x: { title: 'X report', refresh: 'Refresh', print: 'Print X report', printed: 'X report printed and kept in the journal.' },
     z: {
       title: 'Z reports',
       create: 'Close the day (Z report)',
@@ -2298,6 +2302,7 @@ export const en = {
       confirm: 'Create Z report',
       created: (no: number) => `Z report #${no} created.`,
       empty: 'No Z reports yet.',
+      noneInRange: 'No Z report was taken on those days.',
       columns: { no: 'Z report', from: 'From', to: 'To', sales: 'Normal sales', receipts: 'Receipts', by: 'Created by', actions: 'Actions' },
       view: 'View',
       detailTitle: (no: number) => `Z report #${no}`,

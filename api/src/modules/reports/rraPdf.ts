@@ -1,6 +1,7 @@
 import PDFDocument from 'pdfkit';
-import { Decimal, toKigaliIsoDate, type XZReportData } from '@cmsr/shared';
-import { invoiceAssets } from '../sales/invoiceAssets.js';
+import { kigaliStamp, xzHeader, xzRows, type XZReportData, type XzRow } from '@cmsr/shared';
+
+export { amountText, fixedText, kigaliStamp, xzHeader, xzRows } from '@cmsr/shared';
 
 /**
  * The RRA report templates (the PDFs RRA asked for): X and Z reports on portrait A4 with the brown header and the
@@ -28,15 +29,6 @@ const finish = (doc: PDFKit.PDFDocument, result: Promise<Buffer>) => {
   return result;
 };
 
-/** 2024-10-08 08:10:13 on the Kigali clock. */
-export const kigaliStamp = (date: Date = new Date()) =>
-  `${toKigaliIsoDate(date)} ${new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Kigali', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(date)}`;
-
-/** 37000 → "37,000", 5644.07 → "5,644.07", 0 → "0" (the X and Z reports drop empty decimals). */
-export const amountText = (value: Decimal.Value) => Number(value).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-/** Always two decimals: "0.00", "1,525.42". */
-export const fixedText = (value: Decimal.Value) => Number(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
 /* ---------- X and Z reports (portrait) ---------- */
 export type XzPdfInput = {
   data: XZReportData;
@@ -46,56 +38,8 @@ export type XzPdfInput = {
   generatedAt: Date;
 };
 
-type Row = { label: string; value?: string; nested?: { head: string[]; rows: string[][] } };
-
-export function xzRows(data: XZReportData, names: Map<string, string>): Row[] {
-  const name = (cd: string) => names.get(cd) ?? cd;
-  const methods = data.paymentsByMethod;
-  const money = (value: string) => `${amountText(value)} RWF`;
-  const byGroup = Object.values(data.nsTotalByGroup).reduce((sum, value) => sum.plus(value), new Decimal(0));
-  const split = { head: ['Payment', 'Amount(NS)', 'Amount(NR)'], rows: methods.map((m) => [name(m.methodCd), money(m.sales), money(m.refunds)]) };
-  // Taxable and tax amounts are per tax rate (CIS §18.1.10–11); payments have their own row.
-  const byRate = (rows: XZReportData['taxByRate'], text: (value: string) => string) => ({
-    head: ['Tax rate', 'Amount(NS)', 'Amount(NR)'],
-    rows: rows.map((row) => [row.label, `${text(row.sales)} RWF`, `${text(row.refunds)} RWF`]),
-  });
-  const counted = (count: string, amount: string) => `${count} — ${money(amount)}`;
-  const items = Number(data.itemsSold);
-  return [
-    { label: 'Total Sales Amount (NS)', value: money(data.nsTotal) },
-    { label: 'Total Sales Amount by Main Groups', value: money(byGroup.toString()) },
-    { label: 'Number of Sales Receipts (NS)', value: String(data.nsCount) },
-    { label: 'Total Refund Amount (NR)', value: money(data.nrTotal) },
-    { label: 'Number of Refund Receipts (NR)', value: String(data.nrCount) },
-    { label: 'Taxable Amounts', nested: byRate(data.taxableByRate, amountText) },
-    { label: 'Opening deposit', value: money(data.openingDeposit) },
-    { label: 'Number of items sold', value: amountText(Number.isFinite(items) ? items : 0) },
-    { label: 'Tax Amounts', nested: byRate(data.taxByRate, fixedText) },
-    { label: 'Number of Receipt Copies (CS/CR) and amount', value: counted(data.copiesBy ? `CS : ${data.copiesBy.CS} | CR : ${data.copiesBy.CR}` : String(data.copies.count), data.copies.amount) },
-    { label: 'Number of Receipts in Training Mode (TS/TR) and amount', value: counted(data.trainingBy ? `TS : ${data.trainingBy.TS} | TR : ${data.trainingBy.TR}` : String(data.training.count), data.training.amount) },
-    { label: 'Number of Advance Receipts in Proforma Mode (PS) and amount', value: counted(String(data.proforma.count), data.proforma.amount) },
-    { label: 'Total Sales divided according to means of payment for sales (NS) and refund (NR) receipts', nested: split },
-    { label: 'All discounts', value: money(data.discounts) },
-    { label: 'Number of incomplete sales', value: String(data.incompleteSales) },
-    { label: 'Other registrations that have reduced the day sales and their amount', value: Number(data.otherReductions) ? money(data.otherReductions) : 'None' },
-  ];
-}
-
-/** The header lines: who, which system and machine, which report and when (CIS §18.1.1–4, §19.1.1–4). */
-export function xzHeader(data: XZReportData, dateText: string): [string, string][] {
-  return [
-    ['Trade Name:', data.tradeName],
-    ['TIN:', data.tin],
-    ['CIS:', data.cisDesignation],
-    ['MRC:', data.mrc],
-    ['Report:', data.reportType === 'Z' ? `Z daily report${data.reportNo ? ` #${data.reportNo}` : ''}` : 'X daily report'],
-    ['Date:', `${dateText} (made ${kigaliStamp(new Date(data.generatedAt))})`],
-  ];
-}
-
 /** The X or Z report as a PDF on RRA's portrait template. */
-export async function renderXzPdf(input: XzPdfInput): Promise<Buffer> {
-  const { rra } = await invoiceAssets();
+export function renderXzPdf(input: XzPdfInput): Promise<Buffer> {
   const { data } = input;
   const title = `${data.reportType} Report`;
   const doc = new PDFDocument({ size: 'A4', margin: 0, info: { Title: title, Author: data.tradeName } });
@@ -107,21 +51,10 @@ export async function renderXzPdf(input: XzPdfInput): Promise<Buffer> {
   const tableX = 49;
   const col1 = 311;
   const col2 = 185;
-  const day = (iso: string) => toKigaliIsoDate(new Date(iso));
-  const from = new Date(data.periodFrom);
-  const dateText =
-    data.reportType === 'Z' || from.getTime() < 946_684_800_000 || day(data.periodFrom) === day(data.periodTo)
-      ? day(data.periodTo)
-      : `${day(data.periodFrom)} - ${day(data.periodTo)}`;
-
   const page = () => {
     doc.rect(left, left, inner, H - 2 * left).fill(PAGE_GREY);
     doc.rect(left, left, inner, 61).fill(BROWN);
     doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(18).text(title, left, left + 21, { width: inner, align: 'center', lineBreak: false });
-    // RRA badge on a white disc, so that it reads on the brown header.
-    // The picture has a white ground, so it is sized to sit inside the disc.
-    doc.circle(left + inner - 34, left + 30.5, 27).fill('#FFFFFF');
-    doc.image(rra.png, left + inner - 53, left + 11.5, { width: 38, height: 38 });
     doc.rect(left, H - left - 59, inner, 59).fill(BROWN);
     doc.fillColor('#FFFFFF').font('Helvetica').fontSize(9).text(`© ${new Date().getUTCFullYear()} ${data.tradeName}. All Rights Reserved.`, left, H - left - 38, { width: inner, align: 'center', lineBreak: false });
     doc.fontSize(6.5).text(`Generated on: ${kigaliStamp(input.generatedAt)}`, left, H - left - 22, { width: inner, align: 'center', lineBreak: false });
@@ -129,7 +62,7 @@ export async function renderXzPdf(input: XzPdfInput): Promise<Buffer> {
   };
   page();
 
-  const info = xzHeader(data, dateText);
+  const info = xzHeader(data);
   let y = left + 61 + 25;
   for (const [label, value] of info) {
     doc.font('Helvetica-Bold').fontSize(9);
@@ -168,7 +101,7 @@ export async function renderXzPdf(input: XzPdfInput): Promise<Buffer> {
   const rows = xzRows(data, input.methodNames);
   // The template is one page: with many payment methods the rows tighten before the table runs onto a second page.
   const sizes = (compact: boolean) => ({ base: compact ? 19 : 24, head: compact ? 20 : 24, step: compact ? 11 : 14, tail: compact ? 6 : 8 });
-  const heightOf = (row: Row, compact: boolean) => {
+  const heightOf = (row: XzRow, compact: boolean) => {
     const size = sizes(compact);
     const labelHeight = doc.font('Helvetica').fontSize(9).heightOfString(row.label, { width: col1 - 12 });
     return Math.max(row.nested ? size.head + row.nested.rows.length * size.step + size.tail : size.base, labelHeight + (compact ? 9 : 14));
@@ -228,8 +161,7 @@ export type ListPdfInput = {
 };
 
 /** A landscape list report on RRA's template: bold title, bold company block, brown-grey header, bordered centred cells. */
-export async function renderListPdf(input: ListPdfInput): Promise<Buffer> {
-  const { rra } = await invoiceAssets();
+export function renderListPdf(input: ListPdfInput): Promise<Buffer> {
   const doc = new PDFDocument({ size: [841.89, 595.28], margin: 0, info: { Title: input.title, Author: input.tradeName } });
   const result = collect(doc);
   const W = 841.89;
@@ -284,7 +216,6 @@ export async function renderListPdf(input: ListPdfInput): Promise<Buffer> {
     return y + h;
   };
 
-  doc.image(rra.png, W - left - 56, 40, { width: 56, height: 56 });
   doc.font('Helvetica-Bold').fontSize(14).text(input.title, 0, 58, { width: W, align: 'center', lineBreak: false });
   doc.fontSize(11);
   doc.text(input.tradeName, left, 84, { lineBreak: false });
