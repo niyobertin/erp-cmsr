@@ -1,8 +1,9 @@
 # API, worker and VSDC simulator image (same code, different command).
 FROM node:20-bookworm-slim
+# python3, make and g++ compile the password library (argon2) on this base image.
 # pg_dump for the encrypted backups: it must not be older than the database (PostgreSQL 16).
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends openssl ca-certificates curl gnupg \
+  && apt-get install -y --no-install-recommends openssl ca-certificates curl gnupg python3 make g++ \
   && install -d /usr/share/postgresql-common/pgdg \
   && curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
   && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" > /etc/apt/sources.list.d/pgdg.list \
