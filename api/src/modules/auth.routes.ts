@@ -44,6 +44,7 @@ import {
   signAccessToken,
   verifyPassword,
 } from '../lib/authService.js';
+import { config } from '../lib/config.js';
 import { AppError } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
 import { passwordResetEmail, sendMail, verificationEmail } from '../lib/mailer.js';
@@ -58,12 +59,17 @@ import { enqueueUserBackup } from './users/users.sync.js';
 const REFRESH_COOKIE = 'refreshToken';
 const COOKIE_PATH = '/api/v1/auth';
 
+function clearOptions(): CookieOptions {
+  const { maxAge: _maxAge, ...rest } = cookieOptions(true);
+  return rest;
+}
+
 /** persistent=false gives a session cookie (no maxAge) that the browser drops when it closes. */
 function cookieOptions(persistent: boolean): CookieOptions {
   return {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
-    sameSite: 'strict',
+    sameSite: config.COOKIE_SAME_SITE,
     path: COOKIE_PATH,
     ...(persistent ? { maxAge: REFRESH_TOKEN_TTL_MS } : {}),
   };
@@ -327,21 +333,21 @@ router.post('/refresh', async (req: Request, res: Response) => {
 
   const stored = await findRefreshToken(token);
   if (!stored || stored.expiresAt <= new Date()) {
-    res.clearCookie(REFRESH_COOKIE, { path: COOKIE_PATH });
+    res.clearCookie(REFRESH_COOKIE, clearOptions());
     throw new AppError(401, 'INVALID_REFRESH_TOKEN', 'Invalid refresh token');
   }
   if (stored.revokedAt) {
     // A rotated token was presented again: treat the whole family as stolen.
     await revokeRefreshFamily(stored.familyId);
     await recordAuthEvent(req, 'LOGIN_FAILED', stored.userId, stored.userId, 'REFRESH_TOKEN_REUSE');
-    res.clearCookie(REFRESH_COOKIE, { path: COOKIE_PATH });
+    res.clearCookie(REFRESH_COOKIE, clearOptions());
     throw new AppError(401, 'INVALID_REFRESH_TOKEN', 'Invalid refresh token');
   }
 
   const user = await findUserById(stored.userId);
   if (!user || !user.active) {
     await revokeAllUserRefreshTokens(stored.userId);
-    res.clearCookie(REFRESH_COOKIE, { path: COOKIE_PATH });
+    res.clearCookie(REFRESH_COOKIE, clearOptions());
     throw new AppError(401, 'USER_INACTIVE', 'User inactive');
   }
 
@@ -368,7 +374,7 @@ router.post('/logout', async (req: Request, res: Response) => {
       await recordAuthEvent(req, 'LOGOUT', stored.userId, stored.userId);
     }
   }
-  res.clearCookie(REFRESH_COOKIE, { path: COOKIE_PATH });
+  res.clearCookie(REFRESH_COOKIE, clearOptions());
   res.json({ message: 'Logged out' });
 });
 

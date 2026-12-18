@@ -16,6 +16,8 @@ const environmentSchema = z.object({
   JWT_ACCESS_SECRET: z.string().min(1),
   JWT_REFRESH_SECRET: z.string().min(1),
   APP_ENCRYPTION_KEY: z.string().min(1),
+  // Sign-in cookie SameSite. 'strict' when the front end and API share a site; 'none' (needs HTTPS) when the front end is on another site, e.g. Vercel + Render.
+  COOKIE_SAME_SITE: z.enum(['strict', 'lax', 'none']).default('strict'),
   CORS_ORIGINS: z.string().min(1).transform((value) => value.split(',').map((origin) => origin.trim())),
   VSDC_MODE: z.enum(['mock', 'test', 'production']),
   VSDC_BASE_URL: z.string().url(),
