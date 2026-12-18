@@ -1,0 +1,93 @@
+# Render Blueprint, FREE plans, for trying the back end out. Not for real sales.
+# Free plans have no workers and no private services, so: the worker runs inside the API's container, and the
+# pretend VSDC is a second (public) free web service. Free web services sleep after 15 minutes without traffic.
+# Steps: docs/install/render.md, section "Free plans".
+databases:
+  - name: cmsr-db # free Postgres: 1 GB, deleted 30 days after creation unless upgraded
+    region: frankfurt
+    plan: free
+    postgresMajorVersion: '16'
+    databaseName: erp_cmsr
+    user: erp
+    ipAllowList: []
+
+services:
+  - type: keyvalue
+    name: cmsr-redis # free: 25 MB, kept in memory only
+    region: frankfurt
+    plan: free
+    maxmemoryPolicy: noeviction
+    ipAllowList: []
+
+  # The pretend VSDC: synthetic, not a fiscal device, and public on the internet. It forgets its numbers when it restarts.
+  - type: web
+    name: cmsr-vsdc-sim
+    runtime: docker
+    region: frankfurt
+    plan: free
+    dockerfilePath: ./infra/Dockerfile.api
+    dockerContext: .
+    dockerCommand: sh -c 'VSDC_MOCK_PORT=$PORT exec pnpm exec tsx src/vsdc-mock/server.ts'
+    healthCheckPath: /health
+
+  - type: web
+    name: cmsr-api
+    runtime: docker
+    region: frankfurt
+    plan: free
+    dockerfilePath: ./infra/Dockerfile.api
+    dockerContext: .
+    # Upgrades the database, adds the roles and tax types, starts the worker in the background, then serves.
+    dockerCommand: sh -c "pnpm exec prisma migrate deploy --schema prisma/schema.prisma && pnpm exec tsx src/scripts/seed.ts && (pnpm exec tsx src/worker/index.ts &) && exec pnpm exec tsx src/server.ts"
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase: { name: cmsr-db, property: connectionString }
+      - key: REDIS_URL
+        fromService: { type: keyvalue, name: cmsr-redis, property: connectionString }
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: APP_ENCRYPTION_KEY
+        generateValue: true
+      - key: TRUST_PROXY
+        value: '1'
+      - key: CORS_ORIGINS # the address of the front end, or http://localhost:5173
+        sync: false
+      - key: VSDC_MODE
+        value: mock
+      - key: VSDC_BASE_URL # https://cmsr-vsdc-sim.onrender.com (use the address Render shows for that service)
+        sync: false
+      - key: VSDC_TIMEOUT_MS # the sleeping pretend VSDC needs up to a minute to wake up
+        value: '60000'
+      - key: VSDC_TIN
+        value: '999991130'
+      - key: VSDC_BHF_ID
+        value: '00'
+      - key: VSDC_DEVICE_SERIAL
+        value: dvcv1130
+      - key: VSDC_OFFLINE_MAX_HOURS
+        value: '24'
+      - key: VSDC_STOCK_IO_PATH
+        value: /stock/saveStockItems
+      - key: CIS_NAME
+        value: ERP-CMSR
+      - key: CIS_VERSION
+        value: 1.0.0
+      - key: REQUIRE_OPEN_SHIFT
+        value: 'false'
+      - key: FEATURE_SEND_ITEM_COMPOSITION
+        value: 'false'
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: '587'
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: MAIL_FROM
+        sync: false

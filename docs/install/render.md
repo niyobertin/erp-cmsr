@@ -32,3 +32,13 @@ Set `VSDC_MODE` (`test`, then `production`), `VSDC_BASE_URL`, `VSDC_TIN`, `VSDC_
 - **Backups.** The nightly backups need a disk to be kept, and Render gives each service its own: the worker has none here, so they are lost on every restart. Rely on Render's database backups for now (check what your Postgres plan includes) and ask for a worker disk if you need the in-app backups.
 - **The pretend VSDC forgets its receipt numbers** whenever it restarts, so numbers start again from 1.
 - **Redeploys.** Each push to `main` redeploys. The API's disk means its deploys have a short outage.
+
+## Free plans (to try it out only)
+
+`render.free.yaml` uses only free plans. Pick it in the Blueprint page's **Blueprint Path** field (`render.free.yaml`). It differs from the paid one:
+
+- **No separate worker.** Free plans have none, so the worker runs inside the API's container. If the API sleeps, the worker sleeps with it.
+- **The pretend VSDC is a public free web service** (there are no private services). It holds no real data, but anyone can call it. You must set the API's `VSDC_BASE_URL` to its `https://…onrender.com` address after the first deploy (step 6 above, with `https://` and no port).
+- **Sleeping.** A free web service stops after 15 minutes without traffic and takes about a minute to start again. While the API sleeps nothing is sent to RRA and sales are blocked within minutes of waking until the health check passes.
+- **Limits.** Free Postgres is deleted after 30 days. Free Redis keeps 25 MB in memory only, so queued jobs are lost on a restart. There is no disk, so uploaded files and backups are lost on a restart. The API shares 512 MB of memory with the worker, so it may run out under load. Render may also cap free hours per month across services (check their free plan page).
+- Use it to look at the system and run test sales. For real sales, use the paid `render.yaml` or a server of your own.
