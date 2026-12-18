@@ -33,12 +33,21 @@ Set `VSDC_MODE` (`test`, then `production`), `VSDC_BASE_URL`, `VSDC_TIN`, `VSDC_
 - **The pretend VSDC forgets its receipt numbers** whenever it restarts, so numbers start again from 1.
 - **Redeploys.** Each push to `main` redeploys. The API's disk means its deploys have a short outage.
 
+## Start everything with one command
+
+`pnpm --filter @cmsr/api start:all` (in a container: `pnpm exec tsx src/scripts/start-all.ts`) upgrades the database and then runs the API, the worker and, when asked, the pretend VSDC, each as its own process. It stops them all together, restarts the worker or the pretend VSDC if they fail, and ends if the API ends, so the host restarts the container. Switches (environment variables):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `START_WORKER` | `true` | Run the worker. |
+| `START_VSDC_MOCK` | `false` | Run the pretend VSDC (port `VSDC_MOCK_PORT`, default 8089) and use it when `VSDC_BASE_URL` is empty. |
+| `RUN_MIGRATIONS` | `true` | Upgrade the database and add the roles and tax types first. |
+
 ## Free plans (to try it out only)
 
-`render.free.yaml` uses only free plans. Pick it in the Blueprint page's **Blueprint Path** field (`render.free.yaml`). It differs from the paid one:
+`render.free.yaml` uses only free plans and a **single web service** that runs `start-all` with the pretend VSDC. Pick it in the Blueprint page's **Blueprint Path** field (`render.free.yaml`). In step 3 there is nothing to enter for `VSDC_BASE_URL`, and steps 6 and 8 do not apply.
 
-- **No separate worker.** Free plans have none, so the worker runs inside the API's container. If the API sleeps, the worker sleeps with it.
-- **The pretend VSDC is a public free web service** (there are no private services). It holds no real data, but anyone can call it. You must set the API's `VSDC_BASE_URL` to its `https://…onrender.com` address after the first deploy (step 6 above, with `https://` and no port).
-- **Sleeping.** A free web service stops after 15 minutes without traffic and takes about a minute to start again. While the API sleeps nothing is sent to RRA and sales are blocked within minutes of waking until the health check passes.
-- **Limits.** Free Postgres is deleted after 30 days. Free Redis keeps 25 MB in memory only, so queued jobs are lost on a restart. There is no disk, so uploaded files and backups are lost on a restart. The API shares 512 MB of memory with the worker, so it may run out under load. Render may also cap free hours per month across services (check their free plan page).
+- **One service.** Free plans have no workers and no private services, so the worker and the pretend VSDC live inside the API's service. If it sleeps, they sleep with it.
+- **Sleeping.** A free web service stops after 15 minutes without traffic and takes about a minute to start again. While it sleeps nothing is sent to RRA; after waking, sales may stay blocked for a few minutes until the health check passes.
+- **Limits.** Free Postgres is deleted after 30 days. Free Redis keeps 25 MB in memory only, so queued jobs are lost on a restart. There is no disk, so uploaded files and backups are lost on a restart, and the pretend VSDC starts its receipt numbers again from 1. The service has 512 MB of memory for three processes, so it may run out under load. Render may also cap free hours per month (check their free plan page).
 - Use it to look at the system and run test sales. For real sales, use the paid `render.yaml` or a server of your own.
