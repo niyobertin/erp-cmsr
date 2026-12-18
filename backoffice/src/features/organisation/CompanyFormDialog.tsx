@@ -29,7 +29,7 @@ const toValues = (company: CompanyDto | null): CreateCompanyInput => ({
   currency: company?.currency ?? 'RWF',
 });
 
-/** Create a company, or edit one (company = existing). The TIN is fixed after creation. */
+/** Create a company, or edit one (company = existing). The TIN may be added or corrected until a device is initialized. */
 export function CompanyFormDialog({
   open,
   company,
@@ -81,14 +81,10 @@ export function CompanyForm({
 
   const onSubmit = form.handleSubmit(async (raw) => {
     // Already validated by the resolver; parsing again gives the schema's output types.
-    const { tin, ...rest } = createCompanySchema.parse(raw);
+    const values = createCompanySchema.parse(raw);
     setError(null);
     try {
-      onSaved(
-        await save.mutateAsync(
-          company ? { id: company.id, values: rest } : { values: { tin, ...rest } },
-        ),
-      );
+      onSaved(await save.mutateAsync({ id: company?.id, values }));
     } catch (caught) {
       setError(caught instanceof ApiClientError ? caught.message : en.common.error);
     }
@@ -100,15 +96,13 @@ export function CompanyForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <Field
           label={en.org.fields.tin}
-          required={!company}
           error={errors.tin?.message}
-          hint={company ? en.org.tinLocked : en.org.fields.tinHint}
+          hint={en.org.fields.tinHint}
         >
           <input
             className="field-input font-mono"
             inputMode="numeric"
             maxLength={9}
-            readOnly={Boolean(company)}
             {...form.register('tin')}
           />
         </Field>

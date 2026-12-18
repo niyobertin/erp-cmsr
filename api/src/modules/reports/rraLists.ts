@@ -211,7 +211,7 @@ export async function rraListSheet(kind: RraListKind, query: DetailedReportQuery
     const status = await pullStatus(kind, ctx.branchId);
     lastRequest = status.lastSyncAt ? `Last request date: ${formatReqDt(status.lastReqDt)}` : 'Last request date: not pulled from RRA yet';
   }
-  return { ...input, tradeName: co.tradeName, tin: co.tin, generatedAt: new Date().toISOString(), lastRequest };
+  return { ...input, tradeName: co.tradeName, tin: co.tin ?? '', generatedAt: new Date().toISOString(), lastRequest };
 }
 
 export async function rraListPdf(kind: RraListKind, query: DetailedReportQuery, ctx: ListContext): Promise<{ file: Buffer; base: string }> {
@@ -229,7 +229,7 @@ export async function pluSheet(report: PluReportDto, ctx: { companyId: string })
   return {
     title: 'PLU REPORT',
     tradeName: co.tradeName,
-    tin: co.tin,
+    tin: co.tin ?? '',
     dateRange: `${report.from} - ${report.to}`,
     columns: [
       { label: 'No', weight: 30 },

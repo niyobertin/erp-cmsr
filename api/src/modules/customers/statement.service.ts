@@ -203,7 +203,7 @@ export async function getStatement(
     },
     company: {
       tradeName: company.tradeName,
-      tin: company.tin,
+      tin: company.tin ?? '',
       address: [company.addressLine1, company.addressLine2].filter(Boolean).join(', '),
     },
     from,

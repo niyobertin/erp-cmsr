@@ -8,6 +8,7 @@
  * 000 save the rows → on 000 / 001 move lastReqDt to the time the request started (so nothing changed
  * during the call is missed). Any other result keeps lastReqDt and records the result code.
  */
+import { requireTin } from '../../lib/tin.js';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import {
   CODE_CLASSES,
@@ -274,7 +275,7 @@ export async function findSyncDevice(db: PrismaClient, filter: { companyId?: str
   ];
   for (const where of candidates) {
     const device = await db.device.findFirst({ where, select, orderBy: { initializedAt: 'asc' } });
-    if (device) return { id: device.id, vsdcBaseUrl: device.vsdcBaseUrl, tin: device.branch.company.tin, bhfId: device.branch.bhfId };
+    if (device) return { id: device.id, vsdcBaseUrl: device.vsdcBaseUrl, tin: requireTin(device.branch.company.tin), bhfId: device.branch.bhfId };
   }
   return null;
 }

@@ -29,6 +29,44 @@ beforeAll(async () => {
 });
 afterAll(() => prisma.$disconnect());
 
+describe('a company without a TIN, and deleting a company', () => {
+  it('registers without a TIN, adds one later, and keeps it when an update leaves it empty', async () => {
+    const owner = await newOwner();
+    const { tin: _tin, ...noTin } = companyBody();
+    const created = await request(app).post('/api/v1/companies').set(owner.auth).send({ ...noTin, tin: '' }).expect(201);
+    expect(created.body.tin).toBeNull();
+    const tin = uniqueTin();
+    const added = await request(app).put(`/api/v1/companies/${created.body.id}`).set(owner.auth).send({ ...noTin, tin }).expect(200);
+    expect(added.body.tin).toBe(tin);
+    const kept = await request(app).put(`/api/v1/companies/${created.body.id}`).set(owner.auth).send({ ...noTin, tin: '' }).expect(200);
+    expect(kept.body.tin).toBe(tin);
+  });
+
+  it('refuses a change of TIN once a device is initialized, and refuses to delete that company', async () => {
+    const owner = await newOwner();
+    const created = await request(app).post('/api/v1/companies').set(owner.auth).send(companyBody()).expect(201);
+    const branch = await request(app).post(`/api/v1/companies/${created.body.id}/branches`).set(owner.auth).send({ bhfId: '00', name: 'HQ', active: true }).expect(201);
+    await prisma.device.create({ data: { branchId: branch.body.id, deviceSerial: 'SN-1', vsdcBaseUrl: 'http://127.0.0.1:8089', initializedAt: new Date() } });
+    const { tin: _tin, ...rest } = companyBody();
+    const locked = await request(app).put(`/api/v1/companies/${created.body.id}`).set(owner.auth).send({ ...rest, tin: uniqueTin() }).expect(409);
+    expect(locked.body.error.code).toBe('TIN_LOCKED');
+    const refused = await request(app).delete(`/api/v1/companies/${created.body.id}`).set(owner.auth).expect(409);
+    expect(refused.body.error.code).toBe('ORGANISATION_IN_USE');
+  });
+
+  it('deletes an organisation that was never used, with its branches and devices, and keeps its user', async () => {
+    const owner = await newOwner();
+    const created = await request(app).post('/api/v1/companies').set(owner.auth).send(companyBody()).expect(201);
+    const branch = await request(app).post(`/api/v1/companies/${created.body.id}/branches`).set(owner.auth).send({ bhfId: '00', name: 'HQ', active: true }).expect(201);
+    await prisma.device.create({ data: { branchId: branch.body.id, deviceSerial: 'SN-2', vsdcBaseUrl: 'http://127.0.0.1:8089' } });
+    await request(app).delete(`/api/v1/companies/${created.body.id}`).set(owner.auth).expect(204);
+    expect(await prisma.company.count({ where: { id: created.body.id } })).toBe(0);
+    expect(await prisma.branch.count({ where: { companyId: created.body.id } })).toBe(0);
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: owner.user.id } });
+    expect(user.companyId).toBeNull();
+  });
+});
+
 describe('companies', () => {
   it('creates, reads and updates a company, auditing each change', async () => {
     const admin = await newOwner();
@@ -43,12 +81,13 @@ describe('companies', () => {
     expect(list.body.data.map((company: { id: string }) => company.id)).toEqual([created.body.id]);
 
     const { tin: _tin, ...update } = companyBody();
+    const correctedTin = uniqueTin();
     const updated = await request(app)
       .put(`/api/v1/companies/${created.body.id}`)
       .set(admin.auth)
-      .send({ ...update, tradeName: 'Kigali Mart Plus', tin: '111111111' })
+      .send({ ...update, tradeName: 'Kigali Mart Plus', tin: correctedTin })
       .expect(200);
-    expect(updated.body).toMatchObject({ tradeName: 'Kigali Mart Plus', tin: created.body.tin });
+    expect(updated.body).toMatchObject({ tradeName: 'Kigali Mart Plus', tin: correctedTin });
 
     const logs = await prisma.auditLog.findMany({ where: { entity: 'Company', entityId: created.body.id }, orderBy: { id: 'asc' } });
     expect(logs.map((log) => log.action)).toEqual(['CREATE', 'UPDATE']);

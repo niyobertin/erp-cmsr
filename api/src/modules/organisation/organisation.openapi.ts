@@ -1,4 +1,4 @@
-import { PERMISSIONS, createBranchSchema, createCompanySchema, updateBranchSchema, updateCompanySchema } from '@cmsr/shared';
+import { PERMISSIONS, createBranchSchema, createCompanySchema, updateBranchSchema, updateCompanyWithTinSchema } from '@cmsr/shared';
 import { z } from 'zod';
 import { documentRoute, registry } from '../../lib/openapi/registry.js';
 
@@ -10,7 +10,7 @@ const companySchema = registry.register(
   'Company',
   z.object({
     id: z.string().uuid(),
-    tin: z.string().openapi({ example: '999991130', description: 'RRA TIN (9 digits). Fixed after creation.' }),
+    tin: z.string().nullable().openapi({ example: '999991130', description: 'RRA TIN (9 digits); null until the taxpayer has one. Fixed once a device is initialized.' }),
     legalName: z.string().openapi({ example: 'KIGALI MART LTD', description: 'taxprNm' }),
     tradeName: z.string().openapi({ example: 'Kigali Mart', description: 'trdeNm' }),
     addressLine1: z.string().openapi({ example: 'KN 5 St.' }),
@@ -97,11 +97,22 @@ documentRoute({
   path: '/api/v1/companies/:id',
   tag,
   summary: 'Update company details',
-  description: 'The TIN cannot be changed here (TIN change resets the service, CMSR-21). Audited with before/after.',
+  description: 'A TIN may be added or corrected until a device is initialized (TIN_LOCKED afterwards). Audited with before/after.',
   access: manage,
   params: companyParams,
-  body: registry.register('UpdateCompanyRequest', updateCompanySchema),
+  body: registry.register('UpdateCompanyRequest', updateCompanyWithTinSchema),
   responses: { 200: { description: 'Company updated', schema: companySchema }, 404: { description: 'COMPANY_NOT_FOUND' } },
+});
+
+documentRoute({
+  method: 'delete',
+  path: '/api/v1/companies/:id',
+  tag,
+  summary: 'Delete an unused organisation',
+  description: 'Only an organisation with no initialized device and no invoices; otherwise ORGANISATION_IN_USE. Its users are kept. Audited as DELETE Company.',
+  access: manage,
+  params: companyParams,
+  responses: { 204: { description: 'Deleted' }, 404: { description: 'COMPANY_NOT_FOUND' }, 409: { description: 'ORGANISATION_IN_USE' } },
 });
 
 documentRoute({

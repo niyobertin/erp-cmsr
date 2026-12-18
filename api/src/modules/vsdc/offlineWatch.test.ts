@@ -126,7 +126,7 @@ describe('24-hour offline watch (CMSR-33, T27)', () => {
     expect((await sell().expect(423)).body.error.code).toBe('VSDC_OFFLINE_LIMIT');
     // A normal answer from the VSDC (any 000/001 call) is RRA contact and lifts the block.
     installRraContactHook();
-    const client = new VsdcClient({ baseUrl: vsdc.url, tin: setup.company.tin, bhfId: setup.hq.bhfId, retries: 0 });
+    const client = new VsdcClient({ baseUrl: vsdc.url, tin: setup.company.tin!, bhfId: setup.hq.bhfId, retries: 0 });
     vsdc.reply('/code/selectCodes', () => vsdcOk(null, '001'));
     await client.call('/code/selectCodes', { lastReqDt: '20200101000000' });
     await vi.waitFor(async () => expect((await device()).salesBlockedReason).toBeNull(), { timeout: 3000 });
@@ -137,7 +137,7 @@ describe('24-hour offline watch (CMSR-33, T27)', () => {
     installRraContactHook();
     const before = (await device()).lastRraContactAt!;
     await prisma.device.update({ where: { id: setup.device.id }, data: { lastRraContactAt: ago(10) } });
-    const client = new VsdcClient({ baseUrl: vsdc.url, tin: setup.company.tin, bhfId: setup.hq.bhfId, retries: 0 });
+    const client = new VsdcClient({ baseUrl: vsdc.url, tin: setup.company.tin!, bhfId: setup.hq.bhfId, retries: 0 });
     vsdc.reply('/code/selectCodes', () => ({ resultCd: '901', resultMsg: 'not valid device', resultDt: '20261201000000', data: null }));
     await client.call('/code/selectCodes', { lastReqDt: '20200101000000' });
     await new Promise((resolve) => setTimeout(resolve, 200));

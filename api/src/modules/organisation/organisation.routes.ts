@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { PERMISSIONS, createBranchSchema, createCompanySchema, updateBranchSchema, updateCompanySchema } from '@cmsr/shared';
+import { PERMISSIONS, createBranchSchema, createCompanySchema, updateBranchSchema, updateCompanyWithTinSchema } from '@cmsr/shared';
 import { z } from 'zod';
 import { audit } from '../../middleware/audit.js';
 import { requirePermission } from '../../middleware/requirePermission.js';
@@ -18,10 +18,11 @@ companiesRouter.get('/:id', read(), validate({ params: idParams }), controller.g
 companiesRouter.put(
   '/:id',
   manage,
-  validate({ params: idParams, body: updateCompanySchema }),
+  validate({ params: idParams, body: updateCompanyWithTinSchema }),
   audit('UPDATE', 'Company'),
   controller.updateCompany,
 );
+companiesRouter.delete('/:id', manage, validate({ params: idParams }), controller.deleteCompany);
 companiesRouter.get('/:id/branches', read(), validate({ params: idParams }), controller.listBranches);
 companiesRouter.post(
   '/:id/branches',

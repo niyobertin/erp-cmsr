@@ -1,4 +1,4 @@
-import { DEVICE_ENVIRONMENTS, PERMISSIONS, createDeviceSchema } from '@cmsr/shared';
+import { DEVICE_ENVIRONMENTS, PERMISSIONS, createDeviceSchema, updateDeviceSchema } from '@cmsr/shared';
 import { z } from 'zod';
 import { documentRoute, registry } from '../../lib/openapi/registry.js';
 
@@ -15,7 +15,7 @@ const deviceSchema = registry.register(
     bhfId: z.string().openapi({ example: '00' }),
     companyId: z.string().uuid(),
     companyName: z.string(),
-    tin: z.string().openapi({ example: '999991130' }),
+    tin: z.string().nullable().openapi({ example: '999991130' }),
     deviceSerial: z.string().openapi({ example: 'dvcv1130', description: 'dvcSrlNo approved by RRA' }),
     vsdcBaseUrl: z.string().openapi({ example: 'http://localhost:8089' }),
     environment: z.enum(DEVICE_ENVIRONMENTS),
@@ -75,6 +75,21 @@ documentRoute({
   access: read,
   params: deviceParams,
   responses: { 200: { description: 'The device', schema: deviceSchema }, 404: { description: 'DEVICE_NOT_FOUND' } },
+});
+
+documentRoute({
+  method: 'put',
+  path: '/api/v1/devices/:id',
+  tag,
+  summary: 'Change the VSDC address (and, before initialization, the serial and environment)',
+  access: manage,
+  params: deviceParams,
+  body: registry.register('UpdateDeviceRequest', updateDeviceSchema),
+  responses: {
+    200: { description: 'Device updated', schema: deviceSchema },
+    404: { description: 'DEVICE_NOT_FOUND' },
+    409: { description: 'DEVICE_ALREADY_INITIALIZED (serial or environment) or DEVICE_SERIAL_TAKEN' },
+  },
 });
 
 documentRoute({

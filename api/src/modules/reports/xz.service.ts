@@ -97,7 +97,7 @@ async function compute(
 
   return {
     tradeName: company.tradeName,
-    tin: company.tin,
+    tin: company.tin ?? '',
     reportType: input.reportType,
     ...(input.reportNo ? { reportNo: input.reportNo } : {}),
     generatedAt: (input.madeAt ?? input.to).toISOString(),

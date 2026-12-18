@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
-import type { DeviceDto, DeviceEnvironment, createDeviceSchema } from '@cmsr/shared';
+import { requireTin } from '../../lib/tin.js';
+import type { DeviceDto, DeviceEnvironment, createDeviceSchema, updateDeviceSchema } from '@cmsr/shared';
 import { z } from 'zod';
 import * as auditService from '../../lib/auditService.js';
 import { config } from '../../lib/config.js';
@@ -10,6 +11,7 @@ import { companyFilter, type TenantContext } from '../../lib/tenant.js';
 
 export type ServiceContext = TenantContext;
 type CreateDevice = z.output<typeof createDeviceSchema>;
+type UpdateDevice = z.output<typeof updateDeviceSchema>;
 
 const deviceInclude = { branch: { include: { company: true } } } as const;
 type DeviceRow = Prisma.DeviceGetPayload<{ include: typeof deviceInclude }>;
@@ -99,6 +101,31 @@ export async function createDevice(branchId: string, input: CreateDevice, ctx: S
   }
 }
 
+/**
+ * Changes the VSDC address, and before initialization also the serial and environment. The address may change
+ * afterwards because the VSDC computer can move; the serial and environment are what RRA registered.
+ */
+export async function updateDevice(id: string, input: UpdateDevice, ctx: ServiceContext): Promise<DeviceDto> {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const before = await tx.device.findFirst({ where: ownDevice(id, ctx), include: deviceInclude });
+      if (!before) throw new AppError(404, 'DEVICE_NOT_FOUND', 'Device not found');
+      const changesIdentity = (input.deviceSerial !== undefined && input.deviceSerial !== before.deviceSerial) || (input.environment !== undefined && input.environment !== before.environment);
+      if (before.initializedAt && changesIdentity) {
+        throw new AppError(409, 'DEVICE_ALREADY_INITIALIZED', 'The serial number and environment cannot change after the device is initialized; only the VSDC address can');
+      }
+      const after = await tx.device.update({ where: { id }, data: input, include: deviceInclude });
+      await auditService.record(tx, { userId: ctx.userId, action: 'UPDATE', entity: 'Device', entityId: id, before: snapshot(before), after: snapshot(after), ip: ctx.ip });
+      return toDto(after);
+    });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      throw new AppError(409, 'DEVICE_SERIAL_TAKEN', 'This branch already has a device with this serial number');
+    }
+    throw error;
+  }
+}
+
 /* ---------- Device initialization (CMSR-29) ---------- */
 
 /**
@@ -170,7 +197,7 @@ export async function initializeDevice(id: string, ctx: ServiceContext): Promise
 
   const { branch } = device;
   const result = await callSelectInitInfo(device.vsdcBaseUrl, {
-    tin: branch.company.tin,
+    tin: requireTin(branch.company.tin),
     bhfId: branch.bhfId,
     dvcSrlNo: device.deviceSerial,
   });

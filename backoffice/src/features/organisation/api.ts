@@ -7,6 +7,7 @@ import type {
   CreateDeviceInput,
   DeviceDto,
   UpdateBranchInput,
+  UpdateDeviceInput,
   UpdateCompanyInput,
 } from '@cmsr/shared';
 import { api } from '../../lib/api.js';
@@ -41,6 +42,17 @@ export function useSaveCompany() {
         ? api.put<CompanyDto>(`/api/v1/companies/${input.id}`, input.values)
         : api.post<CompanyDto>('/api/v1/companies', input.values),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: orgKeys.companies }),
+  });
+}
+
+export function useDeleteCompany() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete<void>(`/api/v1/companies/${id}`),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: orgKeys.companies });
+      await queryClient.invalidateQueries({ queryKey: ['me'] });
+    },
   });
 }
 
@@ -84,6 +96,17 @@ export function useCreateDevice(branchId: string) {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: orgKeys.devices(branchId) });
       await queryClient.invalidateQueries({ queryKey: orgKeys.companies });
+    },
+  });
+}
+
+export function useUpdateDevice(id: string, branchId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (values: UpdateDeviceInput) => api.put<DeviceDto>(`/api/v1/devices/${id}`, values),
+    onSuccess: async (device) => {
+      queryClient.setQueryData(orgKeys.device(id), device);
+      await queryClient.invalidateQueries({ queryKey: orgKeys.devices(branchId) });
     },
   });
 }

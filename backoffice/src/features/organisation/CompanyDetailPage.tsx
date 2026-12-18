@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ApiClientError, PERMISSIONS, type BranchDto } from '@cmsr/shared';
+import { ApiClientError, PERMISSIONS, type BranchDto, type DeviceDto } from '@cmsr/shared';
 import { Can, usePermission } from '@cmsr/shared/react';
 import { Button } from '../../components/ui/Button.js';
 import {
@@ -40,7 +40,7 @@ type Editing =
   | { kind: 'none' }
   | { kind: 'company' }
   | { kind: 'branch'; branch: BranchDto | null }
-  | { kind: 'device' };
+  | { kind: 'device'; device?: DeviceDto };
 
 /** Why a branch is flagged against RRA (CMSR-27). */
 function mismatchReason(branch: BranchDto): string {
@@ -341,6 +341,7 @@ export function CompanyDetailPage() {
             branch={selected}
             canManage={canManage}
             onAdd={() => setEditing({ kind: 'device' })}
+            onEdit={(device) => setEditing({ kind: 'device', device })}
           />
         </div>
 
@@ -370,10 +371,11 @@ export function CompanyDetailPage() {
           <DeviceFormDialog
             open={editing.kind === 'device'}
             branchId={selected.id}
+            device={editing.kind === 'device' ? (editing.device ?? null) : null}
             onClose={close}
             onSaved={() => {
               close();
-              toast.success(en.devices.saved);
+              toast.success(editing.kind === 'device' && editing.device ? en.devices.updated : en.devices.saved);
             }}
           />
         )}
@@ -386,10 +388,12 @@ function DevicesPanel({
   branch,
   canManage,
   onAdd,
+  onEdit,
 }: {
   branch: BranchDto | null;
   canManage: boolean;
   onAdd: () => void;
+  onEdit: (device: DeviceDto) => void;
 }) {
   const devices = useBranchDevices(branch?.id ?? null);
   const navigate = useNavigate();
@@ -439,6 +443,11 @@ function DevicesPanel({
               <Badge tone={device.initialized ? 'green' : 'amber'}>
                 {device.initialized ? en.devices.initialized : en.devices.notInitialized}
               </Badge>
+              {canManage && (
+                <Button size="sm" variant="ghost" icon={<Pencil className="h-4 w-4" />} onClick={() => onEdit(device)}>
+                  {en.devices.edit}
+                </Button>
+              )}
               <Button
                 size="sm"
                 variant={device.initialized || !canManage ? 'ghost' : 'primary'}

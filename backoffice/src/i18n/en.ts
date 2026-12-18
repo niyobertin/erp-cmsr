@@ -817,7 +817,7 @@ export const en = {
     created: (name: string) => `${name} created.`,
     fields: {
       tin: 'TIN',
-      tinHint: '9 digits, as registered with RRA. It cannot be changed later.',
+      tinHint: '9 digits, as registered with RRA. Optional for now: add it before using the VSDC. It is locked once a device is initialized.',
       legalName: 'Legal name',
       tradeName: 'Trade name',
       address: 'Receipt address',
@@ -831,6 +831,16 @@ export const en = {
     },
     company: 'Company details',
     tinLocked: 'The TIN cannot be changed here.',
+    noTin: 'Not set',
+    deleteAction: 'Delete',
+    edit: (name: string) => `Edit ${name}`,
+    delete: (name: string) => `Delete ${name}`,
+    deleteConfirm: {
+      title: 'Delete this organisation?',
+      message: (name: string) => `${name}, its branches and settings will be removed. This only works for an organisation that has no initialized device and no invoices, and it cannot be undone.`,
+      confirm: 'Delete organisation',
+    },
+    deleted: (name: string) => `${name} deleted.`,
   },
   branches: {
     deactivateConfirm: {
@@ -901,6 +911,10 @@ export const en = {
     newDevice: 'Add device',
     empty: 'No device yet. Add the device serial approved by RRA, then initialize it.',
     saved: 'Device added. Initialize it to enable sales.',
+    updated: 'Device updated.',
+    edit: 'Edit',
+    editDevice: 'Edit device',
+    lockedHint: 'The serial number and environment are fixed once the device is initialized.',
     initialized: 'Initialized',
     notInitialized: 'Not initialized',
     initialize: 'Initialize',

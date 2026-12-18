@@ -30,7 +30,7 @@ export async function bootstrap(ctx: { userId: string; roleId: string | null; co
   ]);
   const onHand = new Map(stock.map((row) => [row.itemId, row._sum.qty?.toFixed(3) ?? '0.000']));
   return {
-    company,
+    company: { tradeName: company.tradeName, tin: company.tin ?? '' },
     branch,
     cashier: user,
     items: items.map((item) => ({

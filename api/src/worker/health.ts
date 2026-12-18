@@ -37,11 +37,11 @@ export async function listHealthDevices(db: PrismaClient): Promise<HealthDevice[
     where: { active: true, initializedAt: { not: null }, branch: { active: true } },
     select: { id: true, branchId: true, vsdcBaseUrl: true, branch: { select: { bhfId: true, company: { select: { tin: true } } } } },
   });
-  return devices.map((device) => ({
+  return devices.filter((device) => device.branch.company.tin).map((device) => ({
     id: device.id,
     branchId: device.branchId,
     vsdcBaseUrl: device.vsdcBaseUrl,
-    tin: device.branch.company.tin,
+    tin: device.branch.company.tin as string,
     bhfId: device.branch.bhfId,
   }));
 }

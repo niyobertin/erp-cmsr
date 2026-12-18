@@ -47,7 +47,7 @@ export async function receipt(req: Request, res: Response) {
   const method = await prisma.code.findFirst({ where: { cls: '07', cd: payment.methodCd }, select: { name: true } });
   const pdf = await renderPaymentReceiptPdf(
     payment,
-    { tradeName: company.tradeName, tin: company.tin, address: [company.addressLine1, company.addressLine2].filter(Boolean).join(', ') },
+    { tradeName: company.tradeName, tin: company.tin ?? '', address: [company.addressLine1, company.addressLine2].filter(Boolean).join(', ') },
     method?.name ?? payment.methodCd,
   );
   await auditService.record(prisma, { userId: req.user!.id, action: 'EXPORT', entity: 'PartyPayment', entityId: payment.id, after: { document: 'receipt.pdf' }, ip: req.ip });

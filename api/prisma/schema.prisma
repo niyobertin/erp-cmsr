@@ -160,11 +160,11 @@ model UserBranch {
  * ---------- Organisation (CMSR-19) ----------
  */
 
-// RRA-registered taxpayer (CIS identity). The TIN never changes here (TIN change is CMSR-21).
+// RRA-registered taxpayer (CIS identity). The TIN may be added or corrected until a device is initialized.
 // Receipt header address: addressLine1 is required, lines 2 and 3 are optional.
 model Company {
   id            String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tin           String         @unique @db.Char(9)
+  tin           String?        @unique @db.Char(9) // null until the taxpayer has one; fiscal features need it
   legalName     String // taxprNm
   tradeName     String // trdeNm
   addressLine1  String

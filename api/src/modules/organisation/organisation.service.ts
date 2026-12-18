@@ -7,7 +7,7 @@ import {
   type createCompanySchema,
   type createOrganisationSchema,
   type updateBranchSchema,
-  type updateCompanySchema,
+  type updateCompanyWithTinSchema,
 } from '@cmsr/shared';
 import type { z } from 'zod';
 import * as auditService from '../../lib/auditService.js';
@@ -20,7 +20,7 @@ import { ensureDefaultWarehouse } from '../stock/warehouses.default.js';
 export type ServiceContext = TenantContext;
 
 type CreateCompany = z.output<typeof createCompanySchema>;
-type UpdateCompany = z.output<typeof updateCompanySchema>;
+type UpdateCompany = z.output<typeof updateCompanyWithTinSchema>;
 type CreateBranch = z.output<typeof createBranchSchema>;
 type UpdateBranch = z.output<typeof updateBranchSchema>;
 
@@ -141,31 +141,96 @@ export async function createCompany(input: CreateCompany, ctx: ServiceContext): 
 
 export async function updateCompany(id: string, input: UpdateCompany, ctx: ServiceContext): Promise<CompanyDto> {
   assertOwnCompany(id, ctx);
-  return prisma.$transaction(async (tx) => {
-    const before = await tx.company.findUnique({ where: { id }, include: withBranchCount });
-    if (!before) throw new AppError(404, 'COMPANY_NOT_FOUND', 'Company not found');
-    const after = await tx.company.update({
-      where: { id },
-      data: {
-        ...input,
-        addressLine2: input.addressLine2 ?? null,
-        addressLine3: input.addressLine3 ?? null,
-        phone: input.phone ?? null,
-        email: input.email ?? null,
-      },
-      include: withBranchCount,
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const before = await tx.company.findUnique({ where: { id }, include: withBranchCount });
+      if (!before) throw new AppError(404, 'COMPANY_NOT_FOUND', 'Company not found');
+      // A TIN can be added or corrected until a device has been initialized with it; after that RRA knows it.
+      if (input.tin && input.tin !== before.tin) {
+        const initialized = await tx.device.count({ where: { branch: { companyId: id }, initializedAt: { not: null } } });
+        if (initialized > 0) throw new AppError(409, 'TIN_LOCKED', 'The TIN cannot be changed once a device has been initialized with it');
+      }
+      const { tin, ...rest } = input;
+      const after = await tx.company.update({
+        where: { id },
+        data: {
+          ...rest,
+          ...(tin ? { tin } : {}),
+          addressLine2: input.addressLine2 ?? null,
+          addressLine3: input.addressLine3 ?? null,
+          phone: input.phone ?? null,
+          email: input.email ?? null,
+        },
+        include: withBranchCount,
+      });
+      await auditService.record(tx, {
+        userId: ctx.userId,
+        action: 'UPDATE',
+        entity: 'Company',
+        entityId: id,
+        before: snapshot(before),
+        after: snapshot(after),
+        ip: ctx.ip,
+      });
+      return companyDto(after);
     });
-    await auditService.record(tx, {
-      userId: ctx.userId,
-      action: 'UPDATE',
-      entity: 'Company',
-      entityId: id,
-      before: snapshot(before),
-      after: snapshot(after),
-      ip: ctx.ip,
-    });
-    return companyDto(after);
-  });
+  } catch (error) {
+    if (isUniqueViolation(error)) throw new AppError(409, 'COMPANY_TIN_TAKEN', 'A company with this TIN already exists');
+    throw error;
+  }
+}
+
+/**
+ * Deletes an organisation that has never been used: no initialized device and no invoices. Everything it holds
+ * (branches, default warehouse, roles, settings) goes with it; its users stay and can create another one.
+ * An organisation with fiscal history is refused, because the records must be kept.
+ */
+export async function deleteCompany(id: string, ctx: ServiceContext): Promise<void> {
+  assertOwnCompany(id, ctx);
+  await prisma.$transaction(
+    async (tx) => {
+      const before = await tx.company.findUnique({ where: { id }, include: withBranchCount });
+      if (!before) throw new AppError(404, 'COMPANY_NOT_FOUND', 'Company not found');
+      const [initialized, invoices] = await Promise.all([
+        tx.device.count({ where: { branch: { companyId: id }, initializedAt: { not: null } } }),
+        tx.salesInvoice.count({ where: { branchId: { in: (await tx.branch.findMany({ where: { companyId: id }, select: { id: true } })).map((b) => b.id) } } }),
+      ]);
+      if (initialized > 0 || invoices > 0) {
+        throw new AppError(409, 'ORGANISATION_IN_USE', 'This organisation has an initialized device or invoices, so it must be kept. Deactivate its branches instead.');
+      }
+      await tx.user.updateMany({ where: { companyId: id }, data: { companyId: null, roleId: null } });
+      await tx.$executeRaw`DELETE FROM "UserBranch" WHERE "branchId" IN (SELECT "id" FROM "Branch" WHERE "companyId" = ${id}::uuid)`;
+      await tx.$executeRaw`DELETE FROM "Device" WHERE "branchId" IN (SELECT "id" FROM "Branch" WHERE "companyId" = ${id}::uuid)`;
+      // Tables that belong to the company, children before parents: retry the ones a later table still points at.
+      const tables = await tx.$queryRaw<{ table_name: string }[]>`
+        SELECT table_name FROM information_schema.columns
+        WHERE table_schema = 'public' AND column_name = 'companyId' AND table_name NOT IN ('Company', 'User', 'Branch')`;
+      let pending = tables.map((row) => row.table_name);
+      for (let pass = 0; pass < 8 && pending.length > 0; pass += 1) {
+        const failed: string[] = [];
+        for (const table of pending) {
+          await tx.$executeRawUnsafe('SAVEPOINT cleanup');
+          try {
+            await tx.$executeRawUnsafe(`DELETE FROM "${table}" WHERE "companyId" = $1::uuid`, id);
+            await tx.$executeRawUnsafe('RELEASE SAVEPOINT cleanup');
+          } catch {
+            await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT cleanup');
+            failed.push(table);
+          }
+        }
+        if (failed.length === pending.length) break;
+        pending = failed;
+      }
+      try {
+        await tx.$executeRaw`DELETE FROM "Branch" WHERE "companyId" = ${id}::uuid`;
+        await tx.company.delete({ where: { id } });
+      } catch {
+        throw new AppError(409, 'ORGANISATION_IN_USE', 'This organisation still has records linked to it, so it must be kept. Deactivate its branches instead.');
+      }
+      await auditService.record(tx, { userId: ctx.userId, action: 'UPDATE', entity: 'Company', entityId: id, before: snapshot(before), after: { deleted: true }, ip: ctx.ip });
+    },
+    { timeout: 30_000 },
+  );
 }
 
 /* ---------- Branches ---------- */

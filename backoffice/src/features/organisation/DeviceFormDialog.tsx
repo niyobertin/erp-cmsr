@@ -16,23 +16,27 @@ import { Field } from '../../components/ui/Field.js';
 import { Drawer } from '../../components/ui/Drawer.js';
 import { SearchSelect } from '../../components/ui/SearchSelect.js';
 import { en } from '../../i18n/en.js';
-import { useCreateDevice } from './api.js';
+import { useCreateDevice, useUpdateDevice } from './api.js';
 
 export function DeviceFormDialog({
   open,
   branchId,
+  device = null,
   onClose,
   onSaved,
 }: {
   open: boolean;
   branchId: string;
+  /** Set to edit this device instead of adding one. */
+  device?: DeviceDto | null;
   onClose: () => void;
   onSaved: (device: DeviceDto) => void;
 }) {
   return (
-    <Drawer open={open} onClose={onClose} title={en.devices.newDevice}>
+    <Drawer open={open} onClose={onClose} title={device ? en.devices.editDevice : en.devices.newDevice}>
       <DeviceForm
         branchId={branchId}
+        device={device}
         onCancel={onClose}
         onSaved={onSaved}
         className="p-5"
@@ -45,12 +49,14 @@ export function DeviceFormDialog({
 /** The device form itself, used in the dialog and in the first-run setup. */
 export function DeviceForm({
   branchId,
+  device = null,
   onCancel,
   onSaved,
   className,
   stickyFooter = false,
 }: {
   branchId: string;
+  device?: DeviceDto | null;
   onCancel?: () => void;
   onSaved: (device: DeviceDto) => void;
   className?: string;
@@ -58,10 +64,14 @@ export function DeviceForm({
   stickyFooter?: boolean;
 }) {
   const create = useCreateDevice(branchId);
+  const update = useUpdateDevice(device?.id ?? '', branchId);
+  const locked = Boolean(device?.initialized);
   const [error, setError] = useState<string | null>(null);
   const form = useForm<CreateDeviceInput>({
     resolver: zodResolver(createDeviceSchema),
-    defaultValues: { deviceSerial: '', vsdcBaseUrl: 'http://localhost:8089', environment: 'TEST' },
+    values: device
+      ? { deviceSerial: device.deviceSerial, vsdcBaseUrl: device.vsdcBaseUrl, environment: device.environment }
+      : { deviceSerial: '', vsdcBaseUrl: 'http://localhost:8089', environment: 'TEST' },
   });
   const errors = form.formState.errors;
 
@@ -70,9 +80,9 @@ export function DeviceForm({
     const values = createDeviceSchema.parse(raw);
     setError(null);
     try {
-      const device = await create.mutateAsync(values);
-      form.reset();
-      onSaved(device);
+      const saved = device ? await update.mutateAsync(values) : await create.mutateAsync(values);
+      if (!device) form.reset();
+      onSaved(saved);
     } catch (caught) {
       setError(caught instanceof ApiClientError ? caught.message : en.common.error);
     }
@@ -85,9 +95,9 @@ export function DeviceForm({
         label={en.devices.fields.deviceSerial}
         required
         error={errors.deviceSerial?.message}
-        hint={en.devices.fields.deviceSerialHint}
+        hint={locked ? en.devices.lockedHint : en.devices.fields.deviceSerialHint}
       >
-        <input className="field-input font-mono" {...form.register('deviceSerial')} />
+        <input className="field-input font-mono" readOnly={locked} {...form.register('deviceSerial')} />
       </Field>
       <Field
         label={en.devices.fields.vsdcBaseUrl}
@@ -103,6 +113,7 @@ export function DeviceForm({
           name="environment"
           render={({ field }) => (
             <SearchSelect
+              disabled={locked}
               value={field.value ?? 'TEST'}
               onChange={field.onChange}
               onBlur={field.onBlur}
@@ -130,7 +141,7 @@ export function DeviceForm({
           disabled={form.formState.isSubmitting}
           icon={<Save className="h-4 w-4" />}
         >
-          {form.formState.isSubmitting ? en.common.saving : en.devices.newDevice}
+          {form.formState.isSubmitting ? en.common.saving : device ? en.common.save : en.devices.newDevice}
         </Button>
       </div>
     </form>

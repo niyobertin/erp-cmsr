@@ -36,7 +36,7 @@ export function toExcelFile(table: ExportTable): Buffer {
   return Buffer.from(xml, 'utf8');
 }
 
-export function toPdfFile(table: ExportTable, company: { tradeName: string; tin: string }): Promise<Buffer> {
+export function toPdfFile(table: ExportTable, company: { tradeName: string; tin: string | null }): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 30, info: { Title: table.title } });
     const chunks: Buffer[] = [];
@@ -46,7 +46,7 @@ export function toPdfFile(table: ExportTable, company: { tradeName: string; tin:
     const left = 30;
     const width = doc.page.width - 60;
     doc.font('Helvetica-Bold').fontSize(14).text(table.title, left, 30);
-    doc.font('Helvetica').fontSize(9).fillColor('#444444').text(`${company.tradeName} · TIN ${company.tin}${table.from ? ` · ${table.from} to ${table.to ?? ''}` : ''}`).fillColor('#000000');
+    doc.font('Helvetica').fontSize(9).fillColor('#444444').text(`${company.tradeName} · TIN ${company.tin ?? '—'}${table.from ? ` · ${table.from} to ${table.to ?? ''}` : ''}`).fillColor('#000000');
     const data = lines(table);
     const weights = table.columns.map((column, i) => Math.max(6, ...data.map((row) => (row[i] ?? '').length), column.label.length) ** 0.8);
     const sum = weights.reduce((a, b) => a + b, 0);

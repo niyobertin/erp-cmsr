@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { requireTin } from '../../lib/tin.js';
 import { Prisma } from '@prisma/client';
 import {
   Decimal,
@@ -410,7 +411,7 @@ export async function createInvoiceCopy(
     response = await clientFor({
       id: device.id,
       vsdcBaseUrl: device.vsdcBaseUrl,
-      tin: company.tin,
+      tin: requireTin(company.tin),
       bhfId: branch.bhfId,
     }).call<SaveSalesResponse>(SAVE_SALES_PATH, draft.body);
   } catch (error) {

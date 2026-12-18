@@ -141,6 +141,31 @@ describe('devices', () => {
     expect((await prisma.device.findUniqueOrThrow({ where: { id: device.id } })).initializedAt).toBeNull();
   });
 
+  it('edits the VSDC address any time, but the serial and environment only before initialization', async () => {
+    const { device, branchId } = await newDevice();
+    const moved = await request(app).put(`/api/v1/devices/${device.id}`).set(admin).send({ vsdcBaseUrl: `${vsdcUrl}/moved`, environment: 'PRODUCTION', deviceSerial: 'renamed-1' }).expect(200);
+    expect(moved.body).toMatchObject({ vsdcBaseUrl: `${vsdcUrl}/moved`, environment: 'PRODUCTION', deviceSerial: 'renamed-1' });
+    await request(app).put(`/api/v1/devices/${device.id}`).set(admin).send({}).expect(400);
+    await request(app).put(`/api/v1/devices/${device.id}`).set(admin).send({ vsdcBaseUrl: vsdcUrl }).expect(200);
+    await request(app).post(`/api/v1/devices/${device.id}/initialize`).set(admin).expect(200);
+    const address = await request(app).put(`/api/v1/devices/${device.id}`).set(admin).send({ vsdcBaseUrl: `${vsdcUrl}/again` }).expect(200);
+    expect(address.body.vsdcBaseUrl).toBe(`${vsdcUrl}/again`);
+    const identity = await request(app).put(`/api/v1/devices/${device.id}`).set(admin).send({ deviceSerial: 'other' }).expect(409);
+    expect(identity.body.error.code).toBe('DEVICE_ALREADY_INITIALIZED');
+    expect(await prisma.auditLog.count({ where: { entity: 'Device', entityId: device.id, action: 'UPDATE' } })).toBeGreaterThanOrEqual(3);
+    expect(branchId).toBeTruthy();
+  });
+
+  it('will not initialize a company that has no TIN yet', async () => {
+    admin = (await createTestUser({ role: 'Admin' })).auth;
+    const company = await request(app).post('/api/v1/companies').set(admin).send({ tin: '', legalName: 'NO TIN LTD', tradeName: 'No Tin', addressLine1: 'A' }).expect(201);
+    const branch = await request(app).post(`/api/v1/companies/${company.body.id}/branches`).set(admin).send({ bhfId: '00', name: 'HQ' }).expect(201);
+    const device = await request(app).post(`/api/v1/branches/${branch.body.id}/devices`).set(admin).send({ deviceSerial: 'no-tin-1', vsdcBaseUrl: vsdcUrl }).expect(201);
+    const refused = await request(app).post(`/api/v1/devices/${device.body.id}/initialize`).set(admin).expect(422);
+    expect(refused.body.error.code).toBe('TIN_REQUIRED');
+    expect(vsdcRequests).toHaveLength(0);
+  });
+
   it('rejects a VSDC registered for another TIN', async () => {
     vsdcReply = (body) => initOk({ ...body, tin: '999999999' });
     const { device } = await newDevice();

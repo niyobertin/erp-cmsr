@@ -67,14 +67,17 @@ describe('POST /api/v1/service/tin-reset (guards)', () => {
     expect(res.body).toEqual({ enabled: true, currentTin: company.tin, confirmText: `RESET ${company.tin}` });
   });
 
-  it('keeps the TIN read-only in the normal company update', async () => {
+  it('locks the TIN in the normal company update once a device is initialized', async () => {
     const { company, admin } = await createTestCompany();
+    const branch = await prisma.branch.findFirstOrThrow({ where: { companyId: company.id } });
+    await prisma.device.create({ data: { branchId: branch.id, deviceSerial: 'dvc-lock', vsdcBaseUrl: 'http://localhost:8089', initializedAt: new Date() } });
     const res = await request(app)
       .put(`/api/v1/companies/${company.id}`)
       .set(admin.auth)
       .send({ legalName: 'X LTD', tradeName: 'X', addressLine1: 'KN 1', tin: '111111111' })
-      .expect(200);
-    expect(res.body.tin).toBe(company.tin);
+      .expect(409);
+    expect(res.body.error.code).toBe('TIN_LOCKED');
+    expect((await prisma.company.findUniqueOrThrow({ where: { id: company.id } })).tin).toBe(company.tin);
   });
 });
 

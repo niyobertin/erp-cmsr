@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { PERMISSIONS, createDeviceSchema } from '@cmsr/shared';
+import { PERMISSIONS, createDeviceSchema, updateDeviceSchema } from '@cmsr/shared';
 import { z } from 'zod';
 import { audit } from '../../middleware/audit.js';
 import { requirePermission } from '../../middleware/requirePermission.js';
@@ -13,6 +13,7 @@ const read = () => requirePermission(PERMISSIONS.SETTINGS_MANAGE, PERMISSIONS.AU
 /** /api/v1/devices — device details and VSDC initialization (CMSR-19, CMSR-29). */
 export const deviceRouter: Router = Router();
 deviceRouter.get('/:id', read(), validate({ params: idParams }), controller.get);
+deviceRouter.put('/:id', manage, validate({ params: idParams, body: updateDeviceSchema }), audit('UPDATE', 'Device'), controller.update);
 deviceRouter.post('/:id/initialize', manage, validate({ params: idParams }), audit('UPDATE', 'Device'), controller.initialize);
 
 /** /api/v1/branches/:id/devices — the devices of one branch. */

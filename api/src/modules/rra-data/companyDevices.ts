@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
+import { requireTin } from '../../lib/tin.js';
 import type { SyncDevice } from '../rra/rra.sync.js';
 
 /**
@@ -18,7 +19,7 @@ export async function listCompanySyncDevices(db: PrismaClient): Promise<(SyncDev
     byCompany.set(device.branch.companyId, {
       id: device.id,
       vsdcBaseUrl: device.vsdcBaseUrl,
-      tin: device.branch.company.tin,
+      tin: requireTin(device.branch.company.tin),
       bhfId: device.branch.bhfId,
       companyId: device.branch.companyId,
       isHq: device.branch.isHq,

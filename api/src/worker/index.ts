@@ -13,6 +13,7 @@
  * Each loop waits for its previous run to finish, so runs never overlap within a process; the outbox
  * also holds a per-device advisory lock, so several workers can run side by side.
  */
+import { requireTin } from '../lib/tin.js';
 import { JOB_QUEUES, NOTICES, OFFLINE_WATCH, OUTBOX, addDaysIso, kigaliDayStart, toKigaliIsoDate, type RraSyncJob } from '@cmsr/shared';
 import { Worker } from 'bullmq';
 import { Redis } from 'ioredis';
@@ -160,7 +161,7 @@ loop('rra-incoming-purchases', () => 15 * 60_000, async () => {
     if (seen.has(device.branchId)) continue;
     seen.add(device.branchId);
     try {
-      await syncIncomingPurchases(prisma, client({ id: device.id, vsdcBaseUrl: device.vsdcBaseUrl, tin: device.branch.company.tin, bhfId: device.branch.bhfId }), {
+      await syncIncomingPurchases(prisma, client({ id: device.id, vsdcBaseUrl: device.vsdcBaseUrl, tin: requireTin(device.branch.company.tin), bhfId: device.branch.bhfId }), {
         companyId: device.branch.companyId,
         branchId: device.branchId,
       });
@@ -180,7 +181,7 @@ loop('rra-stock-moves', () => 15 * 60_000, async () => {
     if (seen.has(device.branchId)) continue;
     seen.add(device.branchId);
     try {
-      await syncTransfersSeen(prisma, client({ id: device.id, vsdcBaseUrl: device.vsdcBaseUrl, tin: device.branch.company.tin, bhfId: device.branch.bhfId }), {
+      await syncTransfersSeen(prisma, client({ id: device.id, vsdcBaseUrl: device.vsdcBaseUrl, tin: requireTin(device.branch.company.tin), bhfId: device.branch.bhfId }), {
         companyId: device.branch.companyId,
         branchId: device.branchId,
       });
@@ -200,7 +201,7 @@ loop('rra-imports', () => HOUR, async () => {
     if (seen.has(device.branchId)) continue;
     seen.add(device.branchId);
     try {
-      await syncImports(prisma, client({ id: device.id, vsdcBaseUrl: device.vsdcBaseUrl, tin: device.branch.company.tin, bhfId: device.branch.bhfId }), {
+      await syncImports(prisma, client({ id: device.id, vsdcBaseUrl: device.vsdcBaseUrl, tin: requireTin(device.branch.company.tin), bhfId: device.branch.bhfId }), {
         companyId: device.branch.companyId,
         branchId: device.branchId,
       });

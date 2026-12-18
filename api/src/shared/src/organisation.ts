@@ -50,7 +50,18 @@ export const updateCompanySchema = z.object({
   currency: z.string().trim().regex(/^[A-Z]{3}$/, 'Use a 3-letter currency code').default('RWF'),
 });
 
-export const createCompanySchema = updateCompanySchema.extend({ tin: tinSchema });
+/** The TIN is optional: a form sends "" when it is empty. */
+export const optionalTinSchema = z
+  .string()
+  .trim()
+  .optional()
+  .transform((value) => (value ? value : undefined))
+  .pipe(tinSchema.optional());
+
+export const createCompanySchema = updateCompanySchema.extend({ tin: optionalTinSchema });
+
+/** The company's fields plus a TIN to add or correct; refused once a device of the company is initialized. */
+export const updateCompanyWithTinSchema = updateCompanySchema.extend({ tin: optionalTinSchema });
 
 /** Fields a branch may change. bhfId is assigned by RRA and fixed once created. */
 export const updateBranchSchema = z.object({
@@ -79,14 +90,18 @@ export const createDeviceSchema = z.object({
 });
 
 export type CreateCompanyInput = z.input<typeof createCompanySchema>;
-export type UpdateCompanyInput = z.input<typeof updateCompanySchema>;
+export type UpdateCompanyInput = z.input<typeof updateCompanyWithTinSchema>;
 export type CreateBranchInput = z.input<typeof createBranchSchema>;
 export type UpdateBranchInput = z.input<typeof updateBranchSchema>;
 export type CreateDeviceInput = z.input<typeof createDeviceSchema>;
 
+/** Device fields that may change. The serial and environment are fixed once the device is initialized. */
+export const updateDeviceSchema = createDeviceSchema.partial().refine((value) => Object.keys(value).length > 0, 'Nothing to change');
+export type UpdateDeviceInput = z.input<typeof updateDeviceSchema>;
+
 export type CompanyDto = {
   id: string;
-  tin: string;
+  tin: string | null;
   legalName: string;
   tradeName: string;
   addressLine1: string;
@@ -135,7 +150,7 @@ export type DeviceDto = {
   bhfId: string;
   companyId: string;
   companyName: string;
-  tin: string;
+  tin: string | null;
   deviceSerial: string;
   vsdcBaseUrl: string;
   environment: DeviceEnvironment;

@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import type { createDeviceSchema } from '@cmsr/shared';
+import type { createDeviceSchema, updateDeviceSchema } from '@cmsr/shared';
 import type { z } from 'zod';
 import { requestRraSync } from '../../lib/jobQueue.js';
 import { tenantContext as context } from '../../lib/tenant.js';
@@ -24,4 +24,8 @@ export async function initialize(req: Request, res: Response) {
   // First RRA codes download through the new device (CMSR-25); runs in the worker, after commit.
   await requestRraSync({ kind: 'codes', deviceId: device.id, reason: 'device-initialized' });
   res.json(device);
+}
+
+export async function update(req: Request, res: Response) {
+  res.json(await service.updateDevice(id(req), req.body as z.output<typeof updateDeviceSchema>, context(req)));
 }

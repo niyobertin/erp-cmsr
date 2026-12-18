@@ -11,6 +11,7 @@
  *  - any other failure (timeout, network, other code) → FAILED with back-off 10 s, 30 s, 2 min,
  *    10 min, 30 min, then hourly, and the run stops (strict order)
  */
+import { requireTin } from '../tin.js';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { OUTBOX, describeVsdcResult, isVsdcSuccess, outboxBackoffMs, type OutboxDeadEvent, type OutboxStatus } from '@cmsr/shared';
 import { VsdcClient, VsdcUnavailableError } from '../vsdc/client.js';
@@ -248,7 +249,7 @@ export function createDeviceSender(db: PrismaClient, timeoutMs: number) {
         where: { id: row.deviceId },
         select: { vsdcBaseUrl: true, branch: { select: { bhfId: true, company: { select: { tin: true } } } } },
       });
-      client = new VsdcClient({ baseUrl: device.vsdcBaseUrl, tin: device.branch.company.tin, bhfId: device.branch.bhfId, timeoutMs, retries: 0 });
+      client = new VsdcClient({ baseUrl: device.vsdcBaseUrl, tin: requireTin(device.branch.company.tin), bhfId: device.branch.bhfId, timeoutMs, retries: 0 });
       clients.set(row.deviceId, client);
     }
     const payload = row.payload && typeof row.payload === 'object' && !Array.isArray(row.payload) ? (row.payload as Record<string, unknown>) : {};

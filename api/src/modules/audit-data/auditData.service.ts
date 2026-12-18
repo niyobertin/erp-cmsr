@@ -84,7 +84,7 @@ export async function overview(companyId: string): Promise<AuditOverviewDto> {
   ]);
   return {
     generatedAt: new Date().toISOString(),
-    company: { tin: company.tin, legalName: company.legalName, tradeName: company.tradeName, vatRegistered: company.vatRegistered, currency: company.currency },
+    company: { tin: company.tin ?? '', legalName: company.legalName, tradeName: company.tradeName, vatRegistered: company.vatRegistered, currency: company.currency },
     version: { cis: config.CIS_NAME, software: config.CIS_VERSION },
     settings: Object.entries(settings).map(([key, value]) => ({ key, value })),
     taxRates: taxRates.map((rate) => ({ code: rate.code, name: rate.name, rate: rate.rate.toString() })),

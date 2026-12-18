@@ -1,9 +1,10 @@
-import { BadgePercent, Building2, ChevronRight, Coins, GitBranch, Plus } from 'lucide-react';
+import { BadgePercent, Building2, ChevronRight, Coins, GitBranch, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { PERMISSIONS } from '@cmsr/shared';
+import { ApiClientError, PERMISSIONS, type CompanyDto } from '@cmsr/shared';
 import { Can, usePermission } from '@cmsr/shared/react';
 import { Button } from '../../components/ui/Button.js';
+import { RowMenu } from '../../components/ui/RowMenu.js';
 import {
   Badge,
   Card,
@@ -14,16 +15,30 @@ import {
   StatCard,
 } from '../../components/ui/Card.js';
 import { en } from '../../i18n/en.js';
-import { useCompanies } from './api.js';
+import { useCompanies, useDeleteCompany } from './api.js';
 import { CompanyFormDialog } from './CompanyFormDialog.js';
-import { useToast } from '../../components/ui/feedback.js';
+import { useConfirm, useToast } from '../../components/ui/feedback.js';
 
 export function CompaniesPage() {
   const toast = useToast();
   const companies = useCompanies();
   const navigate = useNavigate();
   const canManage = usePermission(PERMISSIONS.SETTINGS_MANAGE);
+  const confirm = useConfirm();
+  const remove = useDeleteCompany();
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<CompanyDto | null>(null);
+
+  const onDelete = async (company: CompanyDto) => {
+    const t = en.org.deleteConfirm;
+    if (!(await confirm({ title: t.title, message: t.message(company.tradeName), confirmLabel: t.confirm }))) return;
+    try {
+      await remove.mutateAsync(company.id);
+      toast.success(en.org.deleted(company.tradeName));
+    } catch (caught) {
+      toast.error(caught instanceof ApiClientError ? caught.message : en.common.error);
+    }
+  };
 
   const list = companies.data ?? [];
   const branchTotal = list.reduce((sum, company) => sum + company.branchCount, 0);
@@ -115,7 +130,7 @@ export function CompaniesPage() {
                       </td>
                       <td className="px-4 py-3">
                         <code className="rounded-md bg-slate-100 px-2 py-0.5 text-slate-700">
-                          {company.tin}
+                          {company.tin ?? en.org.noTin}
                         </code>
                       </td>
                       <td className="px-4 py-3 text-center tabular-nums text-slate-700">
@@ -126,7 +141,8 @@ export function CompaniesPage() {
                           {company.vatRegistered ? en.common.yes : en.common.no}
                         </Badge>
                       </td>
-                      <td className="px-4 py-3 text-center">
+                      <td className="px-4 py-3 text-center" onClick={(event) => event.stopPropagation()}>
+                        <div className="inline-flex items-center gap-1">
                         <button
                           type="button"
                           aria-label={en.org.open(company.legalName)}
@@ -139,6 +155,16 @@ export function CompaniesPage() {
                         >
                           <ChevronRight className="h-4 w-4" />
                         </button>
+                        {canManage && (
+                          <RowMenu
+                            label={en.org.columns.actions}
+                            items={[
+                              { label: en.common.edit, icon: <Pencil className="h-4 w-4" />, onSelect: () => setEditing(company) },
+                              { label: en.org.deleteAction, icon: <Trash2 className="h-4 w-4" />, danger: true, separated: true, onSelect: () => void onDelete(company) },
+                            ]}
+                          />
+                        )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -148,6 +174,16 @@ export function CompaniesPage() {
           )}
         </Card>
 
+        <CompanyFormDialog
+          open={editing !== null}
+          company={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(company) => {
+            setEditing(null);
+            toast.success(en.org.saved);
+            void company;
+          }}
+        />
         <CompanyFormDialog
           open={creating}
           company={null}

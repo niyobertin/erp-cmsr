@@ -136,7 +136,7 @@ export async function getSupplierStatement(supplierId: string, query: StatementQ
   }
   return {
     supplier: { id: supplier.id, name: supplier.name, tin: supplier.tin, paymentTermDays: supplier.paymentTermDays },
-    company: { tradeName: company.tradeName, tin: company.tin, address: [company.addressLine1, company.addressLine2].filter(Boolean).join(', ') },
+    company: { tradeName: company.tradeName, tin: company.tin ?? '', address: [company.addressLine1, company.addressLine2].filter(Boolean).join(', ') },
     from,
     to,
     openingBalance: d2(opening),

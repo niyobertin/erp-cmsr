@@ -8,6 +8,7 @@
  *   Refund flow (CMSR-51): same pattern, with rcptTyCd 'R', orgInvcNo, salesSttsCd '05', rfdDt, rfdRsnCd.
  */
 
+import { requireTin } from '../../lib/tin.js';
 import { invalidateOverview } from '../dashboard/overview.service.js';
 import { accountingHook } from '../accounting/accounting.hooks.js';
 import { openZReportNo } from '../reports/zNumber.js';
@@ -615,7 +616,7 @@ export function buildReceiptInput(
       tradeName: context.company.tradeName,
       legalName: context.company.legalName,
       address: receiptAddress(context.company, context.branch),
-      tin: context.company.tin,
+      tin: requireTin(context.company.tin),
       phone: context.company.phone,
       email: context.company.email,
       logoUrl: context.company.logoUrl,
@@ -812,7 +813,7 @@ async function resendStored(invoiceId: string): Promise<VsdcResponse<SaveSalesRe
   return clientFor({
     id: device.id,
     vsdcBaseUrl: device.vsdcBaseUrl,
-    tin: branch.company.tin,
+    tin: requireTin(branch.company.tin),
     bhfId: branch.bhfId,
   }).call<SaveSalesResponse>(SAVE_SALES_PATH, invoice.vsdcRequest as Record<string, unknown>);
 }
@@ -974,7 +975,7 @@ async function preflight(
     where: { id: ctx.companyId },
     select: { tin: true, tradeName: true, addressLine1: true },
   });
-  if (!/^\d{9}$/.test(company.tin) || !company.tradeName.trim() || !company.addressLine1.trim()) {
+  if (!/^\d{9}$/.test(company.tin ?? '') || !company.tradeName.trim() || !company.addressLine1.trim()) {
     throw new AppError(
       422,
       'COMPANY_RECEIPT_DATA_MISSING',
@@ -1321,7 +1322,7 @@ async function createSaleWithType(
     response = await clientFor({
       id: device.id,
       vsdcBaseUrl: device.vsdcBaseUrl,
-      tin: company.tin,
+      tin: requireTin(company.tin),
       bhfId: branch.bhfId,
     }).call<SaveSalesResponse>(SAVE_SALES_PATH, body as unknown as Record<string, unknown>);
   } catch (error) {
@@ -2028,7 +2029,7 @@ async function refundSaleWithType(
     response = await clientFor({
       id: device.id,
       vsdcBaseUrl: device.vsdcBaseUrl,
-      tin: company.tin,
+      tin: requireTin(company.tin),
       bhfId: branch.bhfId,
     }).call<SaveSalesResponse>(SAVE_SALES_PATH, body as unknown as Record<string, unknown>);
   } catch (error) {
@@ -2286,7 +2287,7 @@ function buildReceiptInputNR(
       tradeName: context.company.tradeName,
       legalName: context.company.legalName,
       address: receiptAddress(context.company, context.branch),
-      tin: context.company.tin,
+      tin: requireTin(context.company.tin),
       phone: context.company.phone,
       email: context.company.email,
       logoUrl: context.company.logoUrl,

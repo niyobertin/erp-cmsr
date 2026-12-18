@@ -4,7 +4,7 @@ import type { ExportTable } from '../reports/tableExport.js';
 import type { PayrollRunDetailDto } from '@cmsr/shared';
 
 const money = (value: string) => Number(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-type Company = { tradeName: string; tin: string };
+type Company = { tradeName: string; tin: string | null };
 
 function drawPayslip(doc: PDFKit.PDFDocument, slip: PayslipDto, company: Company, draft: boolean) {
   const left = 50;
@@ -14,7 +14,7 @@ function drawPayslip(doc: PDFKit.PDFDocument, slip: PayslipDto, company: Company
     doc.text(value, right - 120, y, { width: 120, align: 'right' });
   };
   doc.font('Helvetica-Bold').fontSize(16).fillColor('#904A2A').text('PAYSLIP', left, 50);
-  doc.font('Helvetica').fontSize(10).fillColor('#444444').text(`${company.tradeName} · TIN ${company.tin}`, left, 72).text(`Pay period: ${slip.period}`, left, 86);
+  doc.font('Helvetica').fontSize(10).fillColor('#444444').text(`${company.tradeName} · TIN ${company.tin ?? '—'}`, left, 72).text(`Pay period: ${slip.period}`, left, 86);
   if (draft) doc.font('Helvetica-Bold').fontSize(10).fillColor('#B91C1C').text('DRAFT: not approved yet', right - 160, 50, { width: 160, align: 'right' });
   doc.fillColor('#000000').font('Helvetica-Bold').fontSize(12).text(slip.employeeName, left, 120).font('Helvetica').fontSize(10).fillColor('#444444').text(slip.position, left, 136);
   let y = 170;

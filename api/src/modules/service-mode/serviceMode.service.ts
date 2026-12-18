@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { requireTin } from '../../lib/tin.js';
 import type { PrismaClient } from '@prisma/client';
 import { ADMIN_ROLE_NAME, tinResetConfirmText, type ServiceModeStatusDto, type TinResetInput, type TinResetResultDto } from '@cmsr/shared';
 import * as auditService from '../../lib/auditService.js';
@@ -27,7 +28,7 @@ export async function getStatus(db: PrismaClient, ctx: Pick<ServiceContext, 'com
   return {
     enabled: config.SERVICE_MODE_ENABLED,
     currentTin: company?.tin ?? null,
-    confirmText: company ? tinResetConfirmText(company.tin) : null,
+    confirmText: company?.tin ? tinResetConfirmText(company.tin) : null,
   };
 }
 
@@ -50,9 +51,10 @@ export async function resetTin(
   const companyId = requireCompany(ctx);
   const company = await db.company.findUniqueOrThrow({ where: { id: companyId } });
 
-  if (input.confirmText !== tinResetConfirmText(company.tin)) {
-    throw new AppError(400, 'CONFIRMATION_MISMATCH', `Type exactly "${tinResetConfirmText(company.tin)}" to confirm.`, {
-      fieldErrors: { confirmText: [`Type exactly "${tinResetConfirmText(company.tin)}"`] },
+  const currentTin = requireTin(company.tin);
+  if (input.confirmText !== tinResetConfirmText(currentTin)) {
+    throw new AppError(400, 'CONFIRMATION_MISMATCH', `Type exactly "${tinResetConfirmText(currentTin)}" to confirm.`, {
+      fieldErrors: { confirmText: [`Type exactly "${tinResetConfirmText(currentTin)}"`] },
     });
   }
   if (input.newTin === company.tin) throw new AppError(422, 'TIN_UNCHANGED', 'The new TIN is the same as the current TIN.');
@@ -99,5 +101,5 @@ export async function resetTin(
     { timeout: 60_000, maxWait: 10_000 },
   );
 
-  return { previousTin: company.tin, newTin: input.newTin, backupFile: path.basename(backupPath), wipedTables };
+  return { previousTin: currentTin, newTin: input.newTin, backupFile: path.basename(backupPath), wipedTables };
 }

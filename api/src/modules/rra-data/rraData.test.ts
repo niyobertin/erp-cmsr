@@ -52,7 +52,7 @@ describe('POST /rra/sync/notices (T28)', () => {
 
     const response = await request(app).post('/api/v1/rra/sync/notices').set(setup.admin.auth).expect(200);
 
-    expect(vsdc.bodies('/notices/selectNotices')).toEqual([{ tin: setup.company.tin, bhfId: '00', lastReqDt: INITIAL_LAST_REQ_DT }]);
+    expect(vsdc.bodies('/notices/selectNotices')).toEqual([{ tin: setup.company.tin!, bhfId: '00', lastReqDt: INITIAL_LAST_REQ_DT }]);
     expect(response.body).toMatchObject({ kind: 'notices', resultCd: '000', upserted: 1, created: 1 });
 
     const cashier = await createTestUser({ role: 'Cashier', companyId: setup.company.id, branchIds: [setup.hq.id] });
@@ -98,7 +98,7 @@ describe('POST /rra/sync/notices (T28)', () => {
   it('a notice RRA sends again is updated, keeps its readAt and is not new again', async () => {
     const events: NoticeNewEvent[] = [];
     vsdc.reply('/notices/selectNotices', () => vsdcOk({ noticeList: [{ ...sampleNotice, title: 'Notice Test (edited)' }, { ...sampleNotice, noticeNo: 44, regDt: '20261130090000' }] }));
-    const client = new VsdcClient({ baseUrl: vsdc.url, tin: setup.company.tin, bhfId: '00', timeoutMs: 5_000, retries: 0 });
+    const client = new VsdcClient({ baseUrl: vsdc.url, tin: setup.company.tin!, bhfId: '00', timeoutMs: 5_000, retries: 0 });
     const result = await syncNotices(prisma, client, { companyId: setup.company.id, onNewNotice: (event) => void events.push(event) });
 
     expect(result).toMatchObject({ upserted: 2, created: 1 });
@@ -154,7 +154,7 @@ describe('POST /rra/sync/notices (T28)', () => {
 
 describe('POST /rra/sync/branches (T28)', () => {
   it('upserts branches by bhfId so the local list matches RRA, and is idempotent', async () => {
-    const tin = setup.company.tin;
+    const tin = setup.company.tin!;
     vsdc.reply('/branches/selectBranches', () =>
       vsdcOk({ bhfList: [branchRow(tin, { bhfId: '00', bhfNm: 'Head office', hqYn: 'Y', mgrEmail: null }), branchRow(tin)] }),
     );
@@ -195,7 +195,7 @@ describe('POST /rra/sync/branches (T28)', () => {
   });
 
   it('never deactivates a local branch: closed at RRA or unknown to RRA is flagged rraMismatch', async () => {
-    const tin = setup.company.tin;
+    const tin = setup.company.tin!;
     const local = await prisma.branch.create({ data: { companyId: setup.company.id, bhfId: '07', name: 'Local only' } });
     vsdc.reply('/branches/selectBranches', () => vsdcOk({ bhfList: [branchRow(tin, { bhfSttsCd: '02' })] }));
 

@@ -11,7 +11,7 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { copyFile, mkdir, readdir, rm, stat } from 'node:fs/promises';
+import { access, copyFile, mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -154,12 +154,25 @@ async function restoreAndCheck(file: string): Promise<{ tables: number; rows: nu
   }
 }
 
-/** Restore test of the newest successful backup (or of the given run's file). */
+/**
+ * The newest successful backup whose file is still on disk. On a host with a temporary disk (a free Render service) the
+ * files are lost at every restart while the BackupRun rows stay, so the newest row may point at a file that is gone.
+ */
+async function latestRestorableBackup(): Promise<Row | null> {
+  const rows = await prisma.backupRun.findMany({ where: { kind: 'BACKUP', status: 'OK', fileName: { not: null } }, orderBy: { startedAt: 'desc' }, take: 10 });
+  for (const row of rows) {
+    const exists = await access(path.join(path.resolve(config.BACKUP_DIR), row.fileName!)).then(() => true, () => false);
+    if (exists) return row;
+  }
+  return null;
+}
+
+/** Restore test of the newest successful backup that is still on disk. */
 export async function runRestoreTest(trigger: 'SCHEDULE' | 'MANUAL', userId?: string): Promise<BackupRunDto> {
-  const source = await prisma.backupRun.findFirst({ where: { kind: 'BACKUP', status: 'OK', fileName: { not: null } }, orderBy: { startedAt: 'desc' } });
+  const source = await latestRestorableBackup();
   const test = await prisma.backupRun.create({ data: { kind: 'RESTORE_TEST', trigger, triggeredById: userId ?? null, fileName: source?.fileName ?? null } });
   try {
-    if (!source?.fileName) throw new Error('there is no successful backup to restore yet');
+    if (!source?.fileName) throw new Error('there is no backup file on disk to restore yet (backup files are lost when the server disk is temporary; mount a persistent disk at BACKUP_DIR)');
     const file = path.join(path.resolve(config.BACKUP_DIR), source.fileName);
     const detail = await restoreAndCheck(file);
     const done = await prisma.backupRun.update({ where: { id: test.id }, data: { status: 'OK', finishedAt: new Date(), detail, sha256: source.sha256 } });
@@ -186,7 +199,7 @@ export async function runScheduled(now = new Date()): Promise<{ backup: boolean;
     }
   }
   const since = new Date(now.getTime() - config.RESTORE_TEST_INTERVAL_DAYS * 24 * HOUR);
-  const hasBackup = await prisma.backupRun.findFirst({ where: { kind: 'BACKUP', status: 'OK' } });
+  const hasBackup = await latestRestorableBackup();
   const recentTest = await prisma.backupRun.findFirst({ where: { kind: 'RESTORE_TEST', startedAt: { gte: since }, status: { in: ['OK', 'RUNNING'] } } });
   if (hasBackup && !recentTest) {
     await runRestoreTest('SCHEDULE');
