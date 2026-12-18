@@ -1,0 +1,136 @@
+# Render Blueprint: the back end only (API, worker, pretend VSDC, Postgres, Redis). No front end.
+# Steps: docs/install/render.md. Everything is in Frankfurt: services reach each other only inside one region.
+databases:
+  - name: cmsr-db
+    region: frankfurt
+    plan: 0.1c-256mb
+    postgresMajorVersion: '16'
+    databaseName: erp_cmsr
+    user: erp
+    ipAllowList: [] # internal connections only
+
+services:
+  - type: keyvalue
+    name: cmsr-redis
+    region: frankfurt
+    plan: 256mb
+    maxmemoryPolicy: noeviction # the job queue must never lose a job
+    ipAllowList: []
+
+  # The pretend VSDC: for testing only, not a fiscal device. Replace it with the RRA VSDC for real sales.
+  - type: pserv
+    name: cmsr-vsdc-sim
+    runtime: docker
+    region: frankfurt
+    plan: 0.5c-512mb
+    dockerfilePath: ./infra/Dockerfile.api
+    dockerContext: .
+    dockerCommand: pnpm exec tsx src/vsdc-mock/server.ts
+    envVars:
+      - key: VSDC_MOCK_PORT
+        value: '8089'
+
+  - type: web
+    name: cmsr-api
+    runtime: docker
+    region: frankfurt
+    plan: 0.5c-512mb
+    dockerfilePath: ./infra/Dockerfile.api
+    dockerContext: .
+    # Upgrades the database, adds the roles and tax types, then serves.
+    dockerCommand: sh -c "pnpm exec prisma migrate deploy --schema prisma/schema.prisma && pnpm exec tsx src/scripts/seed.ts && exec pnpm exec tsx src/server.ts"
+    healthCheckPath: /api/v1/health
+    disk: # receipt scans of expenses; a disk belongs to this service only
+      name: cmsr-files
+      mountPath: /var/lib/cmsr
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase: { name: cmsr-db, property: connectionString }
+      - key: REDIS_URL
+        fromService: { type: keyvalue, name: cmsr-redis, property: connectionString }
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: APP_ENCRYPTION_KEY # keep a copy elsewhere: without it backups and device keys cannot be read
+        generateValue: true
+      - key: EXPENSE_FILES_DIR
+        value: /var/lib/cmsr/expense-files
+      - key: TRUST_PROXY
+        value: '1'
+      - key: CORS_ORIGINS # the address of the front end, e.g. https://erp.example.rw
+        sync: false
+      - key: VSDC_MODE
+        value: mock
+      - key: VSDC_BASE_URL # http:// plus the address of cmsr-vsdc-sim (see the guide), or the real VSDC
+        sync: false
+      - key: VSDC_TIMEOUT_MS
+        value: '10000'
+      - key: VSDC_TIN
+        value: '999991130'
+      - key: VSDC_BHF_ID
+        value: '00'
+      - key: VSDC_DEVICE_SERIAL
+        value: dvcv1130
+      - key: VSDC_OFFLINE_MAX_HOURS
+        value: '24'
+      - key: VSDC_STOCK_IO_PATH
+        value: /stock/saveStockItems
+      - key: CIS_NAME
+        value: ERP-CMSR
+      - key: CIS_VERSION
+        value: 1.0.0
+      - key: REQUIRE_OPEN_SHIFT
+        value: 'false'
+      - key: FEATURE_SEND_ITEM_COMPOSITION
+        value: 'false'
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: '587'
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+
+  - type: worker
+    name: cmsr-worker
+    runtime: docker
+    region: frankfurt
+    plan: 0.5c-512mb
+    dockerfilePath: ./infra/Dockerfile.api
+    dockerContext: .
+    dockerCommand: pnpm exec tsx src/worker/index.ts
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase: { name: cmsr-db, property: connectionString }
+      - key: REDIS_URL
+        fromService: { type: keyvalue, name: cmsr-redis, property: connectionString }
+      # The worker must hold the same secrets and settings as the API.
+      - { key: JWT_ACCESS_SECRET, fromService: { type: web, name: cmsr-api, envVarKey: JWT_ACCESS_SECRET } }
+      - { key: JWT_REFRESH_SECRET, fromService: { type: web, name: cmsr-api, envVarKey: JWT_REFRESH_SECRET } }
+      - { key: APP_ENCRYPTION_KEY, fromService: { type: web, name: cmsr-api, envVarKey: APP_ENCRYPTION_KEY } }
+      - { key: CORS_ORIGINS, fromService: { type: web, name: cmsr-api, envVarKey: CORS_ORIGINS } }
+      - { key: VSDC_BASE_URL, fromService: { type: web, name: cmsr-api, envVarKey: VSDC_BASE_URL } }
+      - { key: SMTP_HOST, fromService: { type: web, name: cmsr-api, envVarKey: SMTP_HOST } }
+      - { key: SMTP_USER, fromService: { type: web, name: cmsr-api, envVarKey: SMTP_USER } }
+      - { key: SMTP_PASS, fromService: { type: web, name: cmsr-api, envVarKey: SMTP_PASS } }
+      - { key: MAIL_FROM, fromService: { type: web, name: cmsr-api, envVarKey: MAIL_FROM } }
+      - { key: VSDC_MODE, value: mock }
+      - { key: VSDC_TIMEOUT_MS, value: '10000' }
+      - { key: VSDC_TIN, value: '999991130' }
+      - { key: VSDC_BHF_ID, value: '00' }
+      - { key: VSDC_DEVICE_SERIAL, value: dvcv1130 }
+      - { key: VSDC_OFFLINE_MAX_HOURS, value: '24' }
+      - { key: VSDC_STOCK_IO_PATH, value: /stock/saveStockItems }
+      - { key: CIS_NAME, value: ERP-CMSR }
+      - { key: CIS_VERSION, value: 1.0.0 }
+      - { key: REQUIRE_OPEN_SHIFT, value: 'false' }
+      - { key: FEATURE_SEND_ITEM_COMPOSITION, value: 'false' }
