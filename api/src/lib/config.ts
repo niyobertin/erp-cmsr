@@ -70,10 +70,12 @@ const environmentSchema = z.object({
   SMTP_SECURE: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   SMTP_USER: z.string().optional().transform((value) => value || undefined),
   SMTP_PASS: z.string().optional().transform((value) => value || undefined),
+  // Brevo HTTPS API key (xkeysib-...). Takes the place of SMTP where outbound SMTP is blocked (Render free plan).
+  BREVO_API_KEY: z.string().optional().transform((value) => value || undefined),
   MAIL_FROM: z.string().min(1).default('ERP-CMSR <no-reply@localhost>'),
   MAIL_DEV_DIR: z.string().default('.dev-mail'),
-}).refine((env) => env.NODE_ENV !== 'production' || Boolean(env.SMTP_HOST), {
-  message: 'SMTP_HOST is required in production',
+}).refine((env) => env.NODE_ENV !== 'production' || Boolean(env.SMTP_HOST || env.BREVO_API_KEY), {
+  message: 'SMTP_HOST or BREVO_API_KEY is required in production',
   path: ['SMTP_HOST'],
 });
 
