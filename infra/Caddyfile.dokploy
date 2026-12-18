@@ -1,0 +1,24 @@
+# Behind Dokploy's Traefik, which holds the certificate: plain HTTP inside the server only.
+{
+	servers {
+		# Keep the visitor's address that Traefik passes on (audit log, rate limits).
+		trusted_proxies static private_ranges
+	}
+}
+
+:80 {
+	encode gzip
+
+	@backend path /api/* /socket.io/*
+	handle @backend {
+		reverse_proxy api:3000
+	}
+
+	handle {
+		root * /srv
+		@shell path / /index.html /sw.js /manifest.webmanifest
+		header @shell Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

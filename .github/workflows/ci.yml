@@ -71,3 +71,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: ./infra/smoke.sh
+      - run: ./infra/smoke.sh dokploy

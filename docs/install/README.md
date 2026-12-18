@@ -43,6 +43,27 @@ Open `https://<SITE_ADDRESS>`, create the first account on the sign-up page, the
 
 The plain `docker compose up` at the repository root is a **development stack** with a VSDC simulator and known secrets. Never use it for real sales.
 
+## 3b. Install on a VPS with Dokploy (for example Hostinger)
+
+1. **Server.** A VPS with Ubuntu 24.04, at least 4 GB of RAM (the images are built on it) and 30 GB of disk. Either pick Hostinger's Dokploy template when creating the VPS, or install on a plain server:
+
+   ```bash
+   curl -sSL https://dokploy.com/install.sh | sh
+   ```
+
+   Open ports 80, 443 and 3000. The panel is at `http://<server-ip>:3000`; create its administrator account first.
+2. **DNS.** Add an `A` record for the address you want (for example `erp.example.rw`) pointing to the server.
+3. **Project.** In Dokploy create a project, then a **Docker Compose** service. Source: this GitHub repository, branch `main`. **Compose Path:** `./infra/docker-compose.dokploy.yml`.
+4. **Environment tab.** Paste the contents of `infra/.env.production.example`, fill it in and save. `SITE_ADDRESS` is the domain without `https://`.
+5. **Domains tab > Add Domain.** Host: your domain. Service: `web`. Port: `80`. Turn HTTPS on with Let's Encrypt.
+6. **Deploy.** The first build takes several minutes. Watch the logs until `api` is healthy, then open `https://<your domain>`, sign up and create the company.
+7. **Afterwards.** Turn on auto-deploy if every push to `main` should go live. Once the panel has its own HTTPS domain, close port 3000. Keep a copy of `APP_ENCRYPTION_KEY` off the server, and set up a copy of the `backups` volume elsewhere.
+
+**Two things a cloud server cannot do by itself:**
+
+- **Reach the VSDC.** `VSDC_BASE_URL` must answer from the server. Run the RRA VSDC on the same VPS, or connect its computer to the server over a private network (VPN). Never expose the VSDC to the internet. Ask RRA which placement they approve.
+- **Reach the shop's network printers.** Printing to port 9100 starts from the server, so it needs that same private network.
+
 ## 4. Environment variables
 
 | Variable | Meaning | Example |

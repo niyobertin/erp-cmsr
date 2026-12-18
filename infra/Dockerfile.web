@@ -8,5 +8,6 @@ COPY backoffice ./backoffice
 RUN pnpm install --frozen-lockfile --filter @cmsr/backoffice... && pnpm --filter @cmsr/backoffice build
 
 FROM caddy:2
-COPY infra/Caddyfile /etc/caddy/Caddyfile
+ARG CADDYFILE=infra/Caddyfile
+COPY ${CADDYFILE} /etc/caddy/Caddyfile
 COPY --from=build /app/backoffice/dist /srv
